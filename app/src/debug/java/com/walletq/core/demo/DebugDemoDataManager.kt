@@ -122,8 +122,8 @@ class DebugDemoDataManager @Inject constructor(
                 name = "Demo Cash Wallet",
                 type = AccountType.CASH,
                 currency = Currency.INR,
-                initialBalanceMinorUnits = 500_000L, // ₹5,000.00
-                currentBalanceMinorUnits = 500_000L,
+                initialBalanceMinorUnits = 600_000L, // ₹6,000.00
+                currentBalanceMinorUnits = 600_000L,
                 isArchived = false,
                 description = "Daily petty cash",
                 iconIdentifier = "CASH",
@@ -417,9 +417,9 @@ class DebugDemoDataManager @Inject constructor(
             expense("demo-tx-$tag-rent", ym, 3, 1_800_000L, "Housing", ACC_BANK_ID, "Apartment Rent")
             expense("demo-tx-$tag-utils", ym, 6, 340_000L + m * 15_000L, "Utilities & Bills", ACC_BANK_ID, "Electricity & Fiber")
             expense("demo-tx-$tag-groc1", ym, 5, 420_000L, "Groceries", ACC_CARD_ID, "Supermarket Run")
-            expense("demo-tx-$tag-groc2", ym, 19, 380_000L, "Groceries", ACC_CASH_ID, "Fresh Produce")
+            expense("demo-tx-$tag-groc2", ym, 19, 240_000L, "Groceries", ACC_CASH_ID, "Fresh Produce")
             expense("demo-tx-$tag-food", ym, 11, 290_000L + (m % 3) * 40_000L, "Food & Dining", ACC_CARD_ID, "Weekend Dining")
-            expense("demo-tx-$tag-trans", ym, 9, 185_000L, "Transport", ACC_CASH_ID, "Fuel & Metro")
+            expense("demo-tx-$tag-trans", ym, 9, 120_000L, "Transport", ACC_CASH_ID, "Fuel & Metro")
             expense("demo-tx-$tag-ent", ym, 21, 145_000L, "Entertainment", ACC_CARD_ID, "Cinema & Streaming")
 
             if (m == 5 || m == 2) {
@@ -441,9 +441,9 @@ class DebugDemoDataManager @Inject constructor(
                 expense("demo-tx-m1-shopping-dup", ym, 17, 150_000L, "Other Expenses", ACC_CARD_ID, "Duplicate Accessory Order")
             }
 
-            // Same-currency transfers
+            // Same-currency transfers (ATM withdrawal on day 2 precedes cash expenses so Cash Wallet stays positive)
             transfer("demo-tx-$tag-tr-sav", ym, 7, 1_500_000L, ACC_BANK_ID, ACC_SAVINGS_ID, "Monthly Savings Transfer")
-            transfer("demo-tx-$tag-tr-cash", ym, 8, 300_000L, ACC_BANK_ID, ACC_CASH_ID, "ATM Cash Withdrawal")
+            transfer("demo-tx-$tag-tr-cash", ym, 2, 400_000L, ACC_BANK_ID, ACC_CASH_ID, "ATM Cash Withdrawal")
             transfer("demo-tx-$tag-tr-card", ym, 24, 700_000L, ACC_BANK_ID, ACC_CARD_ID, "Credit Card Bill Payment")
         }
 

@@ -32,6 +32,7 @@ import com.walletq.core.datastore.PreferencesRepository
 import com.walletq.core.model.AccountReconciliationEngine
 import com.walletq.core.model.AccountType
 import com.walletq.core.model.Currency
+import com.walletq.core.model.LedgerEngine
 import com.walletq.core.model.LedgerEntryType
 import com.walletq.core.model.OwnershipType
 import com.walletq.core.model.ProfileType
@@ -344,6 +345,19 @@ class DebugDemoDataManagerTest {
             val report = AccountReconciliationEngine.reconcile(acc, accTxs, accLedger)
             assertEquals("Account ${acc.name} must reconcile", ReconciliationStatus.BALANCED, report.status)
         }
+
+        // Demo Cash Wallet must never go negative at any point in time
+        val cashAccount = demoAccounts.first { it.id == DebugDemoDataManager.ACC_CASH_ID }
+        assertTrue("Demo Cash Wallet balance must be positive", cashAccount.currentBalanceMinorUnits > 0L)
+        val cashLedger = ledgerDao.entries.value
+            .filter { it.accountId == DebugDemoDataManager.ACC_CASH_ID }
+            .map { it.toDomain() }
+            .sortedBy { it.timestampEpochMs }
+        val runningBalances = LedgerEngine.calculateRunningBalances(cashAccount, cashLedger)
+        assertTrue(
+            "Demo Cash Wallet running balance must never become negative",
+            runningBalances.all { it.second.minorUnits >= 0L }
+        )
 
         // Transfers do not inflate income/expenses in FinancialReportEngine
         val range = ReportingDateRange.forPreset(ReportingPeriodPreset.LAST_6_MONTHS)
