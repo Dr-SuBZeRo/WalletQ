@@ -124,42 +124,31 @@ The project is designed around local data ownership. Essential finance workflows
 WalletQ is under active development. The project distinguishes implemented foundations from features that are still planned. A domain engine or data model does not mean the corresponding user-facing workflow is already available.
 
 <details open>
-  <summary><strong>✅ Implemented foundations</strong></summary>
+  <summary><strong>✅ Implemented features & foundations (Checkpoint: Phase B5)</strong></summary>
   <br>
 
-  - [x] Android project and Jetpack Compose application shell
-  - [x] Material 3 theme foundation: System, Light, and Dark
-  - [x] Five top-level destinations: Home, Activity, Accounts, Reports, and More
-  - [x] Room database foundation, schema version 2
-  - [x] Personal profile and first-class household data models
-  - [x] Household membership and role model
-  - [x] Account ownership model for personal and household accounts
-  - [x] Currency metadata for INR, USD, EUR, GBP, AED, and JPY
-  - [x] Historical exchange-rate data model
-  - [x] Integer-minor-unit money model with currency-specific precision
-  - [x] Checked money arithmetic and controlled decimal rounding
-  - [x] Pure Kotlin ledger domain engine
-  - [x] Income, expense, and transfer entry generation
-  - [x] Domain-level reversal and replacement mechanics
-  - [x] Ownership validation in the financial domain
-  - [x] Unit tests for money, currency, ownership, navigation, and ledger rules
+  - [x] Android project and Jetpack Compose application shell (Material 3 Midnight Luxe Light/Dark themes)
+  - [x] First-launch 5-step offline onboarding & multi-profile isolation (`Personal`, `Household`, `Business`, `Custom`)
+  - [x] Primary bottom navigation (`Home`, `Activity`, `Accounts`, `Reports`, central `+` Quick Action) & side navigation drawer
+  - [x] Room database schema version 6 with non-destructive migrations (`MIGRATION_1_2` through `MIGRATION_5_6`)
+  - [x] Pure Kotlin double-entry `LedgerEngine`, `Money` integer minor-unit math, and `AccountReconciliationEngine`
+  - [x] Account management (`Cash`, `Bank`, `Savings`, `Credit Card`, `Other`) with currency-grouped totals and liability presentation
+  - [x] Transaction & transfer workflows (Income, Expense, Same-Currency & Cross-Currency Transfers, Reversals, Replacements)
+  - [x] Monthly budgets (`Personal` & `Household`, overall & category allocations) with `BudgetCalculationEngine`
+  - [x] Financial Reports & Analytics (`This Month`..`Custom` ranges, native Canvas cash-flow trend chart, category breakdowns, period comparisons, budget comparison)
+  - [x] Debug-only Demo Data Mode (`src/debug` vs `src/release` source-set separation)
+  - [x] Unit & instrumentation test suites (`141` unit tests across `23` suites + `9` Compose UI instrumentation tests)
 </details>
 
 <details>
   <summary><strong>🛠️ Planned application features</strong></summary>
   <br>
 
-  - [ ] Persistent transaction and ledger database tables
-  - [ ] Add, view, search, and filter income and expenses
-  - [ ] Account transfers, including cross-currency transfers
-  - [ ] Account balance history and reconciliation
-  - [ ] Custom income and expense categories
-  - [ ] Personal and household finance workflows
-  - [ ] Monthly budgets and spending limits
-  - [ ] Savings goals
-  - [ ] Recurring transactions and bill reminders
-  - [ ] Financial reports and spending insights
-  - [ ] Standard and encrypted local backup and restore
+  - [ ] Full Budget Dashboard & multi-month budget insights (Phase 4B)
+  - [ ] Manual / offline exchange-rate management UI
+  - [ ] Savings goals and recurring transactions / bill reminders
+  - [ ] Standard and AES-GCM encrypted local backup and restore via SAF (Phase 5)
+  - [ ] R8 / ProGuard shrinking verification & release signing
 </details>
 
 ## 💱 Multi-currency model
@@ -259,7 +248,7 @@ WalletQ follows MVVM and Clean Architecture principles, with a local-first data 
 | Gradle | 8.13 |
 | Android Gradle Plugin | 8.8.2 |
 | Kotlin | 2.0.21 |
-| Room schema | Version 2 |
+| Room schema | Version 6 |
 
 Dependency versions are centralized in `gradle/libs.versions.toml`.
 
@@ -326,19 +315,15 @@ Development is organized into small, testable milestones.
 | Milestone | Scope | Status |
 |---|---|---|
 | Phase 1 | Project foundation, app shell, initial database | <strong>Complete</strong> |
-| Foundation audit | Household relationships, currency safeguards, migration V2 | <strong>Complete</strong> |
-| Phase 2A | Pure Kotlin financial ledger engine | <strong>Complete</strong> |
-| Phase 2B | Room transaction persistence and repository layer | <strong>Next</strong> |
-| Phase 2C | Transaction entry and activity UI | Planned |
-| Phase 3 | Account management and reconciliation | Planned |
-| Phase 4 | Dashboard and financial overview | Planned |
-| Phase 5 | Categories and budgets | Planned |
-| Phase 6 | Currency conversion management | Planned |
-| Phase 7 | Household finance workflows | Planned |
-| Phase 8 | Analytics and reports | Planned |
-| Phase 9 | Savings goals and recurring transactions | Planned |
-| Phase 10 | Standard and encrypted backup / restore | Planned |
-| Release | Quality, accessibility, security, and release preparation | Planned |
+| Phase 2A–2D | Ledger engine, Room persistence (v3), Activity UI, integrity audit | <strong>Complete</strong> |
+| Phase 3A–3B | Account management (v4), credit card accounting, reconciliation | <strong>Complete</strong> |
+| Phase 4A | Budget domain, Room persistence (v5), and management foundation | <strong>Complete</strong> |
+| UI/UX Phase A & B1–B3 | Midnight Luxe design system, Home/Activity redesign, onboarding & drawer (v6) | <strong>Complete</strong> |
+| Phase B4A | Accounts & Wallets redesign and Compose UI test stabilisation | <strong>Complete</strong> |
+| Phase B5 | Financial Reports & Analytics + Debug-only Demo Data Mode | <strong>Complete</strong> |
+| Phase 4B | Full Budget Dashboard & spending insights | <strong>Next</strong> |
+| Phase 5 | Encrypted local backup / restore (SAF) & R8 release preparation | Planned |
+| Future | Savings goals, recurring transactions, exchange-rate manager | Planned |
 
 Milestone status is updated as implementation is completed and verified. Planned features are not presented as released functionality.
 

@@ -126,4 +126,4 @@
 - [x] Implement `ReportsViewModel`, `ReportsFilterStateHolder`, `ReportsUiState`, native Canvas `CashFlowTrendChart`, and `ReportsScreen`.
 - [x] Implement debug-only Demo Data Mode with strict `src/debug` / `src/release` source-set separation (`DemoDataManager`, `DebugDemoDataManager`, `NoOpDemoDataManager`, `ProfileCleanupDao`, and Settings `DemoDataDeveloperSection`).
 - [x] Add `FinancialReportEngineTest`, `DebugDemoDataManagerTest`, and `ReleaseDemoProtectionTest` (141 debug & 141 release unit tests passing).
-- [x] Verify `testDebugUnitTest`, `testReleaseUnitTest`, `assembleDebug`, `assembleRelease`, and `lintDebug` (manual physical-device verification pending user testing).
+- [x] Verify `testDebugUnitTest`, `testReleaseUnitTest`, `assembleDebug`, `assembleRelease`, `lintDebug`, and `connectedDebugAndroidTest` (`9/9` passing on `I2217 - 16`, including positive `Demo Cash Wallet` running-balance verification at `c2a6fc2`).

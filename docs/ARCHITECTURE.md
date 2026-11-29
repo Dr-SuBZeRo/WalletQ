@@ -4,7 +4,7 @@
 **Developer:** SuBZeRo  
 **Package:** `com.walletq`  
 **License:** Apache License 2.0  
-**Current Phase:** Phase B3 — Navigation Architecture & First-Launch Onboarding  
+**Current Phase:** Phase B5 — Financial Reports, Analytics & Debug-Only Demo Data  
 **Database Schema Version:** 6  
 
 ---
@@ -53,7 +53,7 @@ The software architecture is governed by five core tenets:
                                |
 +-------------------------------------------------------------+
 |                         Data Layer                          |
-| Room Database (Version 3), TransactionRunner, DAOs:         |
+| Room Database (Version 6), TransactionRunner, DAOs:         |
 | (TransactionDao, LedgerDao, CategoryDao, AccountDao,        |
 |  ProfileDao, HouseholdDao, CurrencyDao, ExchangeRateDao)    |
 | DataStore Preferences                                       |

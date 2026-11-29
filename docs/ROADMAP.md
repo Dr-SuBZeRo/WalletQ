@@ -3,53 +3,64 @@
 **Project:** WalletQ  
 **Developer:** SuBZeRo  
 **Methodology:** Incremental Clean Architecture  
+**Current Checkpoint:** Phase B5 Complete (`c2a6fc2` / Docs Checkpoint)  
+**Next Milestone:** Phase 4B (Budget Dashboard & Insights) → Phase 5 (Encrypted Backup & Release Preparation)
 
 ---
 
-## Phase 1: Project Initialization & Architecture Baseline (Current)
+## Phase 1: Project Initialization & Architecture Baseline — Complete
 - [x] Environment inspection (JDK 17, Android SDK 36, Gradle 8.13 wrapper).
 - [x] Memory-optimized Gradle build toolchain (`-Xmx1536m`, SerialGC, in-process compiler).
 - [x] Centralized dependencies in `gradle/libs.versions.toml`.
-- [x] Material 3 Design System (Fintech Blue, Teal, Neutral palette, Light & Dark themes, Dynamic colors).
-- [x] Room Database foundation (`WalletQDatabase`, `ProfileEntity`, `AccountEntity`, `CurrencyEntity`, DAOs).
-- [x] SQLite foreign keys enforcement callback (`PRAGMA foreign_keys = ON;`).
-- [x] DataStore preferences repository (Theme mode, Dynamic color, Default reporting currency).
-- [x] Financial domain models (`Money`, `Currency`, `OwnershipType`, `AccountType`) with integer minor units.
-- [x] Navigation Compose shell with 5 top-level destinations (Home, Activity, Accounts, Reports, More).
-- [x] Verification of zero `android.permission.INTERNET` in `AndroidManifest.xml`.
-- [x] Unit test suite verifying money math, precision, navigation, and theme state.
-- [x] Comprehensive architecture, privacy, and financial documentation.
+- [x] Material 3 Design System, Room Database foundation, SQLite foreign keys (`PRAGMA foreign_keys = ON;`), DataStore preferences, `Money` & `Currency` models, zero `INTERNET` permission.
 
 ---
 
-## Phase 2: Transaction Management Engine
-- [ ] Transaction domain models (Income, Expense, Transfer).
-- [ ] Room schema expansion: `TransactionEntity`, `CategoryEntity`.
-- [ ] Double-entry ledger integrity logic.
-- [ ] Transaction creation and editing Compose dialogs.
-- [ ] Chronological transaction feed on `ActivityScreen`.
+## Phase 2 (2A–2D): Transaction & Double-Entry Ledger Engine — Complete
+- [x] Pure Kotlin `LedgerEngine` (Income, Expense, Same-Currency & Cross-Currency Transfers, Reversals, Replacements, Ownership Isolation).
+- [x] Room schema v3 (`transactions`, `ledger_entries`, `categories`), atomic `TransactionRunner`, and repositories.
+- [x] `ActivityScreen` transaction creation, search, filtering, and reversal/replacement workflows.
+- [x] Focused financial-integrity audit (checked arithmetic, `HALF_EVEN` rounding, missing rate guards).
 
 ---
 
-## Phase 3: Multi-Account & Profile Management
-- [ ] Account management CRUD (Cash, Bank Accounts, Savings, Credit Cards).
-- [ ] Profile switcher UI (Personal vs. Household).
-- [ ] Per-account balance recalculation and history audit.
-- [ ] Interactive `AccountsScreen` with account grouping and visual card tokens.
+## Phase 3 (3A–3B): Multi-Account Management & Reconciliation — Complete
+- [x] Room schema v4 (`accounts` opening balance date, icon, color, description).
+- [x] Account CRUD (`Cash`, `Bank Account`, `Savings Account`, `Credit Card`, `Other`), archiving, and balance adjustment workflows.
+- [x] Credit card signed-balance accounting audit and read-only `AccountReconciliationEngine`.
 
 ---
 
-## Phase 4: Financial Reports, Budgets & Analytics
-- [ ] Category budget definitions and alert thresholds.
-- [ ] Income vs Expense cash flow analytics.
-- [ ] Native Compose canvas charts and trend lines.
-- [ ] Monthly financial health summaries on `ReportsScreen`.
+## Phase 4A: Budget Management Foundation — Complete
+- [x] Room schema v5 (`budgets`, `budget_category_allocations`).
+- [x] `BudgetCalculationEngine` (`POSTED EXPENSE` scoping, currency/ownership isolation, `Math.addExact` / `BigDecimal`).
+- [x] `BudgetRepository`, `BudgetViewModel`, and `BudgetsScreen` creation/editing/archiving foundation.
 
 ---
 
-## Phase 5: Encrypted Local Backup & Release Preparation
-- [ ] AES-GCM encrypted local file export and import.
-- [ ] Secure JSON/SQLite export to user-chosen storage locations via Android Storage Access Framework (SAF).
-- [ ] ProGuard / R8 optimization and APK shrinking validation.
-- [ ] Full automated UI test suite.
+## UI/UX Redesign (Phases A, B1, B2, B3, B4A) — Complete
+- [x] Phase A: Midnight Luxe Light/Dark design tokens, tabular `WalletQMonetaryTypography`, reusable components, `WalletQMotion`.
+- [x] Phase B1: Vibrant `HomeScreen` dashboard (Net Worth, Income/Expense cards, Quick Actions, Account & Budget overviews, Recent Activity).
+- [x] Phase B2: `ActivityScreen` timeline, monthly summary card, quick filter chips, and filter sheet.
+- [x] Phase B3: Room schema v6 (`ProfileType`, `MIGRATION_5_6`), 5-step first-launch `OnboardingScreen`, `ModalNavigationDrawer`, `ProfilesScreen`, and active-profile isolation.
+- [x] Phase B4A: `AccountsScreen` redesign (profile context bar, sorting, collapsible sections, staggered animations, credit card liability badges) + Home bottom-bar navigation fix + Compose UI test stabilisation.
+
+---
+
+## Phase B5: Financial Reports, Analytics & Debug-Only Demo Data — Complete
+- [x] `FinancialReportEngine` & `ReportModels` (date-range presets & custom range validation, cash flow, monthly trends, category breakdowns, account distribution, preceding-period comparisons, budget comparison, multi-currency & missing-rate rules).
+- [x] `ReportsScreen`, `ReportsViewModel`, `ReportsFilterStateHolder`, and native Compose `Canvas` `CashFlowTrendChart`.
+- [x] Debug-only Demo Data Mode (`src/debug` vs `src/release` source-set separation, isolated `WalletQ Demo` profile with positive Cash Wallet balance, `ProfileCleanupDao`, and release-build protection tests).
+
+---
+
+## Phase 4B: Full Budget Dashboard & Insights — Next
+- [ ] Dedicated interactive Budget Dashboard polish (multi-month comparison, category drill-down, budget alerts/thresholds).
+- [ ] Exchange-rate management UI for manual/offline FX rate entries.
+
+---
+
+## Phase 5: Encrypted Local Backup & Release Preparation — Planned
+- [ ] AES-GCM encrypted local file export and import via Android Storage Access Framework (SAF).
+- [ ] ProGuard / R8 optimization (`isMinifyEnabled = true`) and APK shrinking validation.
 - [ ] Release signing and open-source distribution.

@@ -3,8 +3,8 @@
 **Application:** WalletQ  
 **Lead Architect:** SuBZeRo  
 **Database File:** `walletq.db`  
-**Current Version:** 3  
-**Export Location:** `app/schemas/com.walletq.core.database.WalletQDatabase/3.json`  
+**Current Version:** 6  
+**Export Location:** `app/schemas/com.walletq.core.database.WalletQDatabase/6.json`  
 
 ---
 
@@ -217,3 +217,13 @@ Atomic double-entry bookkeeping records.
 - Configured strict `ON DELETE RESTRICT` foreign keys on financial history to prevent accidental data loss.
 - Pre-populated standard system categories (12 expense, 5 income) idempotently.
 - Preserved all existing accounts, households, profiles, currencies, and exchange rates.
+
+### Migration 3 $\rightarrow$ 4 (`MIGRATION_3_4`)
+- Extended `accounts` with `openingBalanceDateEpochMs`, `description`, `iconIdentifier`, and `colorIdentifier` for richer account management.
+
+### Migration 4 $\rightarrow$ 5 (`MIGRATION_4_5`)
+- Created `budgets` and `budget_category_allocations` tables with `RESTRICT` currency foreign keys, `CASCADE` profile/household/budget foreign keys, and `UNIQUE (budgetId, categoryId)` allocation constraints.
+
+### Migration 5 $\rightarrow$ 6 (`MIGRATION_5_6`)
+- Extended `profiles` with `profileType`, `customTypeLabel`, `description`, `defaultCurrencyCode`, and `updatedAtEpochMs` to support multi-type workspaces (`PERSONAL`, `HOUSEHOLD`, `BUSINESS`, `CUSTOM`) and first-launch onboarding.
+- Exported schemas `1.json` through `6.json` are tracked under `app/schemas/com.walletq.core.database.WalletQDatabase/`.
