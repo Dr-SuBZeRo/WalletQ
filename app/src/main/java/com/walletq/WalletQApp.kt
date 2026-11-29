@@ -36,6 +36,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination.Companion.hierarchy
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.walletq.core.designsystem.Dimensions
@@ -109,28 +111,8 @@ private fun WalletQMainShell(
     var pendingActivityAction by remember { mutableStateOf<String?>(null) }
     var pendingAddAccount by remember { mutableStateOf(false) }
 
-    fun navigateTopLevel(destination: TopLevelDestination) {
-        val alreadyHere = currentDestination?.hierarchy?.any { it.route == destination.route } == true
-        if (alreadyHere) return
-
-        if (destination == TopLevelDestination.HOME) {
-            // Always pop back to the single existing Home instance without creating duplicates
-            val popped = navController.popBackStack(TopLevelDestination.HOME.route, inclusive = false)
-            if (!popped) {
-                navController.navigate(TopLevelDestination.HOME.route) {
-                    popUpTo(0) { inclusive = false }
-                    launchSingleTop = true
-                }
-            }
-        } else {
-            navController.navigate(destination.route) {
-                popUpTo(TopLevelDestination.HOME.route) {
-                    saveState = true
-                }
-                launchSingleTop = true
-                restoreState = true
-            }
-        }
+    val onNavigateTopLevel: (TopLevelDestination) -> Unit = remember(navController) {
+        { destination -> navigateTopLevel(navController, destination) }
     }
 
     ModalNavigationDrawer(
@@ -151,7 +133,7 @@ private fun WalletQMainShell(
                 },
                 onNavigateToReports = {
                     scope.launch { drawerState.close() }
-                    navigateTopLevel(TopLevelDestination.REPORTS)
+                    onNavigateTopLevel(TopLevelDestination.REPORTS)
                 },
                 onNavigateToProfiles = {
                     scope.launch { drawerState.close() }
@@ -173,7 +155,7 @@ private fun WalletQMainShell(
                 if (showBottomBar) {
                     WalletQBottomBar(
                         currentRoute = currentRoute,
-                        onNavigate = ::navigateTopLevel,
+                        onNavigate = onNavigateTopLevel,
                         onAddClick = { showQuickAddSheet = true }
                     )
                 }
@@ -187,14 +169,14 @@ private fun WalletQMainShell(
                 pendingAddAccount = pendingAddAccount,
                 onAddAccountConsumed = { pendingAddAccount = false },
                 onOpenDrawer = { scope.launch { drawerState.open() } },
-                onNavigateToDestination = ::navigateTopLevel,
+                onNavigateToDestination = onNavigateTopLevel,
                 onLaunchActivityAction = { action ->
                     pendingActivityAction = action
-                    navigateTopLevel(TopLevelDestination.ACTIVITY)
+                    onNavigateTopLevel(TopLevelDestination.ACTIVITY)
                 },
                 onLaunchAddAccount = {
                     pendingAddAccount = true
-                    navigateTopLevel(TopLevelDestination.ACCOUNTS)
+                    onNavigateTopLevel(TopLevelDestination.ACCOUNTS)
                 },
                 onThemeModeChanged = viewModel::setThemeMode,
                 onDynamicColorChanged = viewModel::setDynamicColor,
@@ -217,7 +199,7 @@ private fun WalletQMainShell(
                 onClick = {
                     showQuickAddSheet = false
                     pendingActivityAction = "EXPENSE"
-                    navigateTopLevel(TopLevelDestination.ACTIVITY)
+                    onNavigateTopLevel(TopLevelDestination.ACTIVITY)
                 }
             )
             QuickAddActionOption(
@@ -228,7 +210,7 @@ private fun WalletQMainShell(
                 onClick = {
                     showQuickAddSheet = false
                     pendingActivityAction = "INCOME"
-                    navigateTopLevel(TopLevelDestination.ACTIVITY)
+                    onNavigateTopLevel(TopLevelDestination.ACTIVITY)
                 }
             )
             QuickAddActionOption(
@@ -239,7 +221,7 @@ private fun WalletQMainShell(
                 onClick = {
                     showQuickAddSheet = false
                     pendingActivityAction = "TRANSFER"
-                    navigateTopLevel(TopLevelDestination.ACTIVITY)
+                    onNavigateTopLevel(TopLevelDestination.ACTIVITY)
                 }
             )
             QuickAddActionOption(
@@ -250,7 +232,7 @@ private fun WalletQMainShell(
                 onClick = {
                     showQuickAddSheet = false
                     pendingAddAccount = true
-                    navigateTopLevel(TopLevelDestination.ACCOUNTS)
+                    onNavigateTopLevel(TopLevelDestination.ACCOUNTS)
                 }
             )
         }
@@ -298,6 +280,40 @@ private fun QuickAddActionOption(
                     color = tokens.secondaryText
                 )
             }
+        }
+    }
+}
+
+/**
+ * Navigates to a top-level destination using the live [NavHostController.currentDestination]
+ * instead of a Composable-captured destination snapshot, preventing stale lambda closures
+ * from ignoring taps back to Home.
+ */
+internal fun navigateTopLevel(
+    navController: NavHostController,
+    destination: TopLevelDestination
+) {
+    val liveDestination = navController.currentDestination
+    val alreadyHere = liveDestination?.hierarchy?.any { it.route == destination.route } == true
+    if (alreadyHere) return
+
+    if (destination == TopLevelDestination.HOME) {
+        val popped = navController.popBackStack(TopLevelDestination.HOME.route, inclusive = false)
+        if (!popped) {
+            navController.navigate(TopLevelDestination.HOME.route) {
+                popUpTo(navController.graph.findStartDestination().id) {
+                    inclusive = false
+                }
+                launchSingleTop = true
+            }
+        }
+    } else {
+        navController.navigate(destination.route) {
+            popUpTo(TopLevelDestination.HOME.route) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
         }
     }
 }
