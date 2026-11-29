@@ -193,3 +193,17 @@ The presentation layer connects `TransactionRepository`, `CategoryRepository`, a
    - 4 primary bottom-navigation tabs (`Home`, `Activity`, `Accounts`, `Reports`) with the central `+` Quick Action button.
    - Fixed `Home` navigation using `popBackStack(HOME.route, inclusive = false)` to prevent duplicate `Home` back-stack entries and guarantee reliable return from all tabs and secondary routes.
    - `ModalNavigationDrawer` hosts profile switching, `Manage Profiles` (`ROUTE_PROFILES`), `Monthly Budgets` (`ROUTE_BUDGETS`), `Reports`, and `Settings, Privacy & About` (`ROUTE_SETTINGS`).
+
+---
+
+## 11. Financial Reporting & Debug-Only Demo Data (Phase B5)
+
+1. **Reporting Engine (`core/model/report/FinancialReportEngine.kt`, `ReportModels.kt`):**
+   - Pure Kotlin domain engine computing currency-separated cash flow summaries, monthly income/expense/net trends, category breakdowns (preserving archived and uncategorized records), account balance distributions (preserving asset vs. credit card liability distinction), preceding-period comparisons, and `BudgetCalculationEngine` budget comparisons.
+   - `ReportsFilterStateHolder` (`@Singleton`) preserves the selected reporting period and currency across screen navigation.
+   - `CashFlowTrendChart` (`feature/reports/components/ReportCharts.kt`) uses a lightweight native Compose `Canvas` implementation with accessible `contentDescription` summaries and zero third-party chart dependencies.
+2. **Debug-Only Demo Data Architecture (`src/main`, `src/debug`, `src/release`):**
+   - `DemoDataManager` interface lives in `src/main`.
+   - `src/debug`: `DebugDemoDataManager` + Hilt `DemoDataModule` + `DemoDataDeveloperSection` in Settings, generating a deterministic 6-month INR dataset inside an isolated `WalletQ Demo` profile (`walletq-demo-profile`) through `AccountRepository`, `CategoryRepository`, `TransactionRepository` (`LedgerEngine`), and `BudgetRepository`.
+   - `src/release`: `NoOpDemoDataManager` + Hilt `DemoDataModule` + empty `DemoDataDeveloperSection` stub; the sample dataset and generator are excluded from release builds.
+   - `ProfileCleanupDao` (`core/database/dao/ProfileCleanupDao.kt`) performs foreign-key-safe scoped deletion strictly for `walletq-demo-profile` without modifying Room schema v6 or user-created profiles.

@@ -285,6 +285,8 @@ fun MoreScreen(
                 PrivacyRow(title = "Local Device Storage", desc = "Your financial database stays strictly on your device.")
             }
 
+            DemoDataDeveloperSection()
+
             Spacer(modifier = Modifier.height(Dimensions.spaceLarge))
         }
     }

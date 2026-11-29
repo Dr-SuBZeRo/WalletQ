@@ -56,6 +56,7 @@ abstract class WalletQDatabase : RoomDatabase() {
     abstract fun transactionDao(): TransactionDao
     abstract fun ledgerDao(): LedgerDao
     abstract fun budgetDao(): BudgetDao
+    abstract fun profileCleanupDao(): com.walletq.core.database.dao.ProfileCleanupDao
 
     companion object {
         const val DATABASE_NAME = "walletq.db"

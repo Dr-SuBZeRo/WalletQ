@@ -120,3 +120,10 @@
 - [x] Upgrade `CurrencySummaryRow` and `VibrantAccountCard` with `WalletQMotion` staggered card entrance, press scale feedback, discrete balance transitions (`rememberReducedMotion()`-aware), credit card liability badges, and monthly income/expense pills.
 - [x] Pass `AccountMonthlySummary` into `AccountDetailsSheet` to display monthly income and expenses alongside reconciliation and transactions.
 - [x] Add `AccountViewModelTest` unit tests (132 total unit tests passing) and `AccountsScreenTest` Compose UI tests, and verify `testDebugUnitTest`, `assembleDebug`, `lintDebug`, and `connectedDebugAndroidTest` (9/9 passing on physical device).
+
+## Phase B5: Financial Reports, Analytics & Debug-Only Demo Data
+- [x] Implement `FinancialReportEngine` & `ReportModels` (cash flow, date-range presets & custom range validation, monthly trends, category breakdowns with archived/uncategorized preservation, account distribution, preceding-period comparisons, budget comparison, and multi-currency/missing-rate rules).
+- [x] Implement `ReportsViewModel`, `ReportsFilterStateHolder`, `ReportsUiState`, native Canvas `CashFlowTrendChart`, and `ReportsScreen`.
+- [x] Implement debug-only Demo Data Mode with strict `src/debug` / `src/release` source-set separation (`DemoDataManager`, `DebugDemoDataManager`, `NoOpDemoDataManager`, `ProfileCleanupDao`, and Settings `DemoDataDeveloperSection`).
+- [x] Add `FinancialReportEngineTest`, `DebugDemoDataManagerTest`, and `ReleaseDemoProtectionTest` (141 debug & 141 release unit tests passing).
+- [x] Verify `testDebugUnitTest`, `testReleaseUnitTest`, `assembleDebug`, `assembleRelease`, and `lintDebug` (manual physical-device verification pending user testing).

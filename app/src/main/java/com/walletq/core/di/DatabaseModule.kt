@@ -73,6 +73,10 @@ object DatabaseModule {
     fun provideBudgetDao(database: WalletQDatabase): BudgetDao = database.budgetDao()
 
     @Provides
+    fun provideProfileCleanupDao(database: WalletQDatabase): com.walletq.core.database.dao.ProfileCleanupDao =
+        database.profileCleanupDao()
+
+    @Provides
     @Singleton
     fun provideTransactionRunner(database: WalletQDatabase): com.walletq.core.database.TransactionRunner =
         com.walletq.core.database.RoomTransactionRunner(database)

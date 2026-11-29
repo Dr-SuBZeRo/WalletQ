@@ -143,3 +143,18 @@ Every transaction and transfer is validated against strict ownership boundaries:
 3. **Category Allocation & Arithmetic:**
    - Only `EXPENSE` categories may be allocated; duplicate category allocations within the same budget are prohibited at both repository and database (`UNIQUE` index) levels.
    - All spending sums, remaining amounts, and over-budget amounts use checked integer minor-unit arithmetic (`Math.addExact`, `Math.subtractExact`); percentages use `BigDecimal` (`RoundingMode.HALF_EVEN`), never `Float` or `Double`.
+
+---
+
+## 10. Financial Reporting & Multi-Currency Rules (Phase B5)
+
+1. **Eligible Reporting Transactions:**
+   - Only `TransactionStatus.POSTED` transactions of `TransactionType.INCOME` and `TransactionType.EXPENSE` count toward cash flow, monthly trends, and category breakdowns.
+   - `TRANSFER`, `REVERSED` transactions, and compensating reversal entries are excluded.
+   - Archived categories and missing categories (`"Uncategorized"`) remain reportable so historical transactions never disappear.
+2. **Date-Range Boundaries & Period Comparisons:**
+   - All presets (`This Month`, `Previous Month`, `Last 3 Months`, `Last 6 Months`, `This Year`, `Previous Year`, `Custom`) use inclusive local calendar day boundaries (`atStartOfDay(zoneId)` through `endDate.plusDays(1).atStartOfDay(zoneId) - 1ms`).
+   - Previous-period comparisons handle zero/missing baselines safely (`TrendDirection.NO_PREVIOUS_DATA`, avoiding division by zero).
+3. **Multi-Currency Separation & Historical Rate Selection:**
+   - Currencies are strictly grouped and never summed directly without conversion.
+   - Optional consolidated reporting uses the latest persisted `ExchangeRate` (`baseCurrencyCode -> reportingCurrencyCode`) with `timestampEpochMs <= dateRange.endEpochMs` and `RoundingMode.HALF_EVEN`. Missing rates are never invented or defaulted to `1.0`; unavailable currencies are explicitly listed in `conversionUnavailableCurrencies`.
