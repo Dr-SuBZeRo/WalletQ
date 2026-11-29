@@ -83,15 +83,34 @@ class AccountViewModel @Inject constructor(
         val defaultCurrencyCode: String
     )
 
+    private val activeProfileIdFlow: Flow<String> = combine(
+        profileDao.getDefaultProfileFlow(),
+        preferencesRepository.userPreferencesFlow
+    ) { defaultProfile, prefs ->
+        prefs.activeProfileId ?: defaultProfile?.id ?: "default-personal"
+    }
+
+    private val memberHouseholdsFlow: Flow<List<Household>> =
+        activeProfileIdFlow.flatMapLatest { profileId ->
+            householdDao.getHouseholdsForProfileFlow(profileId).map { list -> list.map { it.toDomain() } }
+        }
+
     private val coreDataFlow: Flow<CoreAccountData> = combine(
         accountRepository.observeAllAccounts(),
         transactionRepository.getTransactions(),
-        householdDao.getAllHouseholdsFlow().map { list -> list.map { it.toDomain() } },
-        profileDao.getDefaultProfileFlow().map { it?.id ?: "default-personal" },
+        memberHouseholdsFlow,
+        activeProfileIdFlow,
         preferencesRepository.userPreferencesFlow.map { it.defaultCurrencyCode }
     ) { accounts, transactions, households, profileId, defaultCurrency ->
+        val memberHouseholdIds = households.map { it.id }.toSet()
+        val scopedAccounts = accounts.filter { account ->
+            when (account.ownershipType) {
+                OwnershipType.PERSONAL -> account.profileId == profileId
+                OwnershipType.HOUSEHOLD -> account.householdId != null && account.householdId in memberHouseholdIds
+            }
+        }
         CoreAccountData(
-            allAccounts = accounts,
+            allAccounts = scopedAccounts,
             allTransactions = transactions,
             households = households,
             activeProfileId = profileId,

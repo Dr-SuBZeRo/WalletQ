@@ -100,8 +100,8 @@ class AccountRepositoryTest {
 
     private class FakeProfileDao : ProfileDao {
         val profiles = mutableMapOf(
-            "profile-1" to ProfileEntity("profile-1", "Personal", OwnershipType.PERSONAL, true, 1000L),
-            "profile-2" to ProfileEntity("profile-2", "Outsider", OwnershipType.PERSONAL, false, 1000L)
+            "profile-1" to ProfileEntity("profile-1", "Personal", com.walletq.core.model.ProfileType.PERSONAL, true, 1000L),
+            "profile-2" to ProfileEntity("profile-2", "Outsider", com.walletq.core.model.ProfileType.PERSONAL, false, 1000L)
         )
         override suspend fun insert(profile: ProfileEntity) { profiles[profile.id] = profile }
         override suspend fun update(profile: ProfileEntity) { profiles[profile.id] = profile }
@@ -109,6 +109,9 @@ class AccountRepositoryTest {
         override suspend fun getById(id: String): ProfileEntity? = profiles[id]
         override fun getAllProfilesFlow(): Flow<List<ProfileEntity>> = flowOf(profiles.values.toList())
         override fun getDefaultProfileFlow(): Flow<ProfileEntity?> = flowOf(profiles["profile-1"])
+        override fun observeByIdFlow(id: String): Flow<ProfileEntity?> = flowOf(profiles[id])
+        override suspend fun clearDefaultFlags() {}
+        override suspend fun setDefaultProfile(id: String, updatedAtEpochMs: Long) {}
         override suspend fun getCount(): Int = profiles.size
     }
 

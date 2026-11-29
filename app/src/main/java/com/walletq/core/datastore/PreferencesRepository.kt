@@ -11,4 +11,5 @@ interface PreferencesRepository {
     suspend fun setDynamicColor(enabled: Boolean)
     suspend fun setDefaultCurrency(currencyCode: String)
     suspend fun setActiveProfileId(profileId: String?)
+    suspend fun setOnboardingCompleted(completed: Boolean)
 }

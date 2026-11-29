@@ -4,6 +4,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -12,11 +15,22 @@ import com.walletq.core.designsystem.component.WalletQTopBar
 
 @Composable
 fun ReportsScreen(
+    onOpenDrawer: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Scaffold(
         topBar = {
-            WalletQTopBar(title = "Financial Reports")
+            WalletQTopBar(
+                title = "Financial Reports",
+                navigationIcon = {
+                    IconButton(onClick = onOpenDrawer) {
+                        Icon(
+                            imageVector = Icons.Outlined.Menu,
+                            contentDescription = "Open navigation menu"
+                        )
+                    }
+                }
+            )
         },
         modifier = modifier
     ) { innerPadding ->

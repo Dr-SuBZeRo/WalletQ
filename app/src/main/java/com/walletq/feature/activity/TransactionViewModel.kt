@@ -83,16 +83,37 @@ class TransactionViewModel @Inject constructor(
         val activeProfileId: String
     )
 
+    private val activeProfileIdFlow: Flow<String> =
+        profileDao.getDefaultProfileFlow().map { it?.id ?: "default-personal" }
+
+    private val memberHouseholdsFlow: Flow<List<Household>> =
+        activeProfileIdFlow.flatMapLatest { profileId ->
+            householdDao.getHouseholdsForProfileFlow(profileId).map { list -> list.map { it.toDomain() } }
+        }
+
     private val coreDataFlow: Flow<CoreDataBundle> = combine(
         transactionRepository.getTransactions(),
         accountDao.observeAllAccountsFlow().map { list -> list.map { it.toDomain() } },
         categoryRepository.getActiveCategories(),
-        householdDao.getAllHouseholdsFlow().map { list -> list.map { it.toDomain() } },
-        profileDao.getDefaultProfileFlow().map { it?.id ?: "default-personal" }
+        memberHouseholdsFlow,
+        activeProfileIdFlow
     ) { transactions, accounts, categories, households, profileId ->
+        val memberHouseholdIds = households.map { it.id }.toSet()
+        val scopedAccounts = accounts.filter { account ->
+            when (account.ownershipType) {
+                OwnershipType.PERSONAL -> account.profileId == profileId
+                OwnershipType.HOUSEHOLD -> account.householdId != null && account.householdId in memberHouseholdIds
+            }
+        }
+        val scopedTransactions = transactions.filter { tx ->
+            when (tx.ownershipType) {
+                OwnershipType.PERSONAL -> tx.ownerProfileId == profileId
+                OwnershipType.HOUSEHOLD -> tx.householdId != null && tx.householdId in memberHouseholdIds
+            }
+        }
         CoreDataBundle(
-            transactions = transactions,
-            accounts = accounts,
+            transactions = scopedTransactions,
+            accounts = scopedAccounts,
             categories = categories,
             households = households,
             activeProfileId = profileId

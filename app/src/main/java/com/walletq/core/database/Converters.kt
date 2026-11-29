@@ -6,6 +6,7 @@ import com.walletq.core.model.BudgetPeriod
 import com.walletq.core.model.HouseholdRole
 import com.walletq.core.model.LedgerEntryType
 import com.walletq.core.model.OwnershipType
+import com.walletq.core.model.ProfileType
 import com.walletq.core.model.TransactionStatus
 import com.walletq.core.model.TransactionType
 import java.math.BigDecimal
@@ -86,5 +87,15 @@ class Converters {
         BudgetPeriod.valueOf(value)
     } catch (e: Exception) {
         BudgetPeriod.MONTHLY
+    }
+
+    @TypeConverter
+    fun fromProfileType(type: ProfileType): String = type.name
+
+    @TypeConverter
+    fun toProfileType(value: String): ProfileType = try {
+        ProfileType.valueOf(value)
+    } catch (e: Exception) {
+        ProfileType.PERSONAL
     }
 }

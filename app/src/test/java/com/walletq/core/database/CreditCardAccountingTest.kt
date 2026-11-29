@@ -146,13 +146,16 @@ class CreditCardAccountingTest {
     }
 
     private class FakeProfileDao : ProfileDao {
-        private val profile = ProfileEntity("profile-1", "Personal", OwnershipType.PERSONAL, true, 1000L)
+        private val profile = ProfileEntity("profile-1", "Personal", com.walletq.core.model.ProfileType.PERSONAL, true, 1000L)
         override suspend fun insert(profile: ProfileEntity) {}
         override suspend fun update(profile: ProfileEntity) {}
         override suspend fun delete(profile: ProfileEntity) {}
         override suspend fun getById(id: String): ProfileEntity? = if (id == "profile-1") profile else null
         override fun getAllProfilesFlow(): Flow<List<ProfileEntity>> = flowOf(listOf(profile))
         override fun getDefaultProfileFlow(): Flow<ProfileEntity?> = flowOf(profile)
+        override fun observeByIdFlow(id: String): Flow<ProfileEntity?> = flowOf(if (id == "profile-1") profile else null)
+        override suspend fun clearDefaultFlags() {}
+        override suspend fun setDefaultProfile(id: String, updatedAtEpochMs: Long) {}
         override suspend fun getCount(): Int = 1
     }
 

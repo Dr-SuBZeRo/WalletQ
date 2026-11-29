@@ -41,7 +41,7 @@ import com.walletq.core.model.Category
         BudgetEntity::class,
         BudgetCategoryAllocationEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -317,6 +317,16 @@ abstract class WalletQDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_budget_category_allocations_budgetId` ON `budget_category_allocations` (`budgetId`)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_budget_category_allocations_categoryId` ON `budget_category_allocations` (`categoryId`)")
                 db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_budget_category_allocations_budgetId_categoryId` ON `budget_category_allocations` (`budgetId`, `categoryId`)")
+            }
+        }
+
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `profiles` ADD COLUMN `customTypeLabel` TEXT")
+                db.execSQL("ALTER TABLE `profiles` ADD COLUMN `description` TEXT")
+                db.execSQL("ALTER TABLE `profiles` ADD COLUMN `defaultCurrencyCode` TEXT NOT NULL DEFAULT 'INR'")
+                db.execSQL("ALTER TABLE `profiles` ADD COLUMN `updatedAtEpochMs` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("UPDATE `profiles` SET `updatedAtEpochMs` = `createdAtEpochMs` WHERE `updatedAtEpochMs` = 0")
             }
         }
     }

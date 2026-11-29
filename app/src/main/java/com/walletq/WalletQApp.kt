@@ -16,21 +16,26 @@ import androidx.compose.material.icons.automirrored.outlined.TrendingDown
 import androidx.compose.material.icons.automirrored.outlined.TrendingUp
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.walletq.core.designsystem.Dimensions
@@ -41,10 +46,17 @@ import com.walletq.core.designsystem.VibrantPurple
 import com.walletq.core.designsystem.WalletQThemeTokens
 import com.walletq.core.designsystem.component.WalletQBottomSheet
 import com.walletq.core.designsystem.component.WalletQCard
+import com.walletq.core.designsystem.component.WalletQLoadingState
 import com.walletq.core.model.UserPreferences
+import com.walletq.core.navigation.ROUTE_BUDGETS
+import com.walletq.core.navigation.ROUTE_PROFILES
+import com.walletq.core.navigation.ROUTE_SETTINGS
 import com.walletq.core.navigation.TopLevelDestination
 import com.walletq.core.navigation.WalletQBottomBar
+import com.walletq.core.navigation.WalletQDrawerContent
 import com.walletq.core.navigation.WalletQNavHost
+import com.walletq.feature.onboarding.OnboardingScreen
+import kotlinx.coroutines.launch
 
 @Composable
 fun WalletQApp(
@@ -52,20 +64,67 @@ fun WalletQApp(
     viewModel: MainViewModel,
     modifier: Modifier = Modifier
 ) {
+    val appState by viewModel.appState.collectAsStateWithLifecycle()
+
+    when {
+        appState.isLoading -> {
+            WalletQLoadingState(modifier = modifier.fillMaxSize())
+        }
+
+        appState.requiresOnboarding -> {
+            OnboardingScreen(
+                onOnboardingCompleted = { /* appState automatically transitions to Main */ },
+                modifier = modifier
+            )
+        }
+
+        else -> {
+            WalletQMainShell(
+                appState = appState,
+                viewModel = viewModel,
+                modifier = modifier
+            )
+        }
+    }
+}
+
+@Composable
+private fun WalletQMainShell(
+    appState: MainAppState,
+    viewModel: MainViewModel,
+    modifier: Modifier = Modifier
+) {
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
-    val currentRoute = navBackStackEntry?.destination?.route
-    val showBottomBar = TopLevelDestination.entries.any { it.route == currentRoute }
+    val currentDestination = navBackStackEntry?.destination
+    val currentRoute = currentDestination?.route
+    val showBottomBar = TopLevelDestination.entries.any { dest ->
+        currentDestination?.hierarchy?.any { it.route == dest.route } == true
+    }
     val tokens = WalletQThemeTokens.colors
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
 
     var showQuickAddSheet by remember { mutableStateOf(false) }
     var pendingActivityAction by remember { mutableStateOf<String?>(null) }
     var pendingAddAccount by remember { mutableStateOf(false) }
 
     fun navigateTopLevel(destination: TopLevelDestination) {
-        if (currentRoute != destination.route) {
+        val alreadyHere = currentDestination?.hierarchy?.any { it.route == destination.route } == true
+        if (alreadyHere) return
+
+        if (destination == TopLevelDestination.HOME) {
+            // Always pop back to the single existing Home instance without creating duplicates
+            val popped = navController.popBackStack(TopLevelDestination.HOME.route, inclusive = false)
+            if (!popped) {
+                navController.navigate(TopLevelDestination.HOME.route) {
+                    popUpTo(0) { inclusive = false }
+                    launchSingleTop = true
+                }
+            }
+        } else {
             navController.navigate(destination.route) {
-                popUpTo(navController.graph.findStartDestination().id) {
+                popUpTo(TopLevelDestination.HOME.route) {
                     saveState = true
                 }
                 launchSingleTop = true
@@ -74,41 +133,75 @@ fun WalletQApp(
         }
     }
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = tokens.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        bottomBar = {
-            if (showBottomBar) {
-                WalletQBottomBar(
-                    currentRoute = currentRoute,
-                    onNavigate = ::navigateTopLevel,
-                    onAddClick = { showQuickAddSheet = true }
-                )
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        gesturesEnabled = showBottomBar,
+        drawerContent = {
+            WalletQDrawerContent(
+                currentRoute = currentRoute,
+                activeProfile = appState.activeProfile,
+                profiles = appState.profiles,
+                onSwitchProfile = { profileId ->
+                    viewModel.switchActiveProfile(profileId)
+                    scope.launch { drawerState.close() }
+                },
+                onNavigateToBudgets = {
+                    scope.launch { drawerState.close() }
+                    navController.navigate(ROUTE_BUDGETS) { launchSingleTop = true }
+                },
+                onNavigateToReports = {
+                    scope.launch { drawerState.close() }
+                    navigateTopLevel(TopLevelDestination.REPORTS)
+                },
+                onNavigateToProfiles = {
+                    scope.launch { drawerState.close() }
+                    navController.navigate(ROUTE_PROFILES) { launchSingleTop = true }
+                },
+                onNavigateToSettings = {
+                    scope.launch { drawerState.close() }
+                    navController.navigate(ROUTE_SETTINGS) { launchSingleTop = true }
+                }
+            )
+        },
+        modifier = modifier
+    ) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = tokens.background,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            bottomBar = {
+                if (showBottomBar) {
+                    WalletQBottomBar(
+                        currentRoute = currentRoute,
+                        onNavigate = ::navigateTopLevel,
+                        onAddClick = { showQuickAddSheet = true }
+                    )
+                }
             }
+        ) { innerPadding ->
+            WalletQNavHost(
+                navController = navController,
+                userPreferences = appState.userPreferences,
+                pendingActivityAction = pendingActivityAction,
+                onActivityActionConsumed = { pendingActivityAction = null },
+                pendingAddAccount = pendingAddAccount,
+                onAddAccountConsumed = { pendingAddAccount = false },
+                onOpenDrawer = { scope.launch { drawerState.open() } },
+                onNavigateToDestination = ::navigateTopLevel,
+                onLaunchActivityAction = { action ->
+                    pendingActivityAction = action
+                    navigateTopLevel(TopLevelDestination.ACTIVITY)
+                },
+                onLaunchAddAccount = {
+                    pendingAddAccount = true
+                    navigateTopLevel(TopLevelDestination.ACCOUNTS)
+                },
+                onThemeModeChanged = viewModel::setThemeMode,
+                onDynamicColorChanged = viewModel::setDynamicColor,
+                onDefaultCurrencyChanged = viewModel::setDefaultCurrency,
+                modifier = Modifier.padding(innerPadding)
+            )
         }
-    ) { innerPadding ->
-        WalletQNavHost(
-            navController = navController,
-            userPreferences = userPreferences,
-            pendingActivityAction = pendingActivityAction,
-            onActivityActionConsumed = { pendingActivityAction = null },
-            pendingAddAccount = pendingAddAccount,
-            onAddAccountConsumed = { pendingAddAccount = false },
-            onNavigateToDestination = ::navigateTopLevel,
-            onLaunchActivityAction = { action ->
-                pendingActivityAction = action
-                navigateTopLevel(TopLevelDestination.ACTIVITY)
-            },
-            onLaunchAddAccount = {
-                pendingAddAccount = true
-                navigateTopLevel(TopLevelDestination.ACCOUNTS)
-            },
-            onThemeModeChanged = viewModel::setThemeMode,
-            onDynamicColorChanged = viewModel::setDynamicColor,
-            onDefaultCurrencyChanged = viewModel::setDefaultCurrency,
-            modifier = Modifier.padding(innerPadding)
-        )
     }
 
     if (showQuickAddSheet) {

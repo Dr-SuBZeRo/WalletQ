@@ -31,6 +31,7 @@ import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.FilterList
+import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -89,6 +90,7 @@ fun AccountsScreen(
     modifier: Modifier = Modifier,
     openAddOnStart: Boolean = false,
     onOpenAddConsumed: () -> Unit = {},
+    onOpenDrawer: () -> Unit = {},
     viewModel: AccountViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -106,6 +108,7 @@ fun AccountsScreen(
         uiState = uiState,
         accountFormState = accountFormState,
         balanceAdjustmentState = balanceAdjustmentState,
+        onOpenDrawer = onOpenDrawer,
         onSearchQueryChanged = viewModel::onSearchQueryChanged,
         onOwnershipFilterSelected = viewModel::onOwnershipFilterSelected,
         onAccountTypeFilterSelected = viewModel::onAccountTypeFilterSelected,
@@ -169,7 +172,8 @@ fun AccountsScreenContent(
     onSubmitBalanceAdjustment: () -> Unit,
     onDismissSheet: () -> Unit,
     onSnackbarConsumed: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenDrawer: () -> Unit = {}
 ) {
     val tokens = WalletQThemeTokens.colors
     val reducedMotion = rememberReducedMotion()
@@ -195,6 +199,14 @@ fun AccountsScreenContent(
         topBar = {
             WalletQTopBar(
                 title = "Accounts & Wallets",
+                navigationIcon = {
+                    IconButton(onClick = onOpenDrawer) {
+                        Icon(
+                            imageVector = Icons.Outlined.Menu,
+                            contentDescription = "Open navigation menu"
+                        )
+                    }
+                },
                 actions = {
                     IconButton(onClick = { showFilters = !showFilters }) {
                         Icon(

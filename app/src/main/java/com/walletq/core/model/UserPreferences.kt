@@ -16,5 +16,6 @@ data class UserPreferences(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val dynamicColor: Boolean = true,
     val defaultCurrencyCode: String = Currency.DEFAULT_REPORTING_CURRENCY.code,
-    val activeProfileId: String? = null
+    val activeProfileId: String? = null,
+    val onboardingCompleted: Boolean = false
 )

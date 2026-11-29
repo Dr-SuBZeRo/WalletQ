@@ -146,13 +146,16 @@ class TransactionViewModelTest {
     }
 
     private class FakeProfileDao : ProfileDao {
-        val defaultProfile = ProfileEntity("default-personal", "Personal", OwnershipType.PERSONAL, true, 1000L)
+        val defaultProfile = ProfileEntity("default-personal", "Personal", com.walletq.core.model.ProfileType.PERSONAL, true, 1000L)
         override suspend fun insert(profile: ProfileEntity) {}
         override suspend fun update(profile: ProfileEntity) {}
         override suspend fun delete(profile: ProfileEntity) {}
         override suspend fun getById(id: String): ProfileEntity? = defaultProfile
         override fun getAllProfilesFlow(): Flow<List<ProfileEntity>> = flowOf(listOf(defaultProfile))
         override fun getDefaultProfileFlow(): Flow<ProfileEntity?> = flowOf(defaultProfile)
+        override fun observeByIdFlow(id: String): Flow<ProfileEntity?> = flowOf(defaultProfile)
+        override suspend fun clearDefaultFlags() {}
+        override suspend fun setDefaultProfile(id: String, updatedAtEpochMs: Long) {}
         override suspend fun getCount(): Int = 1
     }
 

@@ -128,7 +128,7 @@ fun WalletQBottomBar(
                     )
                 }
 
-                // Right three destinations: Accounts, Reports, More
+                // Right two destinations: Accounts, Reports
                 destinations.drop(2).forEach { destination ->
                     BottomNavItem(
                         destination = destination,
@@ -170,15 +170,12 @@ private fun RowScope.BottomNavItem(
         label = "nav_icon_scale_${destination.route}"
     )
 
-    val interactionSource = remember { MutableInteractionSource() }
     Column(
         modifier = Modifier
             .weight(1f)
             .defaultMinSize(minHeight = Dimensions.minTouchTarget)
             .clip(MaterialTheme.shapes.medium)
             .clickable(
-                interactionSource = interactionSource,
-                indication = null,
                 role = Role.Tab,
                 onClick = onClick
             )

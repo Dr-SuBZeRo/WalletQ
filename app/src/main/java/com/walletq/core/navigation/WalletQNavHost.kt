@@ -14,9 +14,12 @@ import com.walletq.feature.activity.ActivityScreen
 import com.walletq.feature.budgets.BudgetsScreen
 import com.walletq.feature.home.HomeScreen
 import com.walletq.feature.more.MoreScreen
+import com.walletq.feature.profiles.ProfilesScreen
 import com.walletq.feature.reports.ReportsScreen
 
-private const val ROUTE_BUDGETS = "budgets"
+const val ROUTE_BUDGETS = "budgets"
+const val ROUTE_PROFILES = "profiles"
+const val ROUTE_SETTINGS = "settings"
 
 @Composable
 fun WalletQNavHost(
@@ -26,6 +29,7 @@ fun WalletQNavHost(
     onActivityActionConsumed: () -> Unit,
     pendingAddAccount: Boolean,
     onAddAccountConsumed: () -> Unit,
+    onOpenDrawer: () -> Unit,
     onNavigateToDestination: (TopLevelDestination) -> Unit,
     onLaunchActivityAction: (String) -> Unit,
     onLaunchAddAccount: () -> Unit,
@@ -46,6 +50,7 @@ fun WalletQNavHost(
     ) {
         composable(TopLevelDestination.HOME.route) {
             HomeScreen(
+                onOpenDrawer = onOpenDrawer,
                 onNavigateToAccounts = { onNavigateToDestination(TopLevelDestination.ACCOUNTS) },
                 onNavigateToActivity = { onNavigateToDestination(TopLevelDestination.ACTIVITY) },
                 onNavigateToBudgets = { navController.navigate(ROUTE_BUDGETS) },
@@ -58,29 +63,35 @@ fun WalletQNavHost(
         composable(TopLevelDestination.ACTIVITY.route) {
             ActivityScreen(
                 initialAction = pendingActivityAction,
-                onInitialActionConsumed = onActivityActionConsumed
+                onInitialActionConsumed = onActivityActionConsumed,
+                onOpenDrawer = onOpenDrawer
             )
         }
         composable(TopLevelDestination.ACCOUNTS.route) {
             AccountsScreen(
                 openAddOnStart = pendingAddAccount,
-                onOpenAddConsumed = onAddAccountConsumed
+                onOpenAddConsumed = onAddAccountConsumed,
+                onOpenDrawer = onOpenDrawer
             )
         }
         composable(TopLevelDestination.REPORTS.route) {
-            ReportsScreen()
+            ReportsScreen(onOpenDrawer = onOpenDrawer)
         }
-        composable(TopLevelDestination.MORE.route) {
+        composable(ROUTE_SETTINGS) {
             MoreScreen(
                 userPreferences = userPreferences,
                 onThemeModeChanged = onThemeModeChanged,
                 onDynamicColorChanged = onDynamicColorChanged,
                 onDefaultCurrencyChanged = onDefaultCurrencyChanged,
-                onNavigateToBudgets = { navController.navigate(ROUTE_BUDGETS) }
+                onNavigateToBudgets = { navController.navigate(ROUTE_BUDGETS) },
+                onBackClick = { navController.popBackStack() }
             )
         }
         composable(ROUTE_BUDGETS) {
             BudgetsScreen(onBackClick = { navController.popBackStack() })
+        }
+        composable(ROUTE_PROFILES) {
+            ProfilesScreen(onBackClick = { navController.popBackStack() })
         }
     }
 }

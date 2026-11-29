@@ -104,3 +104,12 @@
 - [x] Redesign `ActivityScreen` with expandable search, compact monthly summary card, horizontally scrollable quick filter chips, dedicated `ActivityFilterSheet`, and removal of competing FABs.
 - [x] Redesign `TransactionListItem` with vibrant semantic colours, category icon badges, time labels, tabular numerals, and subdued reversed status.
 - [x] Add `TransactionViewModelTest` coverage and verify `testDebugUnitTest`, `assembleDebug`, `lintDebug`.
+
+## Phase B3: Navigation Architecture & First-Launch Onboarding
+- [x] Add `ProfileType` (`PERSONAL`, `HOUSEHOLD`, `BUSINESS`, `CUSTOM`), extend `Profile`/`ProfileEntity`, bump Room to v6 (`MIGRATION_5_6`), and remove silent `default-personal` seeding from `DatabaseCallback`.
+- [x] Implement `ProfileRepository` & `ProfileRepositoryImpl` and DataStore `onboardingCompleted` state (skipping onboarding automatically for upgraded existing installations).
+- [x] Implement 5-step offline-first `OnboardingScreen` & `OnboardingViewModel` (Welcome, Profile Type, Profile Details, Optional Account, Completion).
+- [x] Fix `Home` bottom navigation back-stack handling (`popBackStack(HOME.route, inclusive = false)`), remove `More` from bottom navigation, and add `ModalNavigationDrawer` (`WalletQDrawerContent`) + `ProfilesScreen`.
+- [x] Enforce active-profile isolation across `HomeViewModel`, `AccountViewModel`, `TransactionViewModel`, and `BudgetViewModel`.
+- [x] Add `ProfileRepositoryTest`, `OnboardingViewModelTest`, `MIGRATION_5_6` test, and update `NavigationDestinationsTest` & `HomeViewModelTest`.
+- [x] Verify `testDebugUnitTest`, `assembleDebug`, `lintDebug`.

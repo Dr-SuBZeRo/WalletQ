@@ -30,6 +30,15 @@ interface ProfileDao {
     @Query("SELECT * FROM profiles WHERE isDefault = 1 LIMIT 1")
     fun getDefaultProfileFlow(): Flow<ProfileEntity?>
 
+    @Query("SELECT * FROM profiles WHERE id = :id")
+    fun observeByIdFlow(id: String): Flow<ProfileEntity?>
+
+    @Query("UPDATE profiles SET isDefault = 0")
+    suspend fun clearDefaultFlags()
+
+    @Query("UPDATE profiles SET isDefault = 1, updatedAtEpochMs = :updatedAtEpochMs WHERE id = :id")
+    suspend fun setDefaultProfile(id: String, updatedAtEpochMs: Long)
+
     @Query("SELECT COUNT(*) FROM profiles")
     suspend fun getCount(): Int
 }

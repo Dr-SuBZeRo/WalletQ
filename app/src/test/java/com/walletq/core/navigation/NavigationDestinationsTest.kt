@@ -1,15 +1,14 @@
 package com.walletq.core.navigation
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NavigationDestinationsTest {
 
     @Test
-    fun topLevelDestinations_containsExactlyFivePrimaryDestinations() {
+    fun topLevelDestinations_containsExactlyFourPrimaryDestinations() {
         val destinations = TopLevelDestination.entries
-        assertEquals(5, destinations.size)
+        assertEquals(4, destinations.size)
     }
 
     @Test
@@ -20,9 +19,9 @@ class NavigationDestinationsTest {
     }
 
     @Test
-    fun topLevelDestinations_matchSpecifiedNames() {
+    fun topLevelDestinations_matchSpecifiedNamesWithoutMore() {
         val titles = TopLevelDestination.entries.map { it.title }
-        val expected = listOf("Home", "Activity", "Accounts", "Reports", "More")
+        val expected = listOf("Home", "Activity", "Accounts", "Reports")
         assertEquals(expected, titles)
     }
 

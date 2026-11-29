@@ -4,8 +4,8 @@
 **Developer:** SuBZeRo  
 **Package:** `com.walletq`  
 **License:** Apache License 2.0  
-**Current Phase:** UI/UX Redesign Phase A — Midnight Luxe Design System  
-**Database Schema Version:** 5  
+**Current Phase:** Phase B3 — Navigation Architecture & First-Launch Onboarding  
+**Database Schema Version:** 6  
 
 ---
 
@@ -178,3 +178,18 @@ The presentation layer connects `TransactionRepository`, `CategoryRepository`, a
    - `WalletQBottomBar` provides smooth animated selection for the 5 primary destinations while respecting `WindowInsets.navigationBars`.
 4. **Motion Architecture (`WalletQMotion.kt`):**
    - Standardized fast non-bouncy specs (`150ms`–`260ms`) for screen transitions, content entrance, card press feedback, discrete value updates, and progress indicators, honoring Android `ANIMATOR_DURATION_SCALE == 0f` reduced-motion settings.
+
+---
+
+## 10. Navigation Architecture, Profiles & Onboarding (Phase B3)
+
+1. **Profile Architecture & Schema v6 (`MIGRATION_5_6`):**
+   - `ProfileType` (`PERSONAL`, `HOUSEHOLD`, `BUSINESS`, `CUSTOM`) with `customTypeLabel`, `description`, `defaultCurrencyCode`, and `updatedAtEpochMs`.
+   - `DatabaseCallback.onCreate` no longer seeds a placeholder `default-personal` profile on fresh installs; existing installations with persisted profiles automatically skip onboarding.
+   - `ProfileRepository` / `ProfileRepositoryImpl` manage transactional profile creation (including `HouseholdEntity` + `HouseholdMemberEntity` for `HOUSEHOLD` profiles), switching, editing, and history-safe deletion guards.
+2. **First-Launch Onboarding (`com.walletq.feature.onboarding`):**
+   - 5-step offline-first flow: Welcome → Choose Profile Type → Profile Details → Optional Initial Account → Completion (`"Your WalletQ is ready."`), persisting `onboardingCompleted` in DataStore only after profile creation succeeds.
+3. **Navigation & Side Drawer (`WalletQApp.kt`, `WalletQBottomBar.kt`, `WalletQDrawerContent.kt`):**
+   - 4 primary bottom-navigation tabs (`Home`, `Activity`, `Accounts`, `Reports`) with the central `+` Quick Action button.
+   - Fixed `Home` navigation using `popBackStack(HOME.route, inclusive = false)` to prevent duplicate `Home` back-stack entries and guarantee reliable return from all tabs and secondary routes.
+   - `ModalNavigationDrawer` hosts profile switching, `Manage Profiles` (`ROUTE_PROFILES`), `Monthly Budgets` (`ROUTE_BUDGETS`), `Reports`, and `Settings, Privacy & About` (`ROUTE_SETTINGS`).

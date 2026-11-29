@@ -26,6 +26,7 @@ class PreferencesRepositoryImpl @Inject constructor(
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         val DEFAULT_CURRENCY = stringPreferencesKey("default_currency")
         val ACTIVE_PROFILE_ID = stringPreferencesKey("active_profile_id")
+        val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
     }
 
     override val userPreferencesFlow: Flow<UserPreferences> = dataStore.data
@@ -47,12 +48,14 @@ class PreferencesRepositoryImpl @Inject constructor(
             val dynamicColor = preferences[PreferencesKeys.DYNAMIC_COLOR] ?: true
             val defaultCurrency = preferences[PreferencesKeys.DEFAULT_CURRENCY] ?: Currency.DEFAULT_REPORTING_CURRENCY.code
             val activeProfileId = preferences[PreferencesKeys.ACTIVE_PROFILE_ID]
+            val onboardingCompleted = preferences[PreferencesKeys.ONBOARDING_COMPLETED] ?: false
 
             UserPreferences(
                 themeMode = themeMode,
                 dynamicColor = dynamicColor,
                 defaultCurrencyCode = defaultCurrency,
-                activeProfileId = activeProfileId
+                activeProfileId = activeProfileId,
+                onboardingCompleted = onboardingCompleted
             )
         }
 
@@ -81,6 +84,12 @@ class PreferencesRepositoryImpl @Inject constructor(
             } else {
                 preferences.remove(PreferencesKeys.ACTIVE_PROFILE_ID)
             }
+        }
+    }
+
+    override suspend fun setOnboardingCompleted(completed: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[PreferencesKeys.ONBOARDING_COMPLETED] = completed
         }
     }
 }

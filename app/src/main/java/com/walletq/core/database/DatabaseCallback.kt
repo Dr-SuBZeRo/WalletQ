@@ -31,23 +31,8 @@ class DatabaseCallback : RoomDatabase.Callback() {
         }
 
         val now = System.currentTimeMillis()
-        // Pre-populate default Personal profile
-        db.execSQL(
-            "INSERT OR IGNORE INTO profiles (id, name, type, isDefault, createdAtEpochMs) VALUES (?, ?, ?, ?, ?)",
-            arrayOf("default-personal", "Personal", OwnershipType.PERSONAL.name, 1, now)
-        )
-
-        // Pre-populate default Primary Household
-        db.execSQL(
-            "INSERT OR IGNORE INTO households (id, name, description, createdAtEpochMs) VALUES (?, ?, ?, ?)",
-            arrayOf("default-household", "Primary Household", "Default household unit", now)
-        )
-
-        // Pre-populate junction entry linking default personal profile as OWNER of default household
-        db.execSQL(
-            "INSERT OR IGNORE INTO household_members (householdId, profileId, role, joinedAtEpochMs) VALUES (?, ?, ?, ?)",
-            arrayOf("default-household", "default-personal", HouseholdRole.OWNER.name, now)
-        )
+        // Fresh installations intentionally start with 0 profiles so explicit
+        // first-launch onboarding creates the user's chosen profile.
 
         // Pre-populate default system categories idempotently
         Category.DEFAULT_CATEGORIES.forEach { category ->

@@ -54,11 +54,23 @@ class HomeViewModel @Inject constructor(
     private val _streamError = MutableStateFlow<String?>(null)
 
     private val defaultProfileFlow = profileDao.getDefaultProfileFlow()
-    private val activeProfileIdFlow = defaultProfileFlow.map { it?.id ?: "default-personal" }
+    private val activeProfileFlow = combine(
+        defaultProfileFlow,
+        preferencesRepository.userPreferencesFlow
+    ) { defaultProfile, prefs ->
+        val id = prefs.activeProfileId ?: defaultProfile?.id ?: "default-personal"
+        val name = if (defaultProfile?.id == id) defaultProfile.name else (defaultProfile?.name ?: "Personal")
+        id to name
+    }
 
     private val accessibleBudgetsFlow: Flow<List<Budget>> =
-        activeProfileIdFlow.flatMapLatest { profileId ->
+        activeProfileFlow.flatMapLatest { (profileId, _) ->
             budgetRepository.observeAccessibleBudgets(profileId)
+        }
+
+    private val memberHouseholdsFlow: Flow<List<Household>> =
+        activeProfileFlow.flatMapLatest { (profileId, _) ->
+            householdDao.getHouseholdsForProfileFlow(profileId).map { list -> list.map { it.toDomain() } }
         }
 
     private data class CoreHomeData(
@@ -67,6 +79,7 @@ class HomeViewModel @Inject constructor(
         val budgets: List<Budget>,
         val categories: List<Category>,
         val households: List<Household>,
+        val activeProfileId: String,
         val profileName: String,
         val defaultCurrencyCode: String
     )
@@ -76,10 +89,12 @@ class HomeViewModel @Inject constructor(
         transactionRepository.getTransactions(),
         accessibleBudgetsFlow,
         categoryRepository.getCategories(),
-        householdDao.getAllHouseholdsFlow().map { list -> list.map { it.toDomain() } },
-        defaultProfileFlow.map { it?.name ?: "Personal" },
+        memberHouseholdsFlow,
+        activeProfileFlow,
         preferencesRepository.userPreferencesFlow.map { it.defaultCurrencyCode }
     ) { values ->
+        @Suppress("UNCHECKED_CAST")
+        val profilePair = values[5] as Pair<String, String>
         @Suppress("UNCHECKED_CAST")
         CoreHomeData(
             accounts = values[0] as List<Account>,
@@ -87,7 +102,8 @@ class HomeViewModel @Inject constructor(
             budgets = values[2] as List<Budget>,
             categories = values[3] as List<Category>,
             households = values[4] as List<Household>,
-            profileName = values[5] as String,
+            activeProfileId = profilePair.first,
+            profileName = profilePair.second,
             defaultCurrencyCode = values[6] as String
         )
     }
@@ -100,8 +116,23 @@ class HomeViewModel @Inject constructor(
         _streamError
     ) { data, selectedMonth, ownershipFilter, isHidden, error ->
         val reportingCurrency = Currency.findByCode(data.defaultCurrencyCode)
+        val memberHouseholdIds = data.households.map { it.id }.toSet()
 
-        val scopedAccounts = data.accounts.filter { account ->
+        val profileVisibleAccounts = data.accounts.filter { account ->
+            when (account.ownershipType) {
+                OwnershipType.PERSONAL -> account.profileId == data.activeProfileId
+                OwnershipType.HOUSEHOLD -> account.householdId != null && account.householdId in memberHouseholdIds
+            }
+        }
+
+        val profileVisibleTransactions = data.transactions.filter { tx ->
+            when (tx.ownershipType) {
+                OwnershipType.PERSONAL -> tx.ownerProfileId == data.activeProfileId
+                OwnershipType.HOUSEHOLD -> tx.householdId != null && tx.householdId in memberHouseholdIds
+            }
+        }
+
+        val scopedAccounts = profileVisibleAccounts.filter { account ->
             !account.isArchived && matchesOwnership(account.ownershipType, ownershipFilter)
         }
         val reportingAccounts = scopedAccounts.filter { it.currency.code == reportingCurrency.code }
@@ -111,9 +142,9 @@ class HomeViewModel @Inject constructor(
         }
 
         val (monthStartMs, monthEndMs) = BudgetCalculationEngine.monthBoundaries(selectedMonth)
-        val reversalIds = data.transactions.mapNotNull { it.reversalTransactionId }.toSet()
+        val reversalIds = profileVisibleTransactions.mapNotNull { it.reversalTransactionId }.toSet()
 
-        val monthlyEligibleTxs = data.transactions.filter { tx ->
+        val monthlyEligibleTxs = profileVisibleTransactions.filter { tx ->
             tx.status == TransactionStatus.POSTED &&
                 tx.id !in reversalIds &&
                 tx.amount.currency.code == reportingCurrency.code &&
@@ -141,10 +172,10 @@ class HomeViewModel @Inject constructor(
                     matchesOwnership(budget.ownershipType, ownershipFilter)
             }
             .map { budget ->
-                BudgetCalculationEngine.calculateBudgetSpending(budget, data.transactions)
+                BudgetCalculationEngine.calculateBudgetSpending(budget, profileVisibleTransactions)
             }
 
-        val recentTransactions = data.transactions
+        val recentTransactions = profileVisibleTransactions
             .filter { tx -> matchesOwnership(tx.ownershipType, ownershipFilter) }
             .sortedWith(
                 compareByDescending<Transaction> { it.transactionDateEpochMs }
@@ -166,7 +197,7 @@ class HomeViewModel @Inject constructor(
             monthlyExpenseMinorUnits = monthlyExpense,
             netCashFlowMinorUnits = netCashFlow,
             accounts = scopedAccounts,
-            accountsById = data.accounts.associateBy { it.id },
+            accountsById = profileVisibleAccounts.associateBy { it.id },
             householdsById = data.households.associateBy { it.id },
             categoriesById = data.categories.associateBy { it.id },
             activeBudgets = activeBudgets,

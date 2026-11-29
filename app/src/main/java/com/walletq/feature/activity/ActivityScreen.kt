@@ -20,6 +20,7 @@ import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.FilterList
+import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -70,6 +71,7 @@ fun ActivityScreen(
     modifier: Modifier = Modifier,
     initialAction: String? = null,
     onInitialActionConsumed: () -> Unit = {},
+    onOpenDrawer: () -> Unit = {},
     viewModel: TransactionViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -110,6 +112,7 @@ fun ActivityScreen(
         transactionFormState = transactionFormState,
         transferFormState = transferFormState,
         filteredCategories = filteredCategories,
+        onOpenDrawer = onOpenDrawer,
         onSearchQueryChanged = viewModel::onSearchQueryChanged,
         onOwnershipFilterChanged = viewModel::onOwnershipFilterChanged,
         onTypeFilterChanged = viewModel::onTypeFilterChanged,
@@ -178,7 +181,8 @@ fun ActivityScreenContent(
     onSubmitTransfer: () -> Unit,
     onConfirmReversal: (String) -> Unit,
     modifier: Modifier = Modifier,
-    onCategoryFilterChanged: (String?) -> Unit = {}
+    onCategoryFilterChanged: (String?) -> Unit = {},
+    onOpenDrawer: () -> Unit = {}
 ) {
     val tokens = WalletQThemeTokens.colors
     val reducedMotion = rememberReducedMotion()
@@ -203,6 +207,14 @@ fun ActivityScreenContent(
         topBar = {
             WalletQTopBar(
                 title = "Activity",
+                navigationIcon = {
+                    IconButton(onClick = onOpenDrawer) {
+                        Icon(
+                            imageVector = Icons.Outlined.Menu,
+                            contentDescription = "Open navigation menu"
+                        )
+                    }
+                },
                 actions = {
                     IconButton(onClick = { showSearch = !showSearch }) {
                         Icon(

@@ -8,6 +8,7 @@ import com.walletq.core.database.entity.CategoryEntity
 import com.walletq.core.database.entity.HouseholdEntity
 import com.walletq.core.database.entity.HouseholdMemberEntity
 import com.walletq.core.database.entity.LedgerEntryEntity
+import com.walletq.core.database.entity.ProfileEntity
 import com.walletq.core.database.entity.TransactionEntity
 import com.walletq.core.model.Account
 import com.walletq.core.model.Budget
@@ -19,6 +20,7 @@ import com.walletq.core.model.HouseholdMember
 import com.walletq.core.model.LedgerEntry
 import com.walletq.core.model.Money
 import com.walletq.core.model.OwnershipType
+import com.walletq.core.model.Profile
 import com.walletq.core.model.Transaction
 import com.walletq.core.model.TransactionType
 import com.walletq.core.model.TransferDetails
@@ -227,5 +229,29 @@ fun Budget.toEntity(): BudgetEntity = BudgetEntity(
     householdId = householdId,
     isArchived = isArchived,
     createdAtEpochMs = createdAtEpochMs,
+    updatedAtEpochMs = updatedAtEpochMs
+)
+
+fun ProfileEntity.toDomain(): Profile = Profile(
+    id = id,
+    name = name,
+    profileType = type,
+    customTypeLabel = customTypeLabel,
+    description = description,
+    defaultCurrencyCode = defaultCurrencyCode,
+    isDefault = isDefault,
+    createdAtEpochMs = createdAtEpochMs,
+    updatedAtEpochMs = updatedAtEpochMs
+)
+
+fun Profile.toEntity(): ProfileEntity = ProfileEntity(
+    id = id,
+    name = name,
+    type = profileType,
+    isDefault = isDefault,
+    createdAtEpochMs = createdAtEpochMs,
+    customTypeLabel = customTypeLabel,
+    description = description,
+    defaultCurrencyCode = defaultCurrencyCode,
     updatedAtEpochMs = updatedAtEpochMs
 )

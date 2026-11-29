@@ -39,7 +39,8 @@ object DatabaseModule {
                 WalletQDatabase.MIGRATION_1_2,
                 WalletQDatabase.MIGRATION_2_3,
                 WalletQDatabase.MIGRATION_3_4,
-                WalletQDatabase.MIGRATION_4_5
+                WalletQDatabase.MIGRATION_4_5,
+                WalletQDatabase.MIGRATION_5_6
             )
             .build()
     }

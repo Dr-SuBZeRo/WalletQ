@@ -6,15 +6,14 @@ import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.ui.graphics.vector.ImageVector
 
 /**
- * The 5 primary top-level navigation destinations of WalletQ.
+ * The 4 primary bottom-navigation destinations of WalletQ (paired with the central Add button).
+ * Settings and secondary destinations live in the side navigation drawer.
  */
 enum class TopLevelDestination(
     val route: String,
@@ -45,12 +44,6 @@ enum class TopLevelDestination(
         title = "Reports",
         selectedIcon = Icons.Filled.BarChart,
         unselectedIcon = Icons.Outlined.BarChart
-    ),
-    MORE(
-        route = "more",
-        title = "More",
-        selectedIcon = Icons.Filled.MoreHoriz,
-        unselectedIcon = Icons.Outlined.MoreHoriz
     );
 
     companion object {

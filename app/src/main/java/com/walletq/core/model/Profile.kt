@@ -1,12 +1,23 @@
 package com.walletq.core.model
 
 /**
- * Profile entity representing an individual user or a shared household profile.
+ * Domain model representing a financial profile (Personal, Household, Business, or Custom).
  */
 data class Profile(
     val id: String,
     val name: String,
-    val type: OwnershipType,
+    val profileType: ProfileType = ProfileType.PERSONAL,
+    val customTypeLabel: String? = null,
+    val description: String? = null,
+    val defaultCurrencyCode: String = Currency.DEFAULT_REPORTING_CURRENCY.code,
     val isDefault: Boolean,
-    val createdAtEpochMs: Long
-)
+    val createdAtEpochMs: Long,
+    val updatedAtEpochMs: Long = createdAtEpochMs
+) {
+    val typeDisplayLabel: String
+        get() = if (profileType == ProfileType.CUSTOM && !customTypeLabel.isNullOrBlank()) {
+            customTypeLabel
+        } else {
+            profileType.displayName
+        }
+}

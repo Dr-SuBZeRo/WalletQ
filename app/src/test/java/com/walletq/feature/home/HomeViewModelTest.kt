@@ -125,19 +125,23 @@ class HomeViewModelTest {
         override fun getAllHouseholdsFlow(): Flow<List<HouseholdEntity>> = flowOf(emptyList())
         override fun getMembersForHouseholdFlow(householdId: String): Flow<List<HouseholdMemberEntity>> = flowOf(emptyList())
         override suspend fun getMembersForHousehold(householdId: String): List<HouseholdMemberEntity> = emptyList()
-        override fun getHouseholdsForProfileFlow(profileId: String): Flow<List<HouseholdEntity>> = flowOf(emptyList())
+        override fun getHouseholdsForProfileFlow(profileId: String): Flow<List<HouseholdEntity>> =
+            flowOf(listOf(HouseholdEntity("hh-1", "Family", "Shared", 1000L)))
         override suspend fun getMemberCount(householdId: String): Int = 0
         override suspend fun getHouseholdCount(): Int = 0
     }
 
     private class FakeProfileDao : ProfileDao {
-        private val defaultProfile = ProfileEntity("default-personal", "Personal", OwnershipType.PERSONAL, true, 1000L)
+        private val defaultProfile = ProfileEntity("default-personal", "Personal", com.walletq.core.model.ProfileType.PERSONAL, true, 1000L)
         override suspend fun insert(profile: ProfileEntity) {}
         override suspend fun update(profile: ProfileEntity) {}
         override suspend fun delete(profile: ProfileEntity) {}
         override suspend fun getById(id: String): ProfileEntity? = defaultProfile
         override fun getAllProfilesFlow(): Flow<List<ProfileEntity>> = flowOf(listOf(defaultProfile))
         override fun getDefaultProfileFlow(): Flow<ProfileEntity?> = flowOf(defaultProfile)
+        override fun observeByIdFlow(id: String): Flow<ProfileEntity?> = flowOf(defaultProfile)
+        override suspend fun clearDefaultFlags() {}
+        override suspend fun setDefaultProfile(id: String, updatedAtEpochMs: Long) {}
         override suspend fun getCount(): Int = 1
     }
 
@@ -147,6 +151,7 @@ class HomeViewModelTest {
         override suspend fun setDynamicColor(enabled: Boolean) {}
         override suspend fun setDefaultCurrency(currencyCode: String) {}
         override suspend fun setActiveProfileId(profileId: String?) {}
+        override suspend fun setOnboardingCompleted(completed: Boolean) {}
     }
 
     private lateinit var accountRepo: FakeAccountRepository
@@ -211,6 +216,13 @@ class HomeViewModelTest {
         assertFalse(viewModel.uiState.value.isAmountsHidden)
         viewModel.onToggleAmountVisibility()
         assertTrue(viewModel.uiState.value.isAmountsHidden)
+
+        // Profile isolation: records owned by another profile are never leaked
+        accountRepo.accountsFlow.value = accountRepo.accountsFlow.value + Account(
+            "a-other-profile", "other-profile", null, OwnershipType.PERSONAL,
+            "Other Profile Bank", AccountType.BANK, Currency.INR, 999900L, 999900L, false, 1000L
+        )
+        assertEquals(150000L, viewModel.uiState.value.netWorthMinorUnits)
 
         job.cancel()
     }

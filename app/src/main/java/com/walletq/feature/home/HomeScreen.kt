@@ -31,6 +31,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.Savings
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.Visibility
@@ -93,6 +94,7 @@ import java.util.Locale
 
 @Composable
 fun HomeScreen(
+    onOpenDrawer: () -> Unit = {},
     onNavigateToAccounts: () -> Unit,
     onNavigateToActivity: () -> Unit,
     onNavigateToBudgets: () -> Unit,
@@ -107,6 +109,7 @@ fun HomeScreen(
 
     HomeScreenContent(
         uiState = uiState,
+        onOpenDrawer = onOpenDrawer,
         onPreviousMonth = viewModel::onPreviousMonth,
         onNextMonth = viewModel::onNextMonth,
         onOwnershipFilterSelected = viewModel::onOwnershipFilterSelected,
@@ -125,6 +128,7 @@ fun HomeScreen(
 @Composable
 fun HomeScreenContent(
     uiState: HomeUiState,
+    onOpenDrawer: () -> Unit = {},
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
     onOwnershipFilterSelected: (OwnershipFilter) -> Unit,
@@ -191,6 +195,7 @@ fun HomeScreenContent(
                         item(key = "header") {
                             HomeHeader(
                                 uiState = uiState,
+                                onOpenDrawer = onOpenDrawer,
                                 onPreviousMonth = onPreviousMonth,
                                 onNextMonth = onNextMonth,
                                 onOwnershipFilterSelected = onOwnershipFilterSelected,
@@ -298,6 +303,7 @@ fun HomeScreenContent(
 @Composable
 private fun HomeHeader(
     uiState: HomeUiState,
+    onOpenDrawer: () -> Unit,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
     onOwnershipFilterSelected: (OwnershipFilter) -> Unit,
@@ -320,6 +326,13 @@ private fun HomeHeader(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
+            IconButton(onClick = onOpenDrawer) {
+                Icon(
+                    imageVector = Icons.Outlined.Menu,
+                    contentDescription = "Open navigation menu",
+                    tint = tokens.primaryText
+                )
+            }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "$greeting, ${uiState.profileName}",

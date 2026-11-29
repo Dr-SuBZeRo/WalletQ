@@ -6,6 +6,8 @@ import com.walletq.core.database.repository.BudgetRepository
 import com.walletq.core.database.repository.BudgetRepositoryImpl
 import com.walletq.core.database.repository.CategoryRepository
 import com.walletq.core.database.repository.CategoryRepositoryImpl
+import com.walletq.core.database.repository.ProfileRepository
+import com.walletq.core.database.repository.ProfileRepositoryImpl
 import com.walletq.core.database.repository.TransactionRepository
 import com.walletq.core.database.repository.TransactionRepositoryImpl
 import dagger.Binds
@@ -41,4 +43,10 @@ abstract class RepositoryModule {
     abstract fun bindBudgetRepository(
         impl: BudgetRepositoryImpl
     ): BudgetRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindProfileRepository(
+        impl: ProfileRepositoryImpl
+    ): ProfileRepository
 }
