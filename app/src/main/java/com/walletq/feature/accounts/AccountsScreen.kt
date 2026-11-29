@@ -1,7 +1,11 @@
 package com.walletq.feature.accounts
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -30,11 +34,12 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -58,7 +63,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -70,7 +77,6 @@ import com.walletq.core.designsystem.WalletQVibrantPalette
 import com.walletq.core.designsystem.component.WalletQEmptyState
 import com.walletq.core.designsystem.component.WalletQFilterChip
 import com.walletq.core.designsystem.component.WalletQLoadingState
-import com.walletq.core.designsystem.component.WalletQSectionHeader
 import com.walletq.core.designsystem.component.WalletQTextField
 import com.walletq.core.designsystem.component.WalletQTopBar
 import com.walletq.core.designsystem.rememberReducedMotion
@@ -84,6 +90,7 @@ import com.walletq.feature.accounts.components.AccountVisuals
 import com.walletq.feature.accounts.components.AddEditAccountSheet
 import com.walletq.feature.accounts.components.AdjustBalanceSheet
 import com.walletq.feature.activity.OwnershipFilter
+import kotlinx.coroutines.delay
 
 @Composable
 fun AccountsScreen(
@@ -113,6 +120,7 @@ fun AccountsScreen(
         onOwnershipFilterSelected = viewModel::onOwnershipFilterSelected,
         onAccountTypeFilterSelected = viewModel::onAccountTypeFilterSelected,
         onShowArchivedToggled = viewModel::onShowArchivedToggled,
+        onSortOrderSelected = viewModel::onSortOrderSelected,
         onClearFilters = viewModel::clearFilters,
         onAddAccountClick = viewModel::openAddAccountSheet,
         onAccountClick = viewModel::openAccountDetails,
@@ -173,12 +181,16 @@ fun AccountsScreenContent(
     onDismissSheet: () -> Unit,
     onSnackbarConsumed: () -> Unit,
     modifier: Modifier = Modifier,
+    onSortOrderSelected: (AccountSortOrder) -> Unit = {},
     onOpenDrawer: () -> Unit = {}
 ) {
     val tokens = WalletQThemeTokens.colors
     val reducedMotion = rememberReducedMotion()
     val snackbarHostState = remember { SnackbarHostState() }
     var showFilters by rememberSaveable { mutableStateOf(false) }
+    var personalExpanded by rememberSaveable { mutableStateOf(true) }
+    var householdExpanded by rememberSaveable { mutableStateOf(true) }
+    var archivedExpanded by rememberSaveable { mutableStateOf(true) }
 
     LaunchedEffect(uiState.snackbarMessage) {
         val message = uiState.snackbarMessage
@@ -191,7 +203,8 @@ fun AccountsScreenContent(
     val hasActiveFilters = uiState.filterState.searchQuery.isNotBlank() ||
         uiState.filterState.ownershipFilter != OwnershipFilter.ALL ||
         uiState.filterState.selectedType != null ||
-        uiState.filterState.showArchived
+        uiState.filterState.showArchived ||
+        uiState.filterState.sortOrder != AccountSortOrder.DEFAULT
 
     Scaffold(
         containerColor = tokens.background,
@@ -211,7 +224,7 @@ fun AccountsScreenContent(
                     IconButton(onClick = { showFilters = !showFilters }) {
                         Icon(
                             imageVector = Icons.Outlined.FilterList,
-                            contentDescription = "Toggle account filters",
+                            contentDescription = "Sort and filter accounts",
                             tint = if (hasActiveFilters) {
                                 MaterialTheme.colorScheme.primary
                             } else {
@@ -219,21 +232,17 @@ fun AccountsScreenContent(
                             }
                         )
                     }
+                    IconButton(onClick = onAddAccountClick) {
+                        Icon(
+                            imageVector = Icons.Filled.Add,
+                            contentDescription = "Add Account",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
                 }
             )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        floatingActionButton = {
-            if (!uiState.isLoading) {
-                ExtendedFloatingActionButton(
-                    onClick = onAddAccountClick,
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                    icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                    text = { Text("Add Account") }
-                )
-            }
-        },
         modifier = modifier
     ) { innerPadding ->
         when {
@@ -261,6 +270,11 @@ fun AccountsScreenContent(
                         .fillMaxSize()
                         .padding(innerPadding)
                 ) {
+                    ProfileContextBar(
+                        profileName = uiState.activeProfileName,
+                        sortOrder = uiState.filterState.sortOrder
+                    )
+
                     AnimatedVisibility(
                         visible = showFilters,
                         enter = WalletQMotion.contentEnter(reducedMotion),
@@ -272,6 +286,7 @@ fun AccountsScreenContent(
                             onOwnershipFilterSelected = onOwnershipFilterSelected,
                             onAccountTypeFilterSelected = onAccountTypeFilterSelected,
                             onShowArchivedToggled = onShowArchivedToggled,
+                            onSortOrderSelected = onSortOrderSelected,
                             onClearFilters = onClearFilters
                         )
                     }
@@ -306,81 +321,125 @@ fun AccountsScreenContent(
                         )
                     } else {
                         LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("accounts_list"),
                             contentPadding = PaddingValues(
                                 start = Dimensions.screenHorizontalPadding,
                                 end = Dimensions.screenHorizontalPadding,
                                 top = Dimensions.spaceSmall,
-                                bottom = 96.dp
+                                bottom = Dimensions.spaceLarge
                             ),
                             verticalArrangement = Arrangement.spacedBy(Dimensions.spaceMedium)
                         ) {
                             if (uiState.currencySummaries.isNotEmpty()) {
                                 item(key = "currency_summaries") {
-                                    CurrencySummaryRow(summaries = uiState.currencySummaries)
+                                    CurrencySummaryRow(
+                                        summaries = uiState.currencySummaries,
+                                        reducedMotion = reducedMotion
+                                    )
                                 }
                             }
 
                             if (uiState.personalAccounts.isNotEmpty()) {
                                 item(key = "personal_header") {
-                                    WalletQSectionHeader(
+                                    CollapsibleAccountSectionHeader(
                                         title = "Personal Accounts",
-                                        trailingText = "${uiState.personalAccounts.size}"
+                                        count = uiState.personalAccounts.size,
+                                        expanded = personalExpanded,
+                                        reducedMotion = reducedMotion,
+                                        onToggle = { personalExpanded = !personalExpanded }
                                     )
                                 }
-                                items(
-                                    items = uiState.personalAccounts,
-                                    key = { it.id }
-                                ) { account ->
-                                    VibrantAccountCard(
-                                        account = account,
-                                        household = null,
-                                        monthlySummary = uiState.monthlySummariesByAccountId[account.id],
-                                        reducedMotion = reducedMotion,
-                                        onClick = { onAccountClick(account.id) }
-                                    )
+                                item(key = "personal_list") {
+                                    AnimatedVisibility(
+                                        visible = personalExpanded,
+                                        enter = WalletQMotion.contentEnter(reducedMotion),
+                                        exit = WalletQMotion.contentExit(reducedMotion)
+                                    ) {
+                                        Column(
+                                            verticalArrangement = Arrangement.spacedBy(Dimensions.spaceMedium)
+                                        ) {
+                                            uiState.personalAccounts.forEachIndexed { index, account ->
+                                                VibrantAccountCard(
+                                                    account = account,
+                                                    household = null,
+                                                    monthlySummary = uiState.monthlySummariesByAccountId[account.id],
+                                                    staggerIndex = index,
+                                                    reducedMotion = reducedMotion,
+                                                    onClick = { onAccountClick(account.id) }
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
 
                             if (uiState.householdAccounts.isNotEmpty()) {
                                 item(key = "household_header") {
-                                    WalletQSectionHeader(
+                                    CollapsibleAccountSectionHeader(
                                         title = "Household Accounts",
-                                        trailingText = "${uiState.householdAccounts.size}"
+                                        count = uiState.householdAccounts.size,
+                                        expanded = householdExpanded,
+                                        reducedMotion = reducedMotion,
+                                        onToggle = { householdExpanded = !householdExpanded }
                                     )
                                 }
-                                items(
-                                    items = uiState.householdAccounts,
-                                    key = { it.id }
-                                ) { account ->
-                                    VibrantAccountCard(
-                                        account = account,
-                                        household = account.householdId?.let { uiState.householdsById[it] },
-                                        monthlySummary = uiState.monthlySummariesByAccountId[account.id],
-                                        reducedMotion = reducedMotion,
-                                        onClick = { onAccountClick(account.id) }
-                                    )
+                                item(key = "household_list") {
+                                    AnimatedVisibility(
+                                        visible = householdExpanded,
+                                        enter = WalletQMotion.contentEnter(reducedMotion),
+                                        exit = WalletQMotion.contentExit(reducedMotion)
+                                    ) {
+                                        Column(
+                                            verticalArrangement = Arrangement.spacedBy(Dimensions.spaceMedium)
+                                        ) {
+                                            uiState.householdAccounts.forEachIndexed { index, account ->
+                                                VibrantAccountCard(
+                                                    account = account,
+                                                    household = account.householdId?.let { uiState.householdsById[it] },
+                                                    monthlySummary = uiState.monthlySummariesByAccountId[account.id],
+                                                    staggerIndex = index,
+                                                    reducedMotion = reducedMotion,
+                                                    onClick = { onAccountClick(account.id) }
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
 
                             if (uiState.archivedAccounts.isNotEmpty()) {
                                 item(key = "archived_header") {
-                                    WalletQSectionHeader(
+                                    CollapsibleAccountSectionHeader(
                                         title = "Archived Accounts",
-                                        trailingText = "${uiState.archivedAccounts.size}"
+                                        count = uiState.archivedAccounts.size,
+                                        expanded = archivedExpanded,
+                                        reducedMotion = reducedMotion,
+                                        onToggle = { archivedExpanded = !archivedExpanded }
                                     )
                                 }
-                                items(
-                                    items = uiState.archivedAccounts,
-                                    key = { it.id }
-                                ) { account ->
-                                    VibrantAccountCard(
-                                        account = account,
-                                        household = account.householdId?.let { uiState.householdsById[it] },
-                                        monthlySummary = uiState.monthlySummariesByAccountId[account.id],
-                                        reducedMotion = reducedMotion,
-                                        onClick = { onAccountClick(account.id) }
-                                    )
+                                item(key = "archived_list") {
+                                    AnimatedVisibility(
+                                        visible = archivedExpanded,
+                                        enter = WalletQMotion.contentEnter(reducedMotion),
+                                        exit = WalletQMotion.contentExit(reducedMotion)
+                                    ) {
+                                        Column(
+                                            verticalArrangement = Arrangement.spacedBy(Dimensions.spaceMedium)
+                                        ) {
+                                            uiState.archivedAccounts.forEachIndexed { index, account ->
+                                                VibrantAccountCard(
+                                                    account = account,
+                                                    household = account.householdId?.let { uiState.householdsById[it] },
+                                                    monthlySummary = uiState.monthlySummariesByAccountId[account.id],
+                                                    staggerIndex = index,
+                                                    reducedMotion = reducedMotion,
+                                                    onClick = { onAccountClick(account.id) }
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -416,6 +475,7 @@ fun AccountsScreenContent(
                 AccountDetailsSheet(
                     account = selected,
                     household = selected.householdId?.let { uiState.householdsById[it] },
+                    monthlySummary = uiState.monthlySummariesByAccountId[selected.id],
                     ledgerDerivedBalanceMinorUnits = uiState.selectedAccountLedgerBalanceMinorUnits,
                     reconciliationReport = uiState.selectedAccountReconciliation,
                     transactions = uiState.selectedAccountTransactions,
@@ -443,7 +503,114 @@ fun AccountsScreenContent(
 }
 
 @Composable
-private fun CurrencySummaryRow(summaries: List<CurrencyBalanceSummary>) {
+private fun ProfileContextBar(
+    profileName: String,
+    sortOrder: AccountSortOrder
+) {
+    val tokens = WalletQThemeTokens.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Dimensions.screenHorizontalPadding, vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Surface(
+            shape = MaterialTheme.shapes.small,
+            color = tokens.elevatedSurface,
+            border = BorderStroke(1.dp, tokens.subtleBorder)
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Person,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(
+                    text = profileName,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = tokens.primaryText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        if (sortOrder != AccountSortOrder.DEFAULT) {
+            Text(
+                text = "Sorted: ${sortOrder.label}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+    }
+}
+
+@Composable
+private fun CollapsibleAccountSectionHeader(
+    title: String,
+    count: Int,
+    expanded: Boolean,
+    reducedMotion: Boolean,
+    onToggle: () -> Unit
+) {
+    val tokens = WalletQThemeTokens.colors
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 0f else -90f,
+        animationSpec = WalletQMotion.fastSpec(reducedMotion),
+        label = "section_chevron_$title"
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("section_header_${title.lowercase().replace(" ", "_")}")
+            .clip(MaterialTheme.shapes.small)
+            .clickable(onClick = onToggle)
+            .padding(vertical = 6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = tokens.primaryText
+            )
+            Surface(
+                shape = CircleShape,
+                color = tokens.elevatedSurface
+            ) {
+                Text(
+                    text = "$count",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = tokens.secondaryText,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                )
+            }
+        }
+        Icon(
+            imageVector = Icons.Outlined.ExpandMore,
+            contentDescription = if (expanded) "Collapse $title" else "Expand $title",
+            tint = tokens.secondaryText,
+            modifier = Modifier.graphicsLayer { rotationZ = chevronRotation }
+        )
+    }
+}
+
+@Composable
+private fun CurrencySummaryRow(
+    summaries: List<CurrencyBalanceSummary>,
+    reducedMotion: Boolean
+) {
     val tokens = WalletQThemeTokens.colors
     Column(verticalArrangement = Arrangement.spacedBy(Dimensions.spaceSmall)) {
         Text(
@@ -452,13 +619,18 @@ private fun CurrencySummaryRow(summaries: List<CurrencyBalanceSummary>) {
             color = tokens.secondaryText
         )
         LazyRow(
+            modifier = Modifier.testTag("currency_summaries_row"),
             horizontalArrangement = Arrangement.spacedBy(Dimensions.spaceSmall)
         ) {
             items(summaries, key = { it.currency.code }) { summary ->
                 val money = Money(summary.totalMinorUnits, summary.currency)
+                val formattedBalance = money.format()
+                val accountLabel = if (summary.accountCount == 1) "1 account" else "${summary.accountCount} accounts"
                 Surface(
                     shape = MaterialTheme.shapes.large,
                     color = Color.Transparent,
+                    shadowElevation = 4.dp,
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
                     modifier = Modifier
                         .clip(MaterialTheme.shapes.large)
                         .background(
@@ -477,16 +649,22 @@ private fun CurrencySummaryRow(summaries: List<CurrencyBalanceSummary>) {
                         )
                     ) {
                         Text(
-                            text = "${summary.currency.code} • ${summary.accountCount} account(s)",
+                            text = "${summary.currency.code} • $accountLabel",
                             style = MaterialTheme.typography.labelSmall,
                             color = Color(0xFFB7C5E3)
                         )
                         Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = money.format(),
-                            style = WalletQMonetaryTypography.large,
-                            color = Color.White
-                        )
+                        AnimatedContent(
+                            targetState = formattedBalance,
+                            transitionSpec = WalletQMotion.discreteValueTransition(reducedMotion),
+                            label = "currency_summary_${summary.currency.code}"
+                        ) { value ->
+                            Text(
+                                text = value,
+                                style = WalletQMonetaryTypography.large,
+                                color = Color.White
+                            )
+                        }
                     }
                 }
             }
@@ -499,11 +677,17 @@ private fun VibrantAccountCard(
     account: Account,
     household: Household?,
     monthlySummary: AccountMonthlySummary?,
+    staggerIndex: Int,
     reducedMotion: Boolean,
     onClick: () -> Unit
 ) {
-    val theme = WalletQVibrantPalette.resolveAccountTheme(account.colorIdentifier, account.id)
+    val theme = AccountVisuals.resolveThemeForAccount(
+        type = account.type,
+        colorIdentifier = account.colorIdentifier,
+        fallbackKey = account.id
+    )
     val balance = Money(account.currentBalanceMinorUnits, account.currency)
+    val formattedBalance = balance.format()
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -511,16 +695,35 @@ private fun VibrantAccountCard(
         animationSpec = WalletQMotion.fastSpec(reducedMotion),
         label = "account_card_scale"
     )
+    val entranceProgress = remember(account.id, reducedMotion) {
+        Animatable(if (reducedMotion) 1f else 0f)
+    }
+    LaunchedEffect(account.id, reducedMotion) {
+        if (!reducedMotion && entranceProgress.value < 1f) {
+            delay((staggerIndex.coerceAtMost(6) * 35L))
+            entranceProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(
+                    durationMillis = WalletQMotion.STANDARD_DURATION_MS,
+                    easing = WalletQMotion.StandardEasing
+                )
+            )
+        }
+    }
 
     Surface(
         shape = MaterialTheme.shapes.large,
         color = Color.Transparent,
+        shadowElevation = if (account.isArchived) 0.dp else 4.dp,
         modifier = Modifier
             .fillMaxWidth()
-            .alpha(if (account.isArchived) 0.6f else 1f)
+            .testTag("account_card_${account.id}")
+            .alpha(if (account.isArchived) 0.65f else 1f)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
+                alpha = entranceProgress.value
+                translationY = (1f - entranceProgress.value) * 18f
             }
             .clip(MaterialTheme.shapes.large)
             .background(
@@ -544,6 +747,7 @@ private fun VibrantAccountCard(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(
+                    modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(Dimensions.spaceMediumSmall)
                 ) {
@@ -566,7 +770,9 @@ private fun VibrantAccountCard(
                             text = account.name,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = theme.contentColor
+                            color = theme.contentColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         val ownershipText = if (account.ownershipType == OwnershipType.HOUSEHOLD) {
                             household?.name ?: "Household"
@@ -576,17 +782,21 @@ private fun VibrantAccountCard(
                         Text(
                             text = "${account.type.displayName} • $ownershipText",
                             style = MaterialTheme.typography.bodySmall,
-                            color = theme.contentColor.copy(alpha = 0.82f)
+                            color = theme.contentColor.copy(alpha = 0.85f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
+
+                Spacer(modifier = Modifier.width(Dimensions.spaceSmall))
 
                 Surface(
                     shape = MaterialTheme.shapes.small,
                     color = theme.contentColor.copy(alpha = 0.16f)
                 ) {
                     Text(
-                        text = if (account.isArchived) "Archived" else account.currency.code,
+                        text = if (account.isArchived) "Archived • ${account.currency.code}" else account.currency.code,
                         style = MaterialTheme.typography.labelSmall,
                         color = theme.contentColor,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -594,20 +804,36 @@ private fun VibrantAccountCard(
                 }
             }
 
-            // Large readable balance
-            Text(
-                text = balance.format(),
-                style = WalletQMonetaryTypography.large,
-                color = theme.contentColor
-            )
-
-            // Credit Card Liability Presentation
-            if (account.type == AccountType.CREDIT_CARD && balance.isNegative()) {
+            AnimatedContent(
+                targetState = formattedBalance,
+                transitionSpec = WalletQMotion.discreteValueTransition(reducedMotion),
+                label = "account_balance_${account.id}"
+            ) { value ->
                 Text(
-                    text = "Outstanding Liability: ${(-balance).format()}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = theme.contentColor.copy(alpha = 0.9f)
+                    text = value,
+                    style = WalletQMonetaryTypography.large,
+                    color = theme.contentColor
                 )
+            }
+
+            // Credit Card Liability Presentation: never present liabilities as positive available assets.
+            if (account.type == AccountType.CREDIT_CARD) {
+                val liabilityText = when {
+                    balance.isNegative() -> "Outstanding Liability: ${(-balance).format()}"
+                    balance.isPositive() -> "Credit Surplus: ${balance.format()}"
+                    else -> "Settled • No Outstanding Liability"
+                }
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = theme.contentColor.copy(alpha = 0.14f)
+                ) {
+                    Text(
+                        text = liabilityText,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = theme.contentColor,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
             }
 
             // Monthly Income & Expense summaries per account when real data exists
@@ -616,23 +842,35 @@ private fun VibrantAccountCard(
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(Dimensions.spaceMedium)
+                    horizontalArrangement = Arrangement.spacedBy(Dimensions.spaceSmall)
                 ) {
                     if (monthlySummary.incomeMinorUnits > 0L) {
                         val inc = Money(monthlySummary.incomeMinorUnits, account.currency).format()
-                        Text(
-                            text = "This month +$inc",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = theme.contentColor.copy(alpha = 0.88f)
-                        )
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = theme.contentColor.copy(alpha = 0.14f)
+                        ) {
+                            Text(
+                                text = "In +$inc",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = theme.contentColor,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
                     }
                     if (monthlySummary.expenseMinorUnits > 0L) {
                         val exp = Money(monthlySummary.expenseMinorUnits, account.currency).format()
-                        Text(
-                            text = "Spent -$exp",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = theme.contentColor.copy(alpha = 0.88f)
-                        )
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = theme.contentColor.copy(alpha = 0.14f)
+                        ) {
+                            Text(
+                                text = "Out -$exp",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = theme.contentColor,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -648,8 +886,10 @@ private fun AccountFilterPanel(
     onOwnershipFilterSelected: (OwnershipFilter) -> Unit,
     onAccountTypeFilterSelected: (AccountType?) -> Unit,
     onShowArchivedToggled: (Boolean) -> Unit,
+    onSortOrderSelected: (AccountSortOrder) -> Unit,
     onClearFilters: () -> Unit
 ) {
+    val tokens = WalletQThemeTokens.colors
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -670,6 +910,21 @@ private fun AccountFilterPanel(
                 }
             }
         )
+
+        Text(
+            text = "Sort",
+            style = MaterialTheme.typography.labelMedium,
+            color = tokens.secondaryText
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Dimensions.spaceSmall)) {
+            AccountSortOrder.entries.forEach { order ->
+                WalletQFilterChip(
+                    selected = filterState.sortOrder == order,
+                    label = order.label,
+                    onClick = { onSortOrderSelected(order) }
+                )
+            }
+        }
 
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Dimensions.spaceSmall)) {
             OwnershipFilter.entries.forEach { ownership ->
@@ -708,7 +963,8 @@ private fun AccountFilterPanel(
         if (filterState.searchQuery.isNotBlank() ||
             filterState.ownershipFilter != OwnershipFilter.ALL ||
             filterState.selectedType != null ||
-            filterState.showArchived
+            filterState.showArchived ||
+            filterState.sortOrder != AccountSortOrder.DEFAULT
         ) {
             TextButton(onClick = onClearFilters) {
                 Text("Reset Filters")

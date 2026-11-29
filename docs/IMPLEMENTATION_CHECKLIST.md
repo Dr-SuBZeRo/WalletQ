@@ -113,3 +113,10 @@
 - [x] Enforce active-profile isolation across `HomeViewModel`, `AccountViewModel`, `TransactionViewModel`, and `BudgetViewModel`.
 - [x] Add `ProfileRepositoryTest`, `OnboardingViewModelTest`, `MIGRATION_5_6` test, and update `NavigationDestinationsTest` & `HomeViewModelTest`.
 - [x] Verify `testDebugUnitTest`, `assembleDebug`, `lintDebug`.
+
+## Phase B4A: Accounts & Wallets UI/UX Redesign
+- [x] Add `AccountSortOrder`, `activeProfileName`, and type-appropriate default account card themes (`AccountVisuals.defaultColorIdForType` / `resolveThemeForAccount`).
+- [x] Redesign `AccountsScreen` header with active profile context bar, sort/filter toggle, top-bar `+` action (removing competing `ExtendedFloatingActionButton`), and collapsible `Personal Accounts`, `Household Accounts`, and `Archived Accounts` sections.
+- [x] Upgrade `CurrencySummaryRow` and `VibrantAccountCard` with `WalletQMotion` staggered card entrance, press scale feedback, discrete balance transitions (`rememberReducedMotion()`-aware), credit card liability badges, and monthly income/expense pills.
+- [x] Pass `AccountMonthlySummary` into `AccountDetailsSheet` to display monthly income and expenses alongside reconciliation and transactions.
+- [x] Add `AccountViewModelTest` unit tests (132 total unit tests passing) and `AccountsScreenTest` Compose UI tests, and verify `testDebugUnitTest`, `assembleDebug`, `lintDebug`, and `connectedDebugAndroidTest` (9/9 passing on physical device).

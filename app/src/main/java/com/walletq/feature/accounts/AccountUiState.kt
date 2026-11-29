@@ -17,6 +17,13 @@ enum class ActiveAccountSheet {
     ADJUST_BALANCE
 }
 
+enum class AccountSortOrder(val label: String) {
+    DEFAULT("Default"),
+    BALANCE_DESC("Highest Balance"),
+    BALANCE_ASC("Lowest Balance"),
+    NAME_ASC("Name A-Z")
+}
+
 data class CurrencyBalanceSummary(
     val currency: Currency,
     val totalMinorUnits: Long,
@@ -32,7 +39,8 @@ data class AccountFilterState(
     val searchQuery: String = "",
     val ownershipFilter: OwnershipFilter = OwnershipFilter.ALL,
     val selectedType: AccountType? = null,
-    val showArchived: Boolean = false
+    val showArchived: Boolean = false,
+    val sortOrder: AccountSortOrder = AccountSortOrder.DEFAULT
 )
 
 data class AccountFormState(
@@ -76,6 +84,7 @@ data class AccountsUiState(
     val households: List<Household> = emptyList(),
     val householdsById: Map<String, Household> = emptyMap(),
     val activeProfileId: String = "default-personal",
+    val activeProfileName: String = "Personal",
     val defaultCurrencyCode: String = Currency.DEFAULT_REPORTING_CURRENCY.code,
     val filterState: AccountFilterState = AccountFilterState(),
     val selectedAccount: Account? = null,

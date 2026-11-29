@@ -11,6 +11,7 @@ import androidx.compose.material.icons.outlined.TrendingUp
 import androidx.compose.material.icons.outlined.Wallet
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.walletq.core.designsystem.AccountCardTheme
 import com.walletq.core.designsystem.WalletQVibrantPalette
 import com.walletq.core.model.AccountType
 import java.time.Instant
@@ -75,6 +76,26 @@ object AccountVisuals {
 
     fun resolveColor(colorIdentifier: String?, fallback: Color): Color {
         return colorOptions.find { it.id == colorIdentifier }?.color ?: fallback
+    }
+
+    fun defaultColorIdForType(type: AccountType): String {
+        return when (type) {
+            AccountType.CASH -> "GREEN"
+            AccountType.BANK -> "BLUE"
+            AccountType.SAVINGS -> "TEAL"
+            AccountType.CREDIT_CARD -> "CORAL"
+            AccountType.INVESTMENT -> "PURPLE"
+            AccountType.OTHER -> "SLATE"
+        }
+    }
+
+    fun resolveThemeForAccount(
+        type: AccountType,
+        colorIdentifier: String?,
+        fallbackKey: String
+    ): AccountCardTheme {
+        val resolvedColorId = colorIdentifier?.takeIf { it.isNotBlank() } ?: defaultColorIdForType(type)
+        return WalletQVibrantPalette.resolveAccountTheme(resolvedColorId, fallbackKey)
     }
 
     private val dateFormatter: DateTimeFormatter =

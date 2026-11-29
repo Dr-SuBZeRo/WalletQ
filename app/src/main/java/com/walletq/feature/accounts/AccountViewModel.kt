@@ -20,6 +20,7 @@ import com.walletq.core.model.OwnershipType
 import com.walletq.core.model.Transaction
 import com.walletq.core.model.TransactionStatus
 import com.walletq.core.model.TransactionType
+import com.walletq.feature.accounts.components.AccountVisuals
 import com.walletq.feature.activity.MoneyInputParser
 import com.walletq.feature.activity.OwnershipFilter
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -80,6 +81,7 @@ class AccountViewModel @Inject constructor(
         val allTransactions: List<Transaction>,
         val households: List<Household>,
         val activeProfileId: String,
+        val activeProfileName: String,
         val defaultCurrencyCode: String
     )
 
@@ -88,6 +90,13 @@ class AccountViewModel @Inject constructor(
         preferencesRepository.userPreferencesFlow
     ) { defaultProfile, prefs ->
         prefs.activeProfileId ?: defaultProfile?.id ?: "default-personal"
+    }
+
+    private val activeProfileNameFlow: Flow<String> = combine(
+        activeProfileIdFlow,
+        profileDao.getAllProfilesFlow()
+    ) { profileId, profiles ->
+        profiles.find { it.id == profileId }?.name ?: "Personal"
     }
 
     private val memberHouseholdsFlow: Flow<List<Household>> =
@@ -100,8 +109,18 @@ class AccountViewModel @Inject constructor(
         transactionRepository.getTransactions(),
         memberHouseholdsFlow,
         activeProfileIdFlow,
+        activeProfileNameFlow,
         preferencesRepository.userPreferencesFlow.map { it.defaultCurrencyCode }
-    ) { accounts, transactions, households, profileId, defaultCurrency ->
+    ) { values ->
+        @Suppress("UNCHECKED_CAST")
+        val accounts = values[0] as List<Account>
+        @Suppress("UNCHECKED_CAST")
+        val transactions = values[1] as List<Transaction>
+        @Suppress("UNCHECKED_CAST")
+        val households = values[2] as List<Household>
+        val profileId = values[3] as String
+        val profileName = values[4] as String
+        val defaultCurrency = values[5] as String
         val memberHouseholdIds = households.map { it.id }.toSet()
         val scopedAccounts = accounts.filter { account ->
             when (account.ownershipType) {
@@ -114,6 +133,7 @@ class AccountViewModel @Inject constructor(
             allTransactions = transactions,
             households = households,
             activeProfileId = profileId,
+            activeProfileName = profileName,
             defaultCurrencyCode = defaultCurrency
         )
     }
@@ -217,6 +237,7 @@ class AccountViewModel @Inject constructor(
             households = data.households,
             householdsById = data.households.associateBy { it.id },
             activeProfileId = data.activeProfileId,
+            activeProfileName = data.activeProfileName,
             defaultCurrencyCode = data.defaultCurrencyCode,
             filterState = meta.filterState,
             selectedAccount = selectedAccount,
@@ -252,6 +273,10 @@ class AccountViewModel @Inject constructor(
 
     fun onShowArchivedToggled(show: Boolean) {
         _filterState.update { it.copy(showArchived = show) }
+    }
+
+    fun onSortOrderSelected(sortOrder: AccountSortOrder) {
+        _filterState.update { it.copy(sortOrder = sortOrder) }
     }
 
     fun clearFilters() {
@@ -333,10 +358,19 @@ class AccountViewModel @Inject constructor(
     }
 
     fun onAccountTypeChanged(type: AccountType) {
-        _accountFormState.update {
-            it.copy(
+        _accountFormState.update { current ->
+            val previousDefaultColor = AccountVisuals.defaultColorIdForType(current.type)
+            val nextColor = if (!current.isEditing &&
+                (current.colorIdentifier == null || current.colorIdentifier == previousDefaultColor)
+            ) {
+                AccountVisuals.defaultColorIdForType(type)
+            } else {
+                current.colorIdentifier
+            }
+            current.copy(
                 type = type,
-                iconIdentifier = it.iconIdentifier ?: type.name,
+                iconIdentifier = if (!current.isEditing) type.name else (current.iconIdentifier ?: type.name),
+                colorIdentifier = nextColor,
                 validationError = null
             )
         }
@@ -568,7 +602,7 @@ class AccountViewModel @Inject constructor(
         filter: AccountFilterState
     ): List<Account> {
         val query = filter.searchQuery.trim().lowercase()
-        return accounts.filter { account ->
+        val filtered = accounts.filter { account ->
             val archivedMatch = filter.showArchived || !account.isArchived
             val ownershipMatch = when (filter.ownershipFilter) {
                 OwnershipFilter.ALL -> true
@@ -583,6 +617,12 @@ class AccountViewModel @Inject constructor(
                 (account.description?.lowercase()?.contains(query) == true)
 
             archivedMatch && ownershipMatch && typeMatch && searchMatch
+        }
+        return when (filter.sortOrder) {
+            AccountSortOrder.DEFAULT -> filtered
+            AccountSortOrder.BALANCE_DESC -> filtered.sortedByDescending { it.currentBalanceMinorUnits }
+            AccountSortOrder.BALANCE_ASC -> filtered.sortedBy { it.currentBalanceMinorUnits }
+            AccountSortOrder.NAME_ASC -> filtered.sortedBy { it.name.lowercase() }
         }
     }
 }

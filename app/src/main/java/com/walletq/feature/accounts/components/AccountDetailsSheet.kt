@@ -39,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -56,12 +57,14 @@ import com.walletq.core.model.ReconciliationStatus
 import com.walletq.core.model.Transaction
 import com.walletq.core.model.TransactionStatus
 import com.walletq.core.model.TransactionType
+import com.walletq.feature.accounts.AccountMonthlySummary
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AccountDetailsSheet(
     account: Account,
     household: Household?,
+    monthlySummary: AccountMonthlySummary? = null,
     ledgerDerivedBalanceMinorUnits: Long?,
     reconciliationReport: AccountReconciliationReport?,
     transactions: List<Transaction>,
@@ -89,6 +92,7 @@ fun AccountDetailsSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .testTag("account_details_sheet")
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = Dimensions.spaceMedium)
                 .padding(bottom = Dimensions.spaceLarge),
@@ -173,6 +177,42 @@ fun AccountDetailsSheet(
                         color = if (currentMoney.isNegative()) ExpenseRed else IncomeGreen,
                         fontWeight = FontWeight.Medium
                     )
+                }
+                if (monthlySummary != null) {
+                    Spacer(modifier = Modifier.height(Dimensions.spaceSmall))
+                    HorizontalDivider()
+                    Spacer(modifier = Modifier.height(Dimensions.spaceSmall))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column {
+                            Text(
+                                text = "This Month Income",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "+${Money(monthlySummary.incomeMinorUnits, account.currency).format()}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = IncomeGreen
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                text = "This Month Expenses",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "-${Money(monthlySummary.expenseMinorUnits, account.currency).format()}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = ExpenseRed
+                            )
+                        }
+                    }
                 }
                 Spacer(modifier = Modifier.height(Dimensions.spaceSmall))
                 HorizontalDivider()

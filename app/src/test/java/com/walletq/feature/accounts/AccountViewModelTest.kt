@@ -14,10 +14,12 @@ import com.walletq.core.model.AccountReconciliationReport
 import com.walletq.core.model.AccountType
 import com.walletq.core.model.Currency
 import com.walletq.core.model.LedgerEntry
+import com.walletq.core.model.Money
 import com.walletq.core.model.OwnershipType
 import com.walletq.core.model.ReplacementResult
 import com.walletq.core.model.ThemeMode
 import com.walletq.core.model.Transaction
+import com.walletq.core.model.TransactionStatus
 import com.walletq.core.model.TransactionType
 import com.walletq.core.model.UserPreferences
 import com.walletq.feature.activity.OwnershipFilter
@@ -132,6 +134,7 @@ class AccountViewModelTest {
     }
 
     private class FakeTransactionRepository : TransactionRepository {
+        val transactionsFlow = MutableStateFlow<List<Transaction>>(emptyList())
         override suspend fun recordTransaction(transaction: Transaction): Result<Transaction> = Result.success(transaction)
         override suspend fun reverseTransaction(transactionId: String, reason: String?): Result<Transaction> =
             Result.failure(UnsupportedOperationException())
@@ -142,7 +145,7 @@ class AccountViewModelTest {
         ): Result<ReplacementResult> = Result.failure(UnsupportedOperationException())
         override suspend fun getTransactionById(id: String): Transaction? = null
         override fun getTransactionFlow(id: String): Flow<Transaction?> = flowOf(null)
-        override fun getTransactions(): Flow<List<Transaction>> = flowOf(emptyList())
+        override fun getTransactions(): Flow<List<Transaction>> = transactionsFlow
         override fun getTransactionsByAccount(accountId: String): Flow<List<Transaction>> = flowOf(emptyList())
         override fun getTransactionsByProfile(profileId: String): Flow<List<Transaction>> = flowOf(emptyList())
         override fun getTransactionsByHousehold(householdId: String): Flow<List<Transaction>> = flowOf(emptyList())
@@ -195,15 +198,17 @@ class AccountViewModelTest {
     }
 
     private lateinit var accountRepository: FakeAccountRepository
+    private lateinit var transactionRepository: FakeTransactionRepository
     private lateinit var viewModel: AccountViewModel
 
     @Before
     fun setup() {
         Dispatchers.setMain(testDispatcher)
         accountRepository = FakeAccountRepository()
+        transactionRepository = FakeTransactionRepository()
         viewModel = AccountViewModel(
             accountRepository = accountRepository,
-            transactionRepository = FakeTransactionRepository(),
+            transactionRepository = transactionRepository,
             householdDao = FakeHouseholdDao(),
             profileDao = FakeProfileDao(),
             preferencesRepository = FakePreferencesRepository()
@@ -294,6 +299,118 @@ class AccountViewModelTest {
         viewModel.onShowArchivedToggled(true)
         assertEquals(3, viewModel.uiState.value.accounts.size)
         assertEquals(1, viewModel.uiState.value.archivedAccounts.size)
+
+        job.cancel()
+    }
+
+    @Test
+    fun groupingAndProfileIsolation_excludesOtherProfilesAndNonMemberHouseholds() = runTest {
+        val job = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect()
+        }
+
+        accountRepository.accountsFlow.value = listOf(
+            Account("a1", "default-personal", null, OwnershipType.PERSONAL, "My Wallet", AccountType.CASH, Currency.INR, 100L, 100L, false, 1000L),
+            Account("a2", "default-personal", "hh-1", OwnershipType.HOUSEHOLD, "Family Bank", AccountType.BANK, Currency.INR, 200L, 200L, false, 1000L),
+            Account("a3", "other-profile", null, OwnershipType.PERSONAL, "Other Profile Cash", AccountType.CASH, Currency.INR, 500L, 500L, false, 1000L),
+            Account("a4", "default-personal", "hh-other", OwnershipType.HOUSEHOLD, "Foreign Household", AccountType.BANK, Currency.INR, 900L, 900L, false, 1000L)
+        )
+
+        val state = viewModel.uiState.value
+        assertEquals(2, state.accounts.size)
+        assertEquals(listOf("a1"), state.personalAccounts.map { it.id })
+        assertEquals(listOf("a2"), state.householdAccounts.map { it.id })
+
+        job.cancel()
+    }
+
+    @Test
+    fun sorting_ordersAccountsByBalanceAndName() = runTest {
+        val job = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect()
+        }
+
+        accountRepository.accountsFlow.value = listOf(
+            Account("a1", "default-personal", null, OwnershipType.PERSONAL, "Zebra Bank", AccountType.BANK, Currency.INR, 1000L, 1000L, false, 1000L),
+            Account("a2", "default-personal", null, OwnershipType.PERSONAL, "Alpha Cash", AccountType.CASH, Currency.INR, 5000L, 5000L, false, 1000L),
+            Account("a3", "default-personal", null, OwnershipType.PERSONAL, "Card", AccountType.CREDIT_CARD, Currency.INR, 0L, -2500L, false, 1000L)
+        )
+
+        viewModel.onSortOrderSelected(AccountSortOrder.BALANCE_DESC)
+        assertEquals(listOf("a2", "a1", "a3"), viewModel.uiState.value.personalAccounts.map { it.id })
+
+        viewModel.onSortOrderSelected(AccountSortOrder.BALANCE_ASC)
+        assertEquals(listOf("a3", "a1", "a2"), viewModel.uiState.value.personalAccounts.map { it.id })
+
+        viewModel.onSortOrderSelected(AccountSortOrder.NAME_ASC)
+        assertEquals(listOf("a2", "a3", "a1"), viewModel.uiState.value.personalAccounts.map { it.id })
+
+        job.cancel()
+    }
+
+    @Test
+    fun monthlySummaries_aggregatesCurrentMonthIncomeAndExpensesPerAccount() = runTest {
+        val job = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect()
+        }
+
+        val nowMs = System.currentTimeMillis()
+        accountRepository.accountsFlow.value = listOf(
+            Account("a1", "default-personal", null, OwnershipType.PERSONAL, "Main Bank", AccountType.BANK, Currency.INR, 10000L, 15000L, false, 1000L)
+        )
+        transactionRepository.transactionsFlow.value = listOf(
+            Transaction(
+                id = "t1",
+                type = TransactionType.INCOME,
+                amount = Money(12000L, Currency.INR),
+                accountId = "a1",
+                categoryId = "cat-salary",
+                transactionDateEpochMs = nowMs,
+                description = "Salary",
+                ownershipType = OwnershipType.PERSONAL,
+                ownerProfileId = "default-personal",
+                status = TransactionStatus.POSTED,
+                createdAtEpochMs = nowMs,
+                updatedAtEpochMs = nowMs
+            ),
+            Transaction(
+                id = "t2",
+                type = TransactionType.EXPENSE,
+                amount = Money(4500L, Currency.INR),
+                accountId = "a1",
+                categoryId = "cat-food",
+                transactionDateEpochMs = nowMs,
+                description = "Lunch",
+                ownershipType = OwnershipType.PERSONAL,
+                ownerProfileId = "default-personal",
+                status = TransactionStatus.POSTED,
+                createdAtEpochMs = nowMs,
+                updatedAtEpochMs = nowMs
+            )
+        )
+
+        val summary = viewModel.uiState.value.monthlySummariesByAccountId["a1"]
+        assertNotNull(summary)
+        assertEquals(12000L, summary?.incomeMinorUnits)
+        assertEquals(4500L, summary?.expenseMinorUnits)
+
+        job.cancel()
+    }
+
+    @Test
+    fun typeChange_assignsTypeAppropriateDefaultColor() = runTest {
+        val job = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect()
+        }
+
+        viewModel.openAddAccountSheet()
+        assertEquals("BLUE", viewModel.accountFormState.value.colorIdentifier)
+
+        viewModel.onAccountTypeChanged(AccountType.CASH)
+        assertEquals("GREEN", viewModel.accountFormState.value.colorIdentifier)
+
+        viewModel.onAccountTypeChanged(AccountType.CREDIT_CARD)
+        assertEquals("CORAL", viewModel.accountFormState.value.colorIdentifier)
 
         job.cancel()
     }
