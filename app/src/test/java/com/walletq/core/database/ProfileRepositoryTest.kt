@@ -2,20 +2,16 @@ package com.walletq.core.database
 
 import com.walletq.core.database.dao.AccountDao
 import com.walletq.core.database.dao.CurrencyDao
-import com.walletq.core.database.dao.HouseholdDao
 import com.walletq.core.database.dao.ProfileDao
 import com.walletq.core.database.dao.TransactionDao
 import com.walletq.core.database.entity.AccountEntity
 import com.walletq.core.database.entity.CurrencyEntity
-import com.walletq.core.database.entity.HouseholdEntity
-import com.walletq.core.database.entity.HouseholdMemberEntity
 import com.walletq.core.database.entity.ProfileEntity
 import com.walletq.core.database.entity.TransactionEntity
 import com.walletq.core.database.repository.ProfileRepositoryImpl
 import com.walletq.core.datastore.PreferencesRepository
 import com.walletq.core.model.AccountType
 import com.walletq.core.model.Currency
-import com.walletq.core.model.OwnershipType
 import com.walletq.core.model.ProfileType
 import com.walletq.core.model.ThemeMode
 import com.walletq.core.model.TransactionStatus
@@ -52,23 +48,6 @@ class ProfileRepositoryTest {
         override suspend fun getCount(): Int = profiles.value.size
     }
 
-    private class FakeHouseholdDao : HouseholdDao {
-        val households = mutableMapOf<String, HouseholdEntity>()
-        val members = mutableListOf<HouseholdMemberEntity>()
-        override suspend fun insert(household: HouseholdEntity) { households[household.id] = household }
-        override suspend fun update(household: HouseholdEntity) { households[household.id] = household }
-        override suspend fun delete(household: HouseholdEntity) { households.remove(household.id) }
-        override suspend fun insertMember(member: HouseholdMemberEntity) { members.add(member) }
-        override suspend fun deleteMember(householdId: String, profileId: String) {}
-        override suspend fun getById(id: String): HouseholdEntity? = households[id]
-        override fun getAllHouseholdsFlow(): Flow<List<HouseholdEntity>> = flowOf(households.values.toList())
-        override fun getMembersForHouseholdFlow(householdId: String): Flow<List<HouseholdMemberEntity>> = flowOf(members.filter { it.householdId == householdId })
-        override suspend fun getMembersForHousehold(householdId: String): List<HouseholdMemberEntity> = members.filter { it.householdId == householdId }
-        override fun getHouseholdsForProfileFlow(profileId: String): Flow<List<HouseholdEntity>> = flowOf(emptyList())
-        override suspend fun getMemberCount(householdId: String): Int = members.count { it.householdId == householdId }
-        override suspend fun getHouseholdCount(): Int = households.size
-    }
-
     private class FakeCurrencyDao : CurrencyDao {
         override suspend fun insertAll(currencies: List<CurrencyEntity>) {}
         override suspend fun insert(currency: CurrencyEntity) {}
@@ -88,13 +67,10 @@ class ProfileRepositoryTest {
         override suspend fun getById(id: String): AccountEntity? = null
         override fun getAccountsByProfileFlow(profileId: String): Flow<List<AccountEntity>> =
             flowOf(accounts.filter { it.profileId == profileId })
-        override fun getAccountsByHouseholdFlow(householdId: String): Flow<List<AccountEntity>> = flowOf(emptyList())
-        override fun getPersonalAccountsByProfileFlow(profileId: String): Flow<List<AccountEntity>> = flowOf(emptyList())
         override fun getAllActiveAccountsFlow(): Flow<List<AccountEntity>> = flowOf(emptyList())
         override fun observeAllAccountsFlow(): Flow<List<AccountEntity>> = flowOf(emptyList())
         override fun observeAccountByIdFlow(id: String): Flow<AccountEntity?> = flowOf(null)
-        override suspend fun findByNameInPersonalScope(profileId: String, name: String): AccountEntity? = null
-        override suspend fun findByNameInHouseholdScope(householdId: String, name: String): AccountEntity? = null
+        override suspend fun findByNameInProfile(profileId: String, name: String): AccountEntity? = null
         override suspend fun getCount(): Int = accounts.size
         override suspend fun updateCurrentBalance(id: String, balance: Long) {}
         override suspend fun setArchived(id: String, isArchived: Boolean) {}
@@ -109,7 +85,6 @@ class ProfileRepositoryTest {
         override fun observeAll(): Flow<List<TransactionEntity>> = flowOf(emptyList())
         override fun observeByAccount(accountId: String): Flow<List<TransactionEntity>> = flowOf(emptyList())
         override fun observeByProfile(profileId: String): Flow<List<TransactionEntity>> = flowOf(emptyList())
-        override fun observeByHousehold(householdId: String): Flow<List<TransactionEntity>> = flowOf(emptyList())
         override fun observeByDateRange(startDateEpochMs: Long, endDateEpochMs: Long): Flow<List<TransactionEntity>> = flowOf(emptyList())
         override fun observeByType(type: TransactionType): Flow<List<TransactionEntity>> = flowOf(emptyList())
         override fun search(query: String): Flow<List<TransactionEntity>> = flowOf(emptyList())
@@ -136,7 +111,6 @@ class ProfileRepositoryTest {
     }
 
     private lateinit var profileDao: FakeProfileDao
-    private lateinit var householdDao: FakeHouseholdDao
     private lateinit var accountDao: FakeAccountDao
     private lateinit var prefsRepo: FakePreferencesRepository
     private lateinit var repository: ProfileRepositoryImpl
@@ -144,7 +118,6 @@ class ProfileRepositoryTest {
     @Before
     fun setup() {
         profileDao = FakeProfileDao()
-        householdDao = FakeHouseholdDao()
         accountDao = FakeAccountDao()
         prefsRepo = FakePreferencesRepository()
         val runner = object : TransactionRunner {
@@ -153,7 +126,6 @@ class ProfileRepositoryTest {
         repository = ProfileRepositoryImpl(
             transactionRunner = runner,
             profileDao = profileDao,
-            householdDao = householdDao,
             currencyDao = FakeCurrencyDao(),
             accountDao = accountDao,
             transactionDao = FakeTransactionDao(),
@@ -162,17 +134,14 @@ class ProfileRepositoryTest {
     }
 
     @Test
-    fun createProfile_supportsAllFourTypesAndValidatesCustomLabel() = runTest {
+    fun createProfile_supportsIndependentTypesAndValidatesCustomLabel() = runTest {
         // Custom without label fails
         assertTrue(
             repository.createProfile("My Custom", ProfileType.CUSTOM, null, null, "INR", true).isFailure
         )
 
-        // Household creates HouseholdEntity + OWNER member
-        val hh = repository.createProfile("Family", ProfileType.HOUSEHOLD, null, null, "USD", true).getOrThrow()
-        assertEquals(1, householdDao.households.size)
-        assertEquals(1, householdDao.members.count { it.profileId == hh.id })
-        assertEquals(hh.id, prefsRepo.prefs.value.activeProfileId)
+        val personal = repository.createProfile("Personal", ProfileType.PERSONAL, null, null, "USD", true).getOrThrow()
+        assertEquals(personal.id, prefsRepo.prefs.value.activeProfileId)
         assertEquals("USD", prefsRepo.prefs.value.defaultCurrencyCode)
 
         // Business & Custom succeed
@@ -193,7 +162,7 @@ class ProfileRepositoryTest {
         repository.createProfile("Business", ProfileType.BUSINESS, null, null, "USD", false).getOrThrow()
 
         accountDao.insert(
-            AccountEntity("acc-1", p1.id, null, OwnershipType.PERSONAL, "Cash", AccountType.CASH, "INR", 0L, 0L, false, 1000L)
+            AccountEntity("acc-1", p1.id, "Cash", AccountType.CASH, "INR", 0L, 0L, false, 1000L)
         )
 
         assertTrue(repository.deleteProfile(p1.id).isFailure)

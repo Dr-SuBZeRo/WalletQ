@@ -2,12 +2,9 @@ package com.walletq.feature.activity
 
 import com.walletq.core.database.dao.AccountDao
 import com.walletq.core.database.dao.ExchangeRateDao
-import com.walletq.core.database.dao.HouseholdDao
 import com.walletq.core.database.dao.ProfileDao
 import com.walletq.core.database.entity.AccountEntity
 import com.walletq.core.database.entity.ExchangeRateEntity
-import com.walletq.core.database.entity.HouseholdEntity
-import com.walletq.core.database.entity.HouseholdMemberEntity
 import com.walletq.core.database.entity.ProfileEntity
 import com.walletq.core.database.repository.CategoryRepository
 import com.walletq.core.database.repository.TransactionRepository
@@ -17,7 +14,6 @@ import com.walletq.core.model.Currency
 import com.walletq.core.model.LedgerEntry
 import com.walletq.core.model.LedgerEntryType
 import com.walletq.core.model.Money
-import com.walletq.core.model.OwnershipType
 import com.walletq.core.model.ReplacementResult
 import com.walletq.core.model.Transaction
 import com.walletq.core.model.TransactionStatus
@@ -100,7 +96,6 @@ class TransactionViewModelTest {
         override fun getTransactions(): Flow<List<Transaction>> = transactionsFlow
         override fun getTransactionsByAccount(accountId: String): Flow<List<Transaction>> = flowOf(emptyList())
         override fun getTransactionsByProfile(profileId: String): Flow<List<Transaction>> = flowOf(emptyList())
-        override fun getTransactionsByHousehold(householdId: String): Flow<List<Transaction>> = flowOf(emptyList())
         override fun getTransactionsByDateRange(startDateEpochMs: Long, endDateEpochMs: Long): Flow<List<Transaction>> = flowOf(emptyList())
         override fun getTransactionsByType(type: TransactionType): Flow<List<Transaction>> = flowOf(emptyList())
         override fun searchTransactions(query: String): Flow<List<Transaction>> = flowOf(emptyList())
@@ -117,7 +112,6 @@ class TransactionViewModelTest {
         override fun getActiveCategories(): Flow<List<Category>> = categoriesFlow.map { it.filter { c -> !c.isArchived } }
         override fun getCategoriesByType(type: TransactionType): Flow<List<Category>> = flowOf(emptyList())
         override fun getCategoriesByProfile(profileId: String): Flow<List<Category>> = flowOf(emptyList())
-        override fun getCategoriesByHousehold(householdId: String): Flow<List<Category>> = flowOf(emptyList())
         override suspend fun getCategoryById(id: String): Category? = categoriesFlow.value.find { it.id == id }
         override suspend fun createCategory(category: Category): Result<Unit> = Result.success(Unit)
         override suspend fun updateCategory(category: Category): Result<Unit> = Result.success(Unit)
@@ -133,13 +127,10 @@ class TransactionViewModelTest {
         override suspend fun delete(account: AccountEntity) {}
         override suspend fun getById(id: String): AccountEntity? = accountsFlow.value.find { it.id == id }
         override fun getAccountsByProfileFlow(profileId: String): Flow<List<AccountEntity>> = flowOf(emptyList())
-        override fun getAccountsByHouseholdFlow(householdId: String): Flow<List<AccountEntity>> = flowOf(emptyList())
-        override fun getPersonalAccountsByProfileFlow(profileId: String): Flow<List<AccountEntity>> = flowOf(emptyList())
         override fun getAllActiveAccountsFlow(): Flow<List<AccountEntity>> = accountsFlow.map { it.filter { a -> !a.isArchived } }
         override fun observeAllAccountsFlow(): Flow<List<AccountEntity>> = accountsFlow
         override fun observeAccountByIdFlow(id: String): Flow<AccountEntity?> = accountsFlow.map { list -> list.find { it.id == id } }
-        override suspend fun findByNameInPersonalScope(profileId: String, name: String): AccountEntity? = null
-        override suspend fun findByNameInHouseholdScope(householdId: String, name: String): AccountEntity? = null
+        override suspend fun findByNameInProfile(profileId: String, name: String): AccountEntity? = null
         override suspend fun getCount(): Int = accountsFlow.value.size
         override suspend fun updateCurrentBalance(id: String, balance: Long) {}
         override suspend fun setArchived(id: String, isArchived: Boolean) {}
@@ -159,22 +150,6 @@ class TransactionViewModelTest {
         override suspend fun getCount(): Int = 1
     }
 
-    private class FakeHouseholdDao : HouseholdDao {
-        val households = listOf(HouseholdEntity("hh-1", "Family", "Shared", 1000L))
-        override suspend fun insert(household: HouseholdEntity) {}
-        override suspend fun update(household: HouseholdEntity) {}
-        override suspend fun delete(household: HouseholdEntity) {}
-        override suspend fun insertMember(member: HouseholdMemberEntity) {}
-        override suspend fun deleteMember(householdId: String, profileId: String) {}
-        override suspend fun getById(id: String): HouseholdEntity? = households.firstOrNull { it.id == id }
-        override fun getAllHouseholdsFlow(): Flow<List<HouseholdEntity>> = flowOf(households)
-        override fun getMembersForHouseholdFlow(householdId: String): Flow<List<HouseholdMemberEntity>> = flowOf(emptyList())
-        override suspend fun getMembersForHousehold(householdId: String): List<HouseholdMemberEntity> = emptyList()
-        override fun getHouseholdsForProfileFlow(profileId: String): Flow<List<HouseholdEntity>> = flowOf(households)
-        override suspend fun getMemberCount(householdId: String): Int = 1
-        override suspend fun getHouseholdCount(): Int = 1
-    }
-
     private class FakeExchangeRateDao : ExchangeRateDao {
         val rates = mutableMapOf<Pair<String, String>, ExchangeRateEntity>()
         override suspend fun insert(rate: ExchangeRateEntity) {
@@ -191,7 +166,6 @@ class TransactionViewModelTest {
     private lateinit var catRepo: FakeCategoryRepository
     private lateinit var accountDao: FakeAccountDao
     private lateinit var profileDao: FakeProfileDao
-    private lateinit var householdDao: FakeHouseholdDao
     private lateinit var exchangeRateDao: FakeExchangeRateDao
     private lateinit var viewModel: TransactionViewModel
 
@@ -202,15 +176,12 @@ class TransactionViewModelTest {
         catRepo = FakeCategoryRepository()
         accountDao = FakeAccountDao()
         profileDao = FakeProfileDao()
-        householdDao = FakeHouseholdDao()
         exchangeRateDao = FakeExchangeRateDao()
 
         accountDao.accountsFlow.value = listOf(
             AccountEntity(
                 id = "acc-inr",
                 profileId = "default-personal",
-                householdId = null,
-                ownershipType = OwnershipType.PERSONAL,
                 name = "Main INR",
                 type = AccountType.BANK,
                 currencyCode = "INR",
@@ -222,8 +193,6 @@ class TransactionViewModelTest {
             AccountEntity(
                 id = "acc-jpy",
                 profileId = "default-personal",
-                householdId = null,
-                ownershipType = OwnershipType.PERSONAL,
                 name = "Travel JPY",
                 type = AccountType.CASH,
                 currencyCode = "JPY",
@@ -233,12 +202,10 @@ class TransactionViewModelTest {
                 createdAtEpochMs = 1000L
             ),
             AccountEntity(
-                id = "acc-hh-inr",
+                id = "acc-savings-inr",
                 profileId = "default-personal",
-                householdId = "hh-1",
-                ownershipType = OwnershipType.HOUSEHOLD,
-                name = "Family Joint",
-                type = AccountType.BANK,
+                name = "Savings INR",
+                type = AccountType.SAVINGS,
                 currencyCode = "INR",
                 initialBalanceMinorUnits = 500000L,
                 currentBalanceMinorUnits = 500000L,
@@ -251,7 +218,7 @@ class TransactionViewModelTest {
             Category("cat-food", "Food", TransactionType.EXPENSE, "restaurant", "#FF5722", isSystemCategory = true),
             Category("cat-salary", "Salary", TransactionType.INCOME, "work", "#4CAF50", isSystemCategory = true),
             Category("cat-personal-hobby", "Hobby", TransactionType.EXPENSE, "spa", "#009688", profileId = "default-personal", isSystemCategory = false),
-            Category("cat-hh-rent", "Household Rent", TransactionType.EXPENSE, "home", "#795548", householdId = "hh-1", isSystemCategory = false)
+            Category("cat-other-profile", "Other Profile Rent", TransactionType.EXPENSE, "home", "#795548", profileId = "other-profile", isSystemCategory = false)
         )
 
         viewModel = TransactionViewModel(
@@ -259,7 +226,6 @@ class TransactionViewModelTest {
             categoryRepository = catRepo,
             accountDao = accountDao,
             profileDao = profileDao,
-            householdDao = householdDao,
             exchangeRateDao = exchangeRateDao
         )
     }
@@ -305,34 +271,27 @@ class TransactionViewModelTest {
     }
 
     @Test
-    fun householdOwnership_selectionAlignsAccountAndCategoryValidation() = runTest {
+    fun profileCategoryValidation_allowsOwnAndSystemCategoriesAndRejectsOtherProfileCategories() = runTest {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect() }
 
         viewModel.openAddTransactionSheet(TransactionType.EXPENSE)
-        viewModel.onFormOwnershipContextChanged(OwnershipType.HOUSEHOLD)
+        viewModel.onFormAccountSelected("acc-savings-inr")
 
-        val form = viewModel.transactionFormState.value
-        assertEquals(OwnershipType.HOUSEHOLD, form.ownershipContext)
-        assertEquals("acc-hh-inr", form.selectedAccountId)
-
-        // Household category is valid for household account, personal-only category is invalid
-        val hhAccount = viewModel.uiState.value.accountsById["acc-hh-inr"]!!
+        val savingsAccount = viewModel.uiState.value.accountsById["acc-savings-inr"]!!
         val personalCat = viewModel.uiState.value.categoriesById["cat-personal-hobby"]!!
-        val hhCat = viewModel.uiState.value.categoriesById["cat-hh-rent"]!!
-        assertFalse(viewModel.isCategoryValidForAccount(personalCat, hhAccount))
-        assertTrue(viewModel.isCategoryValidForAccount(hhCat, hhAccount))
+        val otherProfileCat = viewModel.uiState.value.categoriesById["cat-other-profile"]!!
+        assertTrue(viewModel.isCategoryValidForAccount(personalCat, savingsAccount))
+        assertFalse(viewModel.isCategoryValidForAccount(otherProfileCat, savingsAccount))
 
-        viewModel.onFormCategorySelected("cat-hh-rent")
+        viewModel.onFormCategorySelected("cat-personal-hobby")
         viewModel.onFormAmountChanged("12000.00")
-        viewModel.onFormDescriptionChanged("Monthly Rent")
+        viewModel.onFormDescriptionChanged("Monthly Hobby")
         viewModel.submitIncomeOrExpense()
 
         assertEquals(1, txRepo.recordedTransactions.size)
         val recorded = txRepo.recordedTransactions[0]
-        assertEquals(OwnershipType.HOUSEHOLD, recorded.ownershipType)
-        assertEquals("hh-1", recorded.householdId)
-        assertEquals("cat-hh-rent", recorded.categoryId)
-
+        assertEquals("default-personal", recorded.ownerProfileId)
+        assertEquals("cat-personal-hobby", recorded.categoryId)
     }
 
     @Test
@@ -406,7 +365,6 @@ class TransactionViewModelTest {
             categoryId = "cat-food",
             transactionDateEpochMs = System.currentTimeMillis(),
             description = "Dinner",
-            ownershipType = OwnershipType.PERSONAL,
             ownerProfileId = "default-personal",
             createdAtEpochMs = 1000L,
             updatedAtEpochMs = 1000L
@@ -432,7 +390,7 @@ class TransactionViewModelTest {
     }
 
     @Test
-    fun transactionHistoryFilters_filterBySearchTypeOwnershipAccountAndDate() = runTest {
+    fun transactionHistoryFilters_filterBySearchTypeAccountAndDate() = runTest {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect() }
 
         val now = System.currentTimeMillis()
@@ -446,7 +404,6 @@ class TransactionViewModelTest {
             categoryId = "cat-food",
             transactionDateEpochMs = now,
             description = "Coffee Shop",
-            ownershipType = OwnershipType.PERSONAL,
             ownerProfileId = "default-personal",
             createdAtEpochMs = now,
             updatedAtEpochMs = now
@@ -455,13 +412,11 @@ class TransactionViewModelTest {
             id = "t2",
             type = TransactionType.INCOME,
             amount = Money(100000L, Currency.INR),
-            accountId = "acc-hh-inr",
+            accountId = "acc-savings-inr",
             categoryId = "cat-salary",
             transactionDateEpochMs = tenDaysAgo,
-            description = "Household Bonus",
-            ownershipType = OwnershipType.HOUSEHOLD,
+            description = "Monthly Bonus",
             ownerProfileId = "default-personal",
-            householdId = "hh-1",
             createdAtEpochMs = tenDaysAgo,
             updatedAtEpochMs = tenDaysAgo
         )
@@ -472,11 +427,6 @@ class TransactionViewModelTest {
         // Search filter
         viewModel.onSearchQueryChanged("Coffee")
         assertEquals(listOf("t1"), viewModel.uiState.value.transactions.map { it.id })
-        viewModel.clearFilters()
-
-        // Ownership filter
-        viewModel.onOwnershipFilterChanged(OwnershipFilter.HOUSEHOLD)
-        assertEquals(listOf("t2"), viewModel.uiState.value.transactions.map { it.id })
         viewModel.clearFilters()
 
         // Type filter
@@ -507,8 +457,7 @@ class TransactionViewModelTest {
             AccountEntity(
                 id = "acc-active",
                 profileId = "default-personal",
-                ownershipType = OwnershipType.PERSONAL,
-                name = "Active Bank",
+                    name = "Active Bank",
                 type = AccountType.BANK,
                 currencyCode = "INR",
                 initialBalanceMinorUnits = 10000L,
@@ -519,8 +468,7 @@ class TransactionViewModelTest {
             AccountEntity(
                 id = "acc-archived",
                 profileId = "default-personal",
-                ownershipType = OwnershipType.PERSONAL,
-                name = "Archived Wallet",
+                    name = "Archived Wallet",
                 type = AccountType.CASH,
                 currencyCode = "INR",
                 initialBalanceMinorUnits = 5000L,
@@ -553,7 +501,6 @@ class TransactionViewModelTest {
             categoryId = "cat-salary",
             transactionDateEpochMs = now,
             description = "Payday",
-            ownershipType = OwnershipType.PERSONAL,
             ownerProfileId = "default-personal",
             createdAtEpochMs = now,
             updatedAtEpochMs = now
@@ -566,7 +513,6 @@ class TransactionViewModelTest {
             categoryId = "cat-food",
             transactionDateEpochMs = now,
             description = "Lunch",
-            ownershipType = OwnershipType.PERSONAL,
             ownerProfileId = "default-personal",
             createdAtEpochMs = now,
             updatedAtEpochMs = now
@@ -579,9 +525,8 @@ class TransactionViewModelTest {
             categoryId = null,
             transactionDateEpochMs = now,
             description = "Transfer",
-            ownershipType = OwnershipType.PERSONAL,
             ownerProfileId = "default-personal",
-            transferDetails = com.walletq.core.model.TransferDetails("acc-hh-inr", Money(10000L, Currency.INR)),
+            transferDetails = com.walletq.core.model.TransferDetails("acc-savings-inr", Money(10000L, Currency.INR)),
             createdAtEpochMs = now,
             updatedAtEpochMs = now
         )

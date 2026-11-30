@@ -50,9 +50,7 @@ import com.walletq.core.designsystem.component.WalletQCard
 import com.walletq.core.model.Account
 import com.walletq.core.model.AccountReconciliationReport
 import com.walletq.core.model.AccountType
-import com.walletq.core.model.Household
 import com.walletq.core.model.Money
-import com.walletq.core.model.OwnershipType
 import com.walletq.core.model.ReconciliationStatus
 import com.walletq.core.model.Transaction
 import com.walletq.core.model.TransactionStatus
@@ -63,7 +61,6 @@ import com.walletq.feature.accounts.AccountMonthlySummary
 @Composable
 fun AccountDetailsSheet(
     account: Account,
-    household: Household?,
     monthlySummary: AccountMonthlySummary? = null,
     ledgerDerivedBalanceMinorUnits: Long?,
     reconciliationReport: AccountReconciliationReport?,
@@ -122,13 +119,8 @@ fun AccountDetailsSheet(
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.SemiBold
                     )
-                    val ownershipLabel = if (account.ownershipType == OwnershipType.HOUSEHOLD) {
-                        "Household${household?.let { " • ${it.name}" } ?: ""}"
-                    } else {
-                        "Personal"
-                    }
                     Text(
-                        text = "${account.type.displayName} • $ownershipLabel",
+                        text = account.type.displayName,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

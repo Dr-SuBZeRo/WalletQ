@@ -3,15 +3,12 @@ package com.walletq.core.database
 import com.walletq.core.database.dao.AccountDao
 import com.walletq.core.database.dao.CategoryDao
 import com.walletq.core.database.dao.CurrencyDao
-import com.walletq.core.database.dao.HouseholdDao
 import com.walletq.core.database.dao.LedgerDao
 import com.walletq.core.database.dao.ProfileDao
 import com.walletq.core.database.dao.TransactionDao
 import com.walletq.core.database.entity.AccountEntity
 import com.walletq.core.database.entity.CategoryEntity
 import com.walletq.core.database.entity.CurrencyEntity
-import com.walletq.core.database.entity.HouseholdEntity
-import com.walletq.core.database.entity.HouseholdMemberEntity
 import com.walletq.core.database.entity.LedgerEntryEntity
 import com.walletq.core.database.entity.ProfileEntity
 import com.walletq.core.database.entity.TransactionEntity
@@ -21,7 +18,6 @@ import com.walletq.core.model.Account
 import com.walletq.core.model.AccountType
 import com.walletq.core.model.Currency
 import com.walletq.core.model.Money
-import com.walletq.core.model.OwnershipType
 import com.walletq.core.model.ReconciliationStatus
 import com.walletq.core.model.Transaction
 import com.walletq.core.model.TransactionStatus
@@ -46,13 +42,10 @@ class CreditCardAccountingTest {
         override suspend fun delete(account: AccountEntity) { accounts.value = accounts.value - account.id }
         override suspend fun getById(id: String): AccountEntity? = accounts.value[id]
         override fun getAccountsByProfileFlow(profileId: String): Flow<List<AccountEntity>> = flowOf(emptyList())
-        override fun getAccountsByHouseholdFlow(householdId: String): Flow<List<AccountEntity>> = flowOf(emptyList())
-        override fun getPersonalAccountsByProfileFlow(profileId: String): Flow<List<AccountEntity>> = flowOf(emptyList())
         override fun getAllActiveAccountsFlow(): Flow<List<AccountEntity>> = accounts.map { it.values.filter { a -> !a.isArchived } }
         override fun observeAllAccountsFlow(): Flow<List<AccountEntity>> = accounts.map { it.values.toList() }
         override fun observeAccountByIdFlow(id: String): Flow<AccountEntity?> = accounts.map { it[id] }
-        override suspend fun findByNameInPersonalScope(profileId: String, name: String): AccountEntity? = null
-        override suspend fun findByNameInHouseholdScope(householdId: String, name: String): AccountEntity? = null
+        override suspend fun findByNameInProfile(profileId: String, name: String): AccountEntity? = null
         override suspend fun getCount(): Int = accounts.value.size
         override suspend fun updateCurrentBalance(id: String, balance: Long) {
             val existing = accounts.value[id] ?: return
@@ -75,7 +68,6 @@ class CreditCardAccountingTest {
         override fun observeByAccount(accountId: String): Flow<List<TransactionEntity>> =
             flowOf(transactions.filter { it.sourceAccountId == accountId || it.destinationAccountId == accountId })
         override fun observeByProfile(profileId: String): Flow<List<TransactionEntity>> = flowOf(emptyList())
-        override fun observeByHousehold(householdId: String): Flow<List<TransactionEntity>> = flowOf(emptyList())
         override fun observeByDateRange(startDateEpochMs: Long, endDateEpochMs: Long): Flow<List<TransactionEntity>> = flowOf(emptyList())
         override fun observeByType(type: TransactionType): Flow<List<TransactionEntity>> = flowOf(emptyList())
         override fun search(query: String): Flow<List<TransactionEntity>> = flowOf(emptyList())
@@ -125,24 +117,8 @@ class CreditCardAccountingTest {
         override fun observeByType(type: TransactionType): Flow<List<CategoryEntity>> = flowOf(emptyList())
         override fun observeSystemCategories(): Flow<List<CategoryEntity>> = flowOf(emptyList())
         override fun observeByProfile(profileId: String): Flow<List<CategoryEntity>> = flowOf(emptyList())
-        override fun observeByHousehold(householdId: String): Flow<List<CategoryEntity>> = flowOf(emptyList())
         override suspend fun setArchived(id: String, isArchived: Boolean) {}
         override suspend fun getCount(): Int = 0
-    }
-
-    private class FakeHouseholdDao : HouseholdDao {
-        override suspend fun insert(household: HouseholdEntity) {}
-        override suspend fun update(household: HouseholdEntity) {}
-        override suspend fun delete(household: HouseholdEntity) {}
-        override suspend fun insertMember(member: HouseholdMemberEntity) {}
-        override suspend fun deleteMember(householdId: String, profileId: String) {}
-        override suspend fun getById(id: String): HouseholdEntity? = null
-        override fun getAllHouseholdsFlow(): Flow<List<HouseholdEntity>> = flowOf(emptyList())
-        override fun getMembersForHouseholdFlow(householdId: String): Flow<List<HouseholdMemberEntity>> = flowOf(emptyList())
-        override suspend fun getMembersForHousehold(householdId: String): List<HouseholdMemberEntity> = emptyList()
-        override fun getHouseholdsForProfileFlow(profileId: String): Flow<List<HouseholdEntity>> = flowOf(emptyList())
-        override suspend fun getMemberCount(householdId: String): Int = 0
-        override suspend fun getHouseholdCount(): Int = 0
     }
 
     private class FakeProfileDao : ProfileDao {
@@ -185,7 +161,6 @@ class CreditCardAccountingTest {
             transactionRunner = runner,
             accountDao = accountDao,
             profileDao = FakeProfileDao(),
-            householdDao = FakeHouseholdDao(),
             currencyDao = FakeCurrencyDao(),
             transactionDao = transactionDao,
             ledgerDao = ledgerDao
@@ -195,8 +170,7 @@ class CreditCardAccountingTest {
             transactionDao = transactionDao,
             ledgerDao = ledgerDao,
             accountDao = accountDao,
-            categoryDao = FakeCategoryDao(),
-            householdDao = FakeHouseholdDao()
+            categoryDao = FakeCategoryDao()
         )
     }
 
@@ -205,7 +179,6 @@ class CreditCardAccountingTest {
         val bank = Account(
             id = "acc-bank",
             profileId = "profile-1",
-            ownershipType = OwnershipType.PERSONAL,
             name = "Checking",
             type = AccountType.BANK,
             currency = Currency.INR,
@@ -217,7 +190,6 @@ class CreditCardAccountingTest {
         val card = Account(
             id = "acc-cc",
             profileId = "profile-1",
-            ownershipType = OwnershipType.PERSONAL,
             name = "Visa Card",
             type = AccountType.CREDIT_CARD,
             currency = Currency.INR,
@@ -237,7 +209,6 @@ class CreditCardAccountingTest {
             accountId = "acc-cc",
             transactionDateEpochMs = 1700000001000L,
             description = "Groceries",
-            ownershipType = OwnershipType.PERSONAL,
             ownerProfileId = "profile-1",
             createdAtEpochMs = 1700000001000L,
             updatedAtEpochMs = 1700000001000L
@@ -253,7 +224,6 @@ class CreditCardAccountingTest {
             accountId = "acc-cc",
             transactionDateEpochMs = 1700000002000L,
             description = "Merchant refund",
-            ownershipType = OwnershipType.PERSONAL,
             ownerProfileId = "profile-1",
             createdAtEpochMs = 1700000002000L,
             updatedAtEpochMs = 1700000002000L
@@ -269,7 +239,6 @@ class CreditCardAccountingTest {
             accountId = "acc-bank",
             transactionDateEpochMs = 1700000003000L,
             description = "Credit Card Bill Payment",
-            ownershipType = OwnershipType.PERSONAL,
             ownerProfileId = "profile-1",
             transferDetails = TransferDetails(
                 destinationAccountId = "acc-cc",

@@ -18,7 +18,6 @@ import com.walletq.core.model.BudgetCalculationEngine
 import com.walletq.core.model.Category
 import com.walletq.core.model.Currency
 import com.walletq.core.model.Money
-import com.walletq.core.model.OwnershipType
 import com.walletq.core.model.Profile
 import com.walletq.core.model.ProfileType
 import com.walletq.core.model.Transaction
@@ -117,8 +116,6 @@ class DebugDemoDataManager @Inject constructor(
             Account(
                 id = ACC_CASH_ID,
                 profileId = DEMO_PROFILE_ID,
-                householdId = null,
-                ownershipType = OwnershipType.PERSONAL,
                 name = "Demo Cash Wallet",
                 type = AccountType.CASH,
                 currency = Currency.INR,
@@ -133,8 +130,6 @@ class DebugDemoDataManager @Inject constructor(
             Account(
                 id = ACC_BANK_ID,
                 profileId = DEMO_PROFILE_ID,
-                householdId = null,
-                ownershipType = OwnershipType.PERSONAL,
                 name = "Demo Primary Bank",
                 type = AccountType.BANK,
                 currency = Currency.INR,
@@ -149,8 +144,6 @@ class DebugDemoDataManager @Inject constructor(
             Account(
                 id = ACC_SAVINGS_ID,
                 profileId = DEMO_PROFILE_ID,
-                householdId = null,
-                ownershipType = OwnershipType.PERSONAL,
                 name = "Demo Savings Vault",
                 type = AccountType.SAVINGS,
                 currency = Currency.INR,
@@ -165,8 +158,6 @@ class DebugDemoDataManager @Inject constructor(
             Account(
                 id = ACC_CARD_ID,
                 profileId = DEMO_PROFILE_ID,
-                householdId = null,
-                ownershipType = OwnershipType.PERSONAL,
                 name = "Demo Credit Card",
                 type = AccountType.CREDIT_CARD,
                 currency = Currency.INR,
@@ -213,9 +204,7 @@ class DebugDemoDataManager @Inject constructor(
             endDateEpochMs = monthEnd,
             currency = Currency.INR,
             allocatedAmountMinorUnits = 4_500_000L, // ₹45,000.00
-            ownershipType = OwnershipType.PERSONAL,
             profileId = DEMO_PROFILE_ID,
-            householdId = null,
             isArchived = false,
             createdAtEpochMs = now,
             updatedAtEpochMs = now,
@@ -343,7 +332,6 @@ class DebugDemoDataManager @Inject constructor(
                     categoryId = categories[catName],
                     transactionDateEpochMs = ts,
                     description = desc,
-                    ownershipType = OwnershipType.PERSONAL,
                     ownerProfileId = DEMO_PROFILE_ID,
                     status = TransactionStatus.POSTED,
                     createdAtEpochMs = ts,
@@ -363,7 +351,6 @@ class DebugDemoDataManager @Inject constructor(
                     categoryId = categories[catName],
                     transactionDateEpochMs = ts,
                     description = desc,
-                    ownershipType = OwnershipType.PERSONAL,
                     ownerProfileId = DEMO_PROFILE_ID,
                     status = TransactionStatus.POSTED,
                     createdAtEpochMs = ts,
@@ -383,7 +370,6 @@ class DebugDemoDataManager @Inject constructor(
                     categoryId = null,
                     transactionDateEpochMs = ts,
                     description = desc,
-                    ownershipType = OwnershipType.PERSONAL,
                     ownerProfileId = DEMO_PROFILE_ID,
                     transferDetails = TransferDetails(
                         destinationAccountId = toId,

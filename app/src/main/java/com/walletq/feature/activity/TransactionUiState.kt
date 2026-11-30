@@ -3,18 +3,10 @@ package com.walletq.feature.activity
 import com.walletq.core.model.Account
 import com.walletq.core.model.Category
 import com.walletq.core.model.Currency
-import com.walletq.core.model.Household
 import com.walletq.core.model.LedgerEntry
 import com.walletq.core.model.Money
-import com.walletq.core.model.OwnershipType
 import com.walletq.core.model.Transaction
 import com.walletq.core.model.TransactionType
-
-enum class OwnershipFilter(val label: String) {
-    ALL("All"),
-    PERSONAL("Personal"),
-    HOUSEHOLD("Household")
-}
 
 enum class DateRangeFilter(val label: String) {
     ALL("All Time"),
@@ -32,7 +24,6 @@ enum class ActiveActivitySheet {
 
 data class TransactionFilterState(
     val searchQuery: String = "",
-    val ownershipFilter: OwnershipFilter = OwnershipFilter.ALL,
     val selectedType: TransactionType? = null,
     val selectedAccountId: String? = null,
     val selectedCategoryId: String? = null,
@@ -40,7 +31,6 @@ data class TransactionFilterState(
 ) {
     val activeFilterCount: Int
         get() = listOfNotNull(
-            if (ownershipFilter != OwnershipFilter.ALL) 1 else null,
             if (selectedType != null) 1 else null,
             if (selectedAccountId != null) 1 else null,
             if (selectedCategoryId != null) 1 else null,
@@ -69,7 +59,6 @@ data class TransactionFormState(
     val dateEpochMs: Long = System.currentTimeMillis(),
     val description: String = "",
     val notes: String = "",
-    val ownershipContext: OwnershipType = OwnershipType.PERSONAL,
     val validationError: String? = null,
     val isSubmitting: Boolean = false
 )
@@ -97,7 +86,6 @@ data class ActivityUiState(
     val accountsById: Map<String, Account> = emptyMap(),
     val categories: List<Category> = emptyList(),
     val categoriesById: Map<String, Category> = emptyMap(),
-    val householdsById: Map<String, Household> = emptyMap(),
     val activeProfileId: String = "default-personal",
     val filterState: TransactionFilterState = TransactionFilterState(),
     val monthlySummary: ActivityMonthlySummary? = null,

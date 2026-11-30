@@ -3,15 +3,11 @@ package com.walletq.core.database.repository
 import com.walletq.core.database.TransactionRunner
 import com.walletq.core.database.dao.AccountDao
 import com.walletq.core.database.dao.CurrencyDao
-import com.walletq.core.database.dao.HouseholdDao
 import com.walletq.core.database.dao.ProfileDao
 import com.walletq.core.database.dao.TransactionDao
-import com.walletq.core.database.entity.HouseholdEntity
-import com.walletq.core.database.entity.HouseholdMemberEntity
 import com.walletq.core.database.mapper.toDomain
 import com.walletq.core.database.mapper.toEntity
 import com.walletq.core.datastore.PreferencesRepository
-import com.walletq.core.model.HouseholdRole
 import com.walletq.core.model.Profile
 import com.walletq.core.model.ProfileType
 import kotlinx.coroutines.flow.Flow
@@ -26,7 +22,6 @@ import javax.inject.Singleton
 class ProfileRepositoryImpl @Inject constructor(
     private val transactionRunner: TransactionRunner,
     private val profileDao: ProfileDao,
-    private val householdDao: HouseholdDao,
     private val currencyDao: CurrencyDao,
     private val accountDao: AccountDao,
     private val transactionDao: TransactionDao,
@@ -99,28 +94,6 @@ class ProfileRepositoryImpl @Inject constructor(
                 updatedAtEpochMs = now
             )
             profileDao.insert(profile.toEntity())
-
-            // Household profiles establish a compatible Household + OWNER membership record
-            if (profileType == ProfileType.HOUSEHOLD) {
-                val householdId = "hh-$profileId"
-                householdDao.insert(
-                    HouseholdEntity(
-                        id = householdId,
-                        name = trimmedName,
-                        description = profile.description ?: "Household unit for $trimmedName",
-                        createdAtEpochMs = now
-                    )
-                )
-                householdDao.insertMember(
-                    HouseholdMemberEntity(
-                        householdId = householdId,
-                        profileId = profileId,
-                        role = HouseholdRole.OWNER,
-                        joinedAtEpochMs = now
-                    )
-                )
-            }
-
             profile
         }
 

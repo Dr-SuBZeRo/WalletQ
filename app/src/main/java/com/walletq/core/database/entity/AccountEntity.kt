@@ -5,7 +5,6 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.walletq.core.model.AccountType
-import com.walletq.core.model.OwnershipType
 
 @Entity(
     tableName = "accounts",
@@ -17,12 +16,6 @@ import com.walletq.core.model.OwnershipType
             onDelete = ForeignKey.CASCADE
         ),
         ForeignKey(
-            entity = HouseholdEntity::class,
-            parentColumns = ["id"],
-            childColumns = ["householdId"],
-            onDelete = ForeignKey.SET_NULL
-        ),
-        ForeignKey(
             entity = CurrencyEntity::class,
             parentColumns = ["code"],
             childColumns = ["currencyCode"],
@@ -31,7 +24,6 @@ import com.walletq.core.model.OwnershipType
     ],
     indices = [
         Index(value = ["profileId"]),
-        Index(value = ["householdId"]),
         Index(value = ["currencyCode"])
     ]
 )
@@ -39,8 +31,6 @@ data class AccountEntity(
     @PrimaryKey
     val id: String,
     val profileId: String,
-    val householdId: String? = null,
-    val ownershipType: OwnershipType = OwnershipType.PERSONAL,
     val name: String,
     val type: AccountType,
     val currencyCode: String,

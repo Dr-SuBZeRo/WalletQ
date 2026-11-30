@@ -35,12 +35,6 @@ import com.walletq.core.model.TransactionType
             onDelete = ForeignKey.RESTRICT
         ),
         ForeignKey(
-            entity = HouseholdEntity::class,
-            parentColumns = ["id"],
-            childColumns = ["householdId"],
-            onDelete = ForeignKey.RESTRICT
-        ),
-        ForeignKey(
             entity = CategoryEntity::class,
             parentColumns = ["id"],
             childColumns = ["categoryId"],
@@ -64,7 +58,6 @@ import com.walletq.core.model.TransactionType
         Index(value = ["destinationAccountId"]),
         Index(value = ["currencyCode"]),
         Index(value = ["profileId"]),
-        Index(value = ["householdId"]),
         Index(value = ["categoryId"]),
         Index(value = ["originalTransactionId"]),
         Index(value = ["destinationCurrencyCode"]),
@@ -84,7 +77,6 @@ data class TransactionEntity(
     val destinationAccountId: String? = null,
     val categoryId: String? = null,
     val profileId: String? = null,
-    val householdId: String? = null,
     val description: String,
     val notes: String? = null,
     val transactionDateEpochMs: Long,

@@ -70,12 +70,10 @@ import com.walletq.core.designsystem.component.WalletQStatusTone
 import com.walletq.core.model.Account
 import com.walletq.core.model.Category
 import com.walletq.core.model.Currency
-import com.walletq.core.model.OwnershipType
 import com.walletq.core.model.Transaction
 import com.walletq.core.model.TransactionStatus
 import com.walletq.core.model.TransactionType
 import com.walletq.feature.activity.DateRangeFilter
-import com.walletq.feature.activity.OwnershipFilter
 import com.walletq.feature.activity.TransactionFilterState
 import com.walletq.feature.activity.categoryIconFor
 import com.walletq.feature.activity.parseCategoryColor
@@ -208,12 +206,6 @@ fun TransactionListItem(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
-                    if (transaction.ownershipType == OwnershipType.HOUSEHOLD) {
-                        WalletQStatusBadge(
-                            text = "Household",
-                            tone = WalletQStatusTone.INFO
-                        )
-                    }
                 }
             }
 
@@ -269,7 +261,6 @@ fun TransactionFilterBar(
     filterState: TransactionFilterState,
     accounts: List<Account>,
     onSearchQueryChanged: (String) -> Unit,
-    onOwnershipFilterChanged: (OwnershipFilter) -> Unit,
     onTypeFilterChanged: (TransactionType?) -> Unit,
     onAccountFilterChanged: (String?) -> Unit,
     onDateRangeFilterChanged: (DateRangeFilter) -> Unit,
@@ -300,21 +291,13 @@ fun TransactionFilterBar(
             modifier = Modifier.fillMaxWidth()
         )
 
-        // Row 1: Ownership + Type Filters
+        // Row 1: Type Filters
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(Dimensions.spaceSmall)
         ) {
-            OwnershipFilter.entries.forEach { ownership ->
-                FilterChip(
-                    selected = filterState.ownershipFilter == ownership,
-                    onClick = { onOwnershipFilterChanged(ownership) },
-                    label = { Text(ownership.label) }
-                )
-            }
-
             TransactionType.entries.forEach { type ->
                 val selected = filterState.selectedType == type
                 val label = when (type) {
@@ -453,9 +436,8 @@ fun AccountSelectorDropdown(
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
             supportingText = if (selectedAccount != null) {
                 {
-                    val scopeLabel = if (selectedAccount.ownershipType == OwnershipType.HOUSEHOLD) "Household" else "Personal"
                     val bal = com.walletq.core.model.Money(selectedAccount.currentBalanceMinorUnits, selectedAccount.currency).format()
-                    Text("$scopeLabel • Balance: $bal")
+                    Text("${selectedAccount.type.displayName} • Balance: $bal")
                 }
             } else null,
             modifier = Modifier
@@ -468,7 +450,6 @@ fun AccountSelectorDropdown(
             onDismissRequest = { expanded = false }
         ) {
             accounts.forEach { account ->
-                val scopeLabel = if (account.ownershipType == OwnershipType.HOUSEHOLD) "Household" else "Personal"
                 val bal = com.walletq.core.model.Money(account.currentBalanceMinorUnits, account.currency).format()
                 DropdownMenuItem(
                     text = {
@@ -478,7 +459,7 @@ fun AccountSelectorDropdown(
                                 style = MaterialTheme.typography.bodyLarge
                             )
                             Text(
-                                text = "$scopeLabel • Balance: $bal",
+                                text = "${account.type.displayName} • Balance: $bal",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

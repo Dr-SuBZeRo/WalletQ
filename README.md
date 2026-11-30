@@ -5,10 +5,10 @@
   <img src="icons/logo.png" alt="WalletQ logo" width="180">
 
   <h1>WalletQ</h1>
-  <h3>Personal finance. Household finance. Complete control.</h3>
+  <h3>Personal finance. Independent profiles. Complete control.</h3>
 
   <p>
-    A free and open-source Android app for managing personal and household finances.
+    A free and open-source Android app for managing personal and multi-profile finances.
     <br>
     Built with Kotlin and Jetpack Compose. Designed for privacy, accuracy, and offline use.
   </p>
@@ -49,7 +49,7 @@
 
 ## 💼 About
 
-**WalletQ** is a privacy-focused personal and household money management application for Android, developed by **SuBZeRo**.
+**WalletQ** is a privacy-focused personal and multi-profile money management application for Android, developed by **SuBZeRo**. WalletQ currently uses independent financial profiles. Shared household management and cross-profile financial sharing are outside the current product scope.
 
 WalletQ is being built to help people organize their financial lives in one place: manage accounts, record income and expenses, track transfers, plan budgets, monitor savings, and understand their financial activity.
 
@@ -99,8 +99,8 @@ The project is designed around local data ownership. Essential finance workflows
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <h3>👨‍👩‍👧 Personal + household</h3>
-      The data model supports personal profiles, households, member roles, and household-owned accounts.
+      <h3>👤 Independent profiles</h3>
+      Each profile owns its own isolated accounts, transactions, ledger entries, categories, budgets, and reports.
     </td>
     <td width="50%" valign="top">
       <h3>💱 Multi-currency</h3>
@@ -128,13 +128,13 @@ WalletQ is under active development. The project distinguishes implemented found
   <br>
 
   - [x] Android project and Jetpack Compose application shell (Material 3 Midnight Luxe Light/Dark themes)
-  - [x] First-launch 5-step offline onboarding & multi-profile isolation (`Personal`, `Household`, `Business`, `Custom`)
+  - [x] First-launch 5-step offline onboarding & independent multi-profile isolation (`Personal`, `Business`, `Custom`)
   - [x] Primary bottom navigation (`Home`, `Activity`, `Accounts`, `Reports`, central `+` Quick Action) & side navigation drawer
-  - [x] Room database schema version 6 with non-destructive migrations (`MIGRATION_1_2` through `MIGRATION_5_6`)
+  - [x] Room database schema version 7 with non-destructive migrations (`MIGRATION_1_2` through `MIGRATION_6_7`)
   - [x] Pure Kotlin double-entry `LedgerEngine`, `Money` integer minor-unit math, and `AccountReconciliationEngine`
   - [x] Account management (`Cash`, `Bank`, `Savings`, `Credit Card`, `Other`) with currency-grouped totals and liability presentation
   - [x] Transaction & transfer workflows (Income, Expense, Same-Currency & Cross-Currency Transfers, Reversals, Replacements)
-  - [x] Monthly budgets (`Personal` & `Household`, overall & category allocations) with `BudgetCalculationEngine`
+  - [x] Monthly budgets (profile-scoped overall & category allocations) with `BudgetCalculationEngine`
   - [x] Financial Reports & Analytics (`This Month`..`Custom` ranges, native Canvas cash-flow trend chart, category breakdowns, period comparisons, budget comparison)
   - [x] Debug-only Demo Data Mode (`src/debug` vs `src/release` source-set separation)
   - [x] Unit & instrumentation test suites (`141` unit tests across `23` suites + `9` Compose UI instrumentation tests)
@@ -318,7 +318,7 @@ Development is organized into small, testable milestones.
 | Phase 2A–2D | Ledger engine, Room persistence (v3), Activity UI, integrity audit | <strong>Complete</strong> |
 | Phase 3A–3B | Account management (v4), credit card accounting, reconciliation | <strong>Complete</strong> |
 | Phase 4A | Budget domain, Room persistence (v5), and management foundation | <strong>Complete</strong> |
-| UI/UX Phase A & B1–B3 | Midnight Luxe design system, Home/Activity redesign, onboarding & drawer (v6) | <strong>Complete</strong> |
+| UI/UX Phase A & B1–B3 | Midnight Luxe design system, Home/Activity redesign, onboarding & drawer (v6 → v7 independent profiles) | <strong>Complete</strong> |
 | Phase B4A | Accounts & Wallets redesign and Compose UI test stabilisation | <strong>Complete</strong> |
 | Phase B5 | Financial Reports & Analytics + Debug-only Demo Data Mode | <strong>Complete</strong> |
 | Phase 4B | Full Budget Dashboard & spending insights | <strong>Next</strong> |

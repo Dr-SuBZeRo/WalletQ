@@ -22,7 +22,6 @@ import com.walletq.core.model.Account
 import com.walletq.core.model.Category
 import com.walletq.core.model.TransactionType
 import com.walletq.feature.activity.DateRangeFilter
-import com.walletq.feature.activity.OwnershipFilter
 import com.walletq.feature.activity.TransactionFilterState
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -31,7 +30,6 @@ fun ActivityFilterSheet(
     filterState: TransactionFilterState,
     accounts: List<Account>,
     categories: List<Category>,
-    onOwnershipFilterChanged: (OwnershipFilter) -> Unit,
     onTypeFilterChanged: (TransactionType?) -> Unit,
     onDateRangeFilterChanged: (DateRangeFilter) -> Unit,
     onAccountFilterChanged: (String?) -> Unit,
@@ -45,25 +43,6 @@ fun ActivityFilterSheet(
         title = "Filter Activity",
         onDismiss = onDismiss
     ) {
-        // Ownership
-        Text(
-            text = "Ownership",
-            style = MaterialTheme.typography.labelLarge,
-            color = tokens.secondaryText
-        )
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(Dimensions.spaceSmall),
-            verticalArrangement = Arrangement.spacedBy(Dimensions.spaceXSmall)
-        ) {
-            OwnershipFilter.entries.forEach { ownership ->
-                WalletQFilterChip(
-                    selected = filterState.ownershipFilter == ownership,
-                    label = ownership.label,
-                    onClick = { onOwnershipFilterChanged(ownership) }
-                )
-            }
-        }
-
         // Transaction Type
         Text(
             text = "Transaction Type",

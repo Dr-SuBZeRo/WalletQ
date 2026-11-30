@@ -16,50 +16,27 @@
 4. **Strict Foreign Key Deletion Policies:**
    - Account deletion policy is `RESTRICT` on financial transactions and ledger entries. Accounts with transaction history can never be cascade-deleted.
    - Category deletion policy is `RESTRICT`. Categories referenced by transactions cannot be physically deleted; they must be archived.
-   - Profile/Household ownership references for custom categories use `CASCADE` to preserve clean account boundaries.
-5. **Ownership Isolation:** Personal accounts and transactions are isolated by `profileId`. Household accounts and transactions are linked to `householdId` and audited against `household_members`.
+   - Profile references for custom categories use `CASCADE` to preserve clean profile boundaries.
+5. **Profile Isolation:** WalletQ currently uses independent financial profiles. Shared household management and cross-profile financial sharing are outside the current product scope. Accounts, transactions, categories, and budgets are isolated by `profileId`.
 
 ---
 
-## 2. Entity Relational Model (Version 3)
+## 2. Entity Relational Model (Version 7)
 
 ### 2.1. `profiles`
-Represents an individual user identity.
+Represents an independent financial profile workspace.
 
 | Column | Affinity | Nullable | Constraints / Description |
 |---|---|---|---|
 | `id` | `TEXT` | No | Primary Key (e.g. `default-personal`, UUID) |
 | `name` | `TEXT` | No | Profile display name |
-| `type` | `TEXT` | No | Ownership type (`PERSONAL`, `HOUSEHOLD`) |
+| `type` | `TEXT` | No | Profile type (`PERSONAL`, `BUSINESS`, `CUSTOM`) |
 | `isDefault` | `INTEGER` | No | Boolean flag (`1` for default active profile) |
 | `createdAtEpochMs` | `INTEGER` | No | Epoch millisecond timestamp |
-
----
-
-### 2.2. `households`
-Represents a collective household budgeting unit.
-
-| Column | Affinity | Nullable | Constraints / Description |
-|---|---|---|---|
-| `id` | `TEXT` | No | Primary Key (e.g. `default-household`, UUID) |
-| `name` | `TEXT` | No | Household display name |
-| `description` | `TEXT` | Yes | Optional descriptive note |
-| `createdAtEpochMs` | `INTEGER` | No | Creation timestamp |
-
----
-
-### 2.3. `household_members`
-Junction table linking profiles to households with role-based access.
-
-| Column | Affinity | Nullable | Constraints / Description |
-|---|---|---|---|
-| `householdId` | `TEXT` | No | FK $\rightarrow$ `households(id)` ON DELETE CASCADE |
-| `profileId` | `TEXT` | No | FK $\rightarrow$ `profiles(id)` ON DELETE CASCADE |
-| `role` | `TEXT` | No | Role enum (`OWNER`, `ADMIN`, `MEMBER`, `VIEWER`) |
-| `joinedAtEpochMs` | `INTEGER` | No | Join timestamp |
-
-**Primary Key:** `(householdId, profileId)`  
-**Indices:** `index_household_members_householdId`, `index_household_members_profileId`
+| `customTypeLabel` | `TEXT` | Yes | Custom label when `type = CUSTOM` |
+| `description` | `TEXT` | Yes | Optional profile description |
+| `defaultCurrencyCode` | `TEXT` | No | Default ISO currency code (e.g. `INR`) |
+| `updatedAtEpochMs` | `INTEGER` | No | Last update epoch millisecond timestamp |
 
 ---
 
@@ -98,8 +75,6 @@ Financial accounts (Cash, Bank, Savings, Credit Card, etc.).
 |---|---|---|---|
 | `id` | `TEXT` | No | Primary Key |
 | `profileId` | `TEXT` | No | FK $\rightarrow$ `profiles(id)` ON DELETE CASCADE |
-| `householdId` | `TEXT` | Yes | FK $\rightarrow$ `households(id)` ON DELETE SET NULL |
-| `ownershipType` | `TEXT` | No | Enum (`PERSONAL`, `HOUSEHOLD`) |
 | `name` | `TEXT` | No | Account name |
 | `type` | `TEXT` | No | Account type (`CASH`, `BANK`, `SAVINGS`, etc.) |
 | `currencyCode` | `TEXT` | No | FK $\rightarrow$ `currencies(code)` ON DELETE RESTRICT |
@@ -108,7 +83,7 @@ Financial accounts (Cash, Bank, Savings, Credit Card, etc.).
 | `isArchived` | `INTEGER` | No | `1` if archived, `0` if active |
 | `createdAtEpochMs` | `INTEGER` | No | Creation timestamp |
 
-**Indices:** `index_accounts_profileId`, `index_accounts_householdId`, `index_accounts_currencyCode`
+**Indices:** `index_accounts_profileId`, `index_accounts_currencyCode`
 
 ---
 
@@ -124,7 +99,6 @@ Income and expense classification categories.
 | `colorIdentifier` | `TEXT` | No | Hex color code |
 | `parentCategoryId` | `TEXT` | Yes | FK $\rightarrow$ `categories(id)` ON DELETE RESTRICT |
 | `profileId` | `TEXT` | Yes | FK $\rightarrow$ `profiles(id)` ON DELETE CASCADE |
-| `householdId` | `TEXT` | Yes | FK $\rightarrow$ `households(id)` ON DELETE CASCADE |
 | `isSystemCategory` | `INTEGER` | No | `1` for default system categories, `0` for custom |
 | `isArchived` | `INTEGER` | No | Archival flag (`1` = archived, `0` = active) |
 | `createdAtEpochMs` | `INTEGER` | No | Creation timestamp |
@@ -132,7 +106,6 @@ Income and expense classification categories.
 **Indices:**
 - `index_categories_parentCategoryId`
 - `index_categories_profileId`
-- `index_categories_householdId`
 - `index_categories_transactionType`
 
 ---
@@ -151,7 +124,6 @@ High-level immutable financial event records.
 | `destinationAccountId` | `TEXT` | Yes | FK $\rightarrow$ `accounts(id)` ON DELETE RESTRICT |
 | `categoryId` | `TEXT` | Yes | FK $\rightarrow$ `categories(id)` ON DELETE RESTRICT |
 | `profileId` | `TEXT` | Yes | FK $\rightarrow$ `profiles(id)` ON DELETE RESTRICT |
-| `householdId` | `TEXT` | Yes | FK $\rightarrow$ `households(id)` ON DELETE RESTRICT |
 | `description` | `TEXT` | No | Event summary |
 | `notes` | `TEXT` | Yes | User notes |
 | `transactionDateEpochMs` | `INTEGER` | No | Date when event occurred |
@@ -169,7 +141,6 @@ High-level immutable financial event records.
 - `index_transactions_destinationAccountId`
 - `index_transactions_currencyCode`
 - `index_transactions_profileId`
-- `index_transactions_householdId`
 - `index_transactions_categoryId`
 - `index_transactions_originalTransactionId`
 - `index_transactions_destinationCurrencyCode`
@@ -225,5 +196,10 @@ Atomic double-entry bookkeeping records.
 - Created `budgets` and `budget_category_allocations` tables with `RESTRICT` currency foreign keys, `CASCADE` profile/household/budget foreign keys, and `UNIQUE (budgetId, categoryId)` allocation constraints.
 
 ### Migration 5 $\rightarrow$ 6 (`MIGRATION_5_6`)
-- Extended `profiles` with `profileType`, `customTypeLabel`, `description`, `defaultCurrencyCode`, and `updatedAtEpochMs` to support multi-type workspaces (`PERSONAL`, `HOUSEHOLD`, `BUSINESS`, `CUSTOM`) and first-launch onboarding.
-- Exported schemas `1.json` through `6.json` are tracked under `app/schemas/com.walletq.core.database.WalletQDatabase/`.
+- Extended `profiles` with `profileType`, `customTypeLabel`, `description`, `defaultCurrencyCode`, and `updatedAtEpochMs` to support multi-type workspaces and first-launch onboarding.
+
+### Migration 6 $\rightarrow$ 7 (`MIGRATION_6_7`)
+- Converted any legacy `HOUSEHOLD` profile types to `PERSONAL` while preserving all profile metadata.
+- Resolved any household-scoped `profileId` values in `transactions`, `budgets`, and `categories` via `accounts.profileId`, `household_members`, or the default profile.
+- Rebuilt `accounts`, `categories`, `transactions`, `budgets`, `budget_category_allocations`, and `ledger_entries` without `householdId` or `ownershipType` columns/foreign keys, and dropped `household_members` and `households` safely with `PRAGMA foreign_keys = ON`.
+- Exported schemas `1.json` through `7.json` are tracked under `app/schemas/com.walletq.core.database.WalletQDatabase/`.

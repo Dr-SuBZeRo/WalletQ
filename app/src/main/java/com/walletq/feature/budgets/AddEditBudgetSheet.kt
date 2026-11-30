@@ -43,8 +43,6 @@ import androidx.compose.ui.unit.dp
 import com.walletq.core.designsystem.Dimensions
 import com.walletq.core.model.Category
 import com.walletq.core.model.Currency
-import com.walletq.core.model.Household
-import com.walletq.core.model.OwnershipType
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -55,13 +53,10 @@ fun AddEditBudgetSheet(
     formState: BudgetFormState,
     expenseCategories: List<Category>,
     categoriesById: Map<String, Category>,
-    households: List<Household>,
     onNameChanged: (String) -> Unit,
     onYearMonthChanged: (YearMonth) -> Unit,
     onCurrencyChanged: (String) -> Unit,
     onAllocatedAmountChanged: (String) -> Unit,
-    onOwnershipChanged: (OwnershipType) -> Unit,
-    onHouseholdSelected: (String) -> Unit,
     onAddCategoryAllocation: (String) -> Unit,
     onCategoryAmountChanged: (String, String) -> Unit,
     onRemoveCategoryAllocation: (String) -> Unit,
@@ -96,7 +91,7 @@ fun AddEditBudgetSheet(
                 value = formState.name,
                 onValueChange = onNameChanged,
                 label = { Text("Budget Name") },
-                placeholder = { Text("e.g., Monthly Living, Household Groceries") },
+                placeholder = { Text("e.g., Monthly Living, Groceries & Dining") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -155,42 +150,6 @@ fun AddEditBudgetSheet(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
-
-            // Ownership
-            Column(verticalArrangement = Arrangement.spacedBy(Dimensions.spaceXSmall)) {
-                Text(
-                    text = "Ownership",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    OwnershipType.entries.forEachIndexed { index, ownership ->
-                        val label = if (ownership == OwnershipType.PERSONAL) "Personal" else "Household"
-                        SegmentedButton(
-                            selected = formState.ownershipType == ownership,
-                            onClick = { onOwnershipChanged(ownership) },
-                            shape = SegmentedButtonDefaults.itemShape(
-                                index = index,
-                                count = OwnershipType.entries.size
-                            )
-                        ) {
-                            Text(label)
-                        }
-                    }
-                }
-            }
-
-            if (formState.ownershipType == OwnershipType.HOUSEHOLD && households.isNotEmpty()) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(Dimensions.spaceSmall)) {
-                    households.forEach { household ->
-                        FilterChip(
-                            selected = formState.selectedHouseholdId == household.id,
-                            onClick = { onHouseholdSelected(household.id) },
-                            label = { Text(household.name) }
-                        )
-                    }
-                }
-            }
 
             // Optional Expense Category Allocations
             Column(verticalArrangement = Arrangement.spacedBy(Dimensions.spaceSmall)) {

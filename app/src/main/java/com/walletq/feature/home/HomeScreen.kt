@@ -86,7 +86,6 @@ import com.walletq.core.model.Transaction
 import com.walletq.core.model.TransactionStatus
 import com.walletq.core.model.TransactionType
 import com.walletq.feature.accounts.components.AccountVisuals
-import com.walletq.feature.activity.OwnershipFilter
 import com.walletq.feature.activity.categoryIconFor
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -112,7 +111,6 @@ fun HomeScreen(
         onOpenDrawer = onOpenDrawer,
         onPreviousMonth = viewModel::onPreviousMonth,
         onNextMonth = viewModel::onNextMonth,
-        onOwnershipFilterSelected = viewModel::onOwnershipFilterSelected,
         onToggleAmountVisibility = viewModel::onToggleAmountVisibility,
         onNavigateToAccounts = onNavigateToAccounts,
         onNavigateToActivity = onNavigateToActivity,
@@ -131,7 +129,6 @@ fun HomeScreenContent(
     onOpenDrawer: () -> Unit = {},
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
-    onOwnershipFilterSelected: (OwnershipFilter) -> Unit,
     onToggleAmountVisibility: () -> Unit,
     onNavigateToAccounts: () -> Unit,
     onNavigateToActivity: () -> Unit,
@@ -191,14 +188,13 @@ fun HomeScreenContent(
                         ),
                         verticalArrangement = Arrangement.spacedBy(Dimensions.spaceMedium)
                     ) {
-                        // 1. Header: Greeting, Month Selector, Ownership Selector, Visibility Toggle
+                        // 1. Header: Greeting, Month Selector, Visibility Toggle
                         item(key = "header") {
                             HomeHeader(
                                 uiState = uiState,
                                 onOpenDrawer = onOpenDrawer,
                                 onPreviousMonth = onPreviousMonth,
                                 onNextMonth = onNextMonth,
-                                onOwnershipFilterSelected = onOwnershipFilterSelected,
                                 onToggleAmountVisibility = onToggleAmountVisibility
                             )
                         }
@@ -306,7 +302,6 @@ private fun HomeHeader(
     onOpenDrawer: () -> Unit,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
-    onOwnershipFilterSelected: (OwnershipFilter) -> Unit,
     onToggleAmountVisibility: () -> Unit
 ) {
     val tokens = WalletQThemeTokens.colors
@@ -391,16 +386,6 @@ private fun HomeHeader(
                 }
             }
         }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(Dimensions.spaceSmall)) {
-            OwnershipFilter.entries.forEach { filter ->
-                WalletQFilterChip(
-                    selected = uiState.ownershipFilter == filter,
-                    label = filter.label,
-                    onClick = { onOwnershipFilterSelected(filter) }
-                )
-            }
-        }
     }
 }
 
@@ -447,7 +432,7 @@ private fun NetWorthHeroCard(
                     color = Color(0xFFB7C5E3)
                 )
                 WalletQStatusBadge(
-                    text = uiState.ownershipFilter.label,
+                    text = uiState.profileName,
                     tone = WalletQStatusTone.INFO
                 )
             }

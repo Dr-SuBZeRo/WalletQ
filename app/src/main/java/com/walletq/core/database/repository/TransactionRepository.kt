@@ -20,7 +20,6 @@ interface TransactionRepository {
     fun getTransactions(): Flow<List<Transaction>>
     fun getTransactionsByAccount(accountId: String): Flow<List<Transaction>>
     fun getTransactionsByProfile(profileId: String): Flow<List<Transaction>>
-    fun getTransactionsByHousehold(householdId: String): Flow<List<Transaction>>
     fun getTransactionsByDateRange(startDateEpochMs: Long, endDateEpochMs: Long): Flow<List<Transaction>>
     fun getTransactionsByType(type: TransactionType): Flow<List<Transaction>>
     fun searchTransactions(query: String): Flow<List<Transaction>>

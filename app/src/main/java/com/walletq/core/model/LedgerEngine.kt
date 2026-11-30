@@ -35,8 +35,7 @@ object LedgerEngine {
      */
     fun validateTransaction(
         transaction: Transaction,
-        accounts: Map<String, Account>,
-        householdMembers: List<HouseholdMember>? = null
+        accounts: Map<String, Account>
     ) {
         // 1. Amount validity
         require(transaction.amount.isPositive()) {
@@ -51,24 +50,9 @@ object LedgerEngine {
             "Transaction currency '${transaction.amount.currency.code}' does not match source account currency '${sourceAccount.currency.code}'."
         }
 
-        // 3. Ownership Isolation
-        if (sourceAccount.ownershipType == OwnershipType.PERSONAL) {
-            require(transaction.ownershipType == OwnershipType.PERSONAL) {
-                "Cannot record a household transaction on a personal account."
-            }
-            require(transaction.ownerProfileId == sourceAccount.profileId) {
-                "Transaction owner profile '${transaction.ownerProfileId}' does not match account profile '${sourceAccount.profileId}'."
-            }
-            require(transaction.householdId == null) {
-                "Personal transaction must not specify a householdId."
-            }
-        } else {
-            require(transaction.ownershipType == OwnershipType.HOUSEHOLD) {
-                "Cannot record a personal transaction on a household account."
-            }
-            require(transaction.householdId == sourceAccount.householdId) {
-                "Transaction householdId '${transaction.householdId}' does not match account householdId '${sourceAccount.householdId}'."
-            }
+        // 3. Profile Ownership Isolation
+        require(transaction.ownerProfileId == sourceAccount.profileId) {
+            "Transaction owner profile '${transaction.ownerProfileId}' does not match account profile '${sourceAccount.profileId}'."
         }
 
         // 4. Type-specific rules
@@ -120,35 +104,17 @@ object LedgerEngine {
                 }
 
                 // Transfer Ownership Rules
-                validateTransferOwnership(sourceAccount, destAccount, householdMembers)
+                validateTransferOwnership(sourceAccount, destAccount)
             }
         }
     }
 
     private fun validateTransferOwnership(
         source: Account,
-        dest: Account,
-        householdMembers: List<HouseholdMember>?
+        dest: Account
     ) {
-        if (source.ownershipType == OwnershipType.PERSONAL && dest.ownershipType == OwnershipType.PERSONAL) {
-            require(source.profileId == dest.profileId) {
-                "Personal transfer between different individuals ('${source.profileId}' and '${dest.profileId}') is not permitted."
-            }
-        } else if (source.ownershipType == OwnershipType.HOUSEHOLD && dest.ownershipType == OwnershipType.HOUSEHOLD) {
-            require(source.householdId == dest.householdId) {
-                "Direct transfer between different households ('${source.householdId}' and '${dest.householdId}') is not permitted."
-            }
-        } else if (householdMembers != null) {
-            // Mixed transfer (Personal <-> Household): verify profile is member of household
-            val personalProfileId = if (source.ownershipType == OwnershipType.PERSONAL) source.profileId else dest.profileId
-            val householdId = if (source.ownershipType == OwnershipType.HOUSEHOLD) source.householdId else dest.householdId
-
-            if (householdId != null) {
-                val isMember = householdMembers.any { it.householdId == householdId && it.profileId == personalProfileId }
-                require(isMember) {
-                    "Profile '$personalProfileId' is not an authorized member of household '$householdId'."
-                }
-            }
+        require(source.profileId == dest.profileId) {
+            "Transfer between different profiles ('${source.profileId}' and '${dest.profileId}') is not permitted."
         }
     }
 

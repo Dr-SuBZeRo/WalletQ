@@ -42,7 +42,7 @@
 - [x] Phase A: Midnight Luxe Light/Dark design tokens, tabular `WalletQMonetaryTypography`, reusable components, `WalletQMotion`.
 - [x] Phase B1: Vibrant `HomeScreen` dashboard (Net Worth, Income/Expense cards, Quick Actions, Account & Budget overviews, Recent Activity).
 - [x] Phase B2: `ActivityScreen` timeline, monthly summary card, quick filter chips, and filter sheet.
-- [x] Phase B3: Room schema v6 (`ProfileType`, `MIGRATION_5_6`), 5-step first-launch `OnboardingScreen`, `ModalNavigationDrawer`, `ProfilesScreen`, and active-profile isolation.
+- [x] Phase B3: Room schema v6 (`ProfileType`, `MIGRATION_5_6`), 5-step first-launch `OnboardingScreen`, `ModalNavigationDrawer`, `ProfilesScreen`, and active-profile isolation (refined in Room v7 / `MIGRATION_6_7` to independent profiles only; shared household management and cross-profile financial sharing are outside the current product scope).
 - [x] Phase B4A: `AccountsScreen` redesign (profile context bar, sorting, collapsible sections, staggered animations, credit card liability badges) + Home bottom-bar navigation fix + Compose UI test stabilisation.
 
 ---

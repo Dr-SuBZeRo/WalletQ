@@ -5,8 +5,6 @@ import com.walletq.core.database.entity.AccountEntity
 import com.walletq.core.database.entity.BudgetCategoryAllocationEntity
 import com.walletq.core.database.entity.BudgetEntity
 import com.walletq.core.database.entity.CategoryEntity
-import com.walletq.core.database.entity.HouseholdEntity
-import com.walletq.core.database.entity.HouseholdMemberEntity
 import com.walletq.core.database.entity.LedgerEntryEntity
 import com.walletq.core.database.entity.ProfileEntity
 import com.walletq.core.database.entity.TransactionEntity
@@ -15,11 +13,8 @@ import com.walletq.core.model.Budget
 import com.walletq.core.model.BudgetCategoryAllocation
 import com.walletq.core.model.Category
 import com.walletq.core.model.Currency
-import com.walletq.core.model.Household
-import com.walletq.core.model.HouseholdMember
 import com.walletq.core.model.LedgerEntry
 import com.walletq.core.model.Money
-import com.walletq.core.model.OwnershipType
 import com.walletq.core.model.Profile
 import com.walletq.core.model.Transaction
 import com.walletq.core.model.TransactionType
@@ -29,8 +24,6 @@ import java.math.BigDecimal
 fun AccountEntity.toDomain(): Account = Account(
     id = id,
     profileId = profileId,
-    householdId = householdId,
-    ownershipType = ownershipType,
     name = name,
     type = type,
     currency = Currency.findByCode(currencyCode),
@@ -47,8 +40,6 @@ fun AccountEntity.toDomain(): Account = Account(
 fun Account.toEntity(): AccountEntity = AccountEntity(
     id = id,
     profileId = profileId,
-    householdId = householdId,
-    ownershipType = ownershipType,
     name = name,
     type = type,
     currencyCode = currency.code,
@@ -62,20 +53,6 @@ fun Account.toEntity(): AccountEntity = AccountEntity(
     colorIdentifier = colorIdentifier
 )
 
-fun HouseholdEntity.toDomain(): Household = Household(
-    id = id,
-    name = name,
-    description = description,
-    createdAtEpochMs = createdAtEpochMs
-)
-
-fun HouseholdMemberEntity.toDomain(): HouseholdMember = HouseholdMember(
-    householdId = householdId,
-    profileId = profileId,
-    role = role,
-    joinedAtEpochMs = joinedAtEpochMs
-)
-
 fun CategoryEntity.toDomain(): Category = Category(
     id = id,
     name = name,
@@ -84,7 +61,6 @@ fun CategoryEntity.toDomain(): Category = Category(
     colorIdentifier = colorIdentifier,
     parentCategoryId = parentCategoryId,
     profileId = profileId,
-    householdId = householdId,
     isSystemCategory = isSystemCategory,
     isArchived = isArchived,
     createdAtEpochMs = createdAtEpochMs
@@ -98,7 +74,6 @@ fun Category.toEntity(): CategoryEntity = CategoryEntity(
     colorIdentifier = colorIdentifier,
     parentCategoryId = parentCategoryId,
     profileId = profileId,
-    householdId = householdId,
     isSystemCategory = isSystemCategory,
     isArchived = isArchived,
     createdAtEpochMs = createdAtEpochMs
@@ -129,9 +104,7 @@ fun TransactionEntity.toDomain(): Transaction {
         transactionDateEpochMs = transactionDateEpochMs,
         description = description,
         notes = notes,
-        ownershipType = if (householdId != null) OwnershipType.HOUSEHOLD else OwnershipType.PERSONAL,
         ownerProfileId = profileId ?: "",
-        householdId = householdId,
         transferDetails = transfer,
         status = transactionStatus,
         originalTransactionId = originalTransactionId,
@@ -150,8 +123,7 @@ fun Transaction.toEntity(): TransactionEntity = TransactionEntity(
     sourceAccountId = accountId,
     destinationAccountId = transferDetails?.destinationAccountId,
     categoryId = categoryId,
-    profileId = if (ownershipType == OwnershipType.PERSONAL) ownerProfileId else (ownerProfileId.ifBlank { null }),
-    householdId = householdId,
+    profileId = ownerProfileId.ifBlank { null },
     description = description,
     notes = notes,
     transactionDateEpochMs = transactionDateEpochMs,
@@ -207,9 +179,7 @@ fun BudgetWithAllocations.toDomain(): Budget = Budget(
     endDateEpochMs = budget.endDateEpochMs,
     currency = Currency.findByCode(budget.currencyCode),
     allocatedAmountMinorUnits = budget.allocatedAmountMinorUnits,
-    ownershipType = budget.ownershipType,
     profileId = budget.profileId,
-    householdId = budget.householdId,
     isArchived = budget.isArchived,
     createdAtEpochMs = budget.createdAtEpochMs,
     updatedAtEpochMs = budget.updatedAtEpochMs,
@@ -224,9 +194,7 @@ fun Budget.toEntity(): BudgetEntity = BudgetEntity(
     endDateEpochMs = endDateEpochMs,
     currencyCode = currency.code,
     allocatedAmountMinorUnits = allocatedAmountMinorUnits,
-    ownershipType = ownershipType,
     profileId = profileId,
-    householdId = householdId,
     isArchived = isArchived,
     createdAtEpochMs = createdAtEpochMs,
     updatedAtEpochMs = updatedAtEpochMs

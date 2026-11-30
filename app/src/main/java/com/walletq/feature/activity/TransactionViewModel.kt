@@ -4,7 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.walletq.core.database.dao.AccountDao
 import com.walletq.core.database.dao.ExchangeRateDao
-import com.walletq.core.database.dao.HouseholdDao
 import com.walletq.core.database.dao.ProfileDao
 import com.walletq.core.database.mapper.toDomain
 import com.walletq.core.database.repository.CategoryRepository
@@ -13,9 +12,7 @@ import com.walletq.core.model.Account
 import com.walletq.core.model.BudgetCalculationEngine
 import com.walletq.core.model.Category
 import com.walletq.core.model.Currency
-import com.walletq.core.model.Household
 import com.walletq.core.model.LedgerEntry
-import com.walletq.core.model.OwnershipType
 import com.walletq.core.model.Transaction
 import com.walletq.core.model.TransactionStatus
 import com.walletq.core.model.TransactionType
@@ -52,7 +49,6 @@ class TransactionViewModel @Inject constructor(
     private val categoryRepository: CategoryRepository,
     private val accountDao: AccountDao,
     private val profileDao: ProfileDao,
-    private val householdDao: HouseholdDao,
     private val exchangeRateDao: ExchangeRateDao
 ) : ViewModel() {
 
@@ -79,43 +75,24 @@ class TransactionViewModel @Inject constructor(
         val transactions: List<Transaction>,
         val accounts: List<Account>,
         val categories: List<Category>,
-        val households: List<Household>,
         val activeProfileId: String
     )
 
     private val activeProfileIdFlow: Flow<String> =
         profileDao.getDefaultProfileFlow().map { it?.id ?: "default-personal" }
 
-    private val memberHouseholdsFlow: Flow<List<Household>> =
-        activeProfileIdFlow.flatMapLatest { profileId ->
-            householdDao.getHouseholdsForProfileFlow(profileId).map { list -> list.map { it.toDomain() } }
-        }
-
     private val coreDataFlow: Flow<CoreDataBundle> = combine(
         transactionRepository.getTransactions(),
         accountDao.observeAllAccountsFlow().map { list -> list.map { it.toDomain() } },
         categoryRepository.getActiveCategories(),
-        memberHouseholdsFlow,
         activeProfileIdFlow
-    ) { transactions, accounts, categories, households, profileId ->
-        val memberHouseholdIds = households.map { it.id }.toSet()
-        val scopedAccounts = accounts.filter { account ->
-            when (account.ownershipType) {
-                OwnershipType.PERSONAL -> account.profileId == profileId
-                OwnershipType.HOUSEHOLD -> account.householdId != null && account.householdId in memberHouseholdIds
-            }
-        }
-        val scopedTransactions = transactions.filter { tx ->
-            when (tx.ownershipType) {
-                OwnershipType.PERSONAL -> tx.ownerProfileId == profileId
-                OwnershipType.HOUSEHOLD -> tx.householdId != null && tx.householdId in memberHouseholdIds
-            }
-        }
+    ) { transactions, accounts, categories, profileId ->
+        val scopedAccounts = accounts.filter { it.profileId == profileId }
+        val scopedTransactions = transactions.filter { it.ownerProfileId == profileId }
         CoreDataBundle(
             transactions = scopedTransactions,
             accounts = scopedAccounts,
             categories = categories,
-            households = households,
             activeProfileId = profileId
         )
     }
@@ -155,7 +132,6 @@ class TransactionViewModel @Inject constructor(
         val activeAccounts = data.accounts.filter { !it.isArchived }
         val accountsById = data.accounts.associateBy { it.id }
         val categoriesById = data.categories.associateBy { it.id }
-        val householdsById = data.households.associateBy { it.id }
 
         val filtered = applyFilters(
             transactions = data.transactions,
@@ -183,7 +159,6 @@ class TransactionViewModel @Inject constructor(
             accountsById = accountsById,
             categories = data.categories,
             categoriesById = categoriesById,
-            householdsById = householdsById,
             activeProfileId = data.activeProfileId,
             filterState = meta.filterState,
             monthlySummary = monthlySummary,
@@ -214,10 +189,6 @@ class TransactionViewModel @Inject constructor(
         _filterState.update { it.copy(searchQuery = query) }
     }
 
-    fun onOwnershipFilterChanged(filter: OwnershipFilter) {
-        _filterState.update { it.copy(ownershipFilter = filter) }
-    }
-
     fun onTypeFilterChanged(type: TransactionType?) {
         _filterState.update { it.copy(selectedType = type) }
     }
@@ -242,11 +213,7 @@ class TransactionViewModel @Inject constructor(
 
     fun openAddTransactionSheet(type: TransactionType = TransactionType.EXPENSE) {
         val currentAccounts = uiState.value.accounts
-        val defaultAccount = currentAccounts.firstOrNull {
-            it.ownershipType == OwnershipType.PERSONAL
-        } ?: currentAccounts.firstOrNull()
-
-        val ownership = defaultAccount?.ownershipType ?: OwnershipType.PERSONAL
+        val defaultAccount = currentAccounts.firstOrNull()
         val defaultCategory = findDefaultCategoryFor(type, defaultAccount, uiState.value.categories)
 
         _transactionFormState.value = TransactionFormState(
@@ -257,7 +224,6 @@ class TransactionViewModel @Inject constructor(
             dateEpochMs = System.currentTimeMillis(),
             description = "",
             notes = "",
-            ownershipContext = ownership,
             validationError = null,
             isSubmitting = false
         )
@@ -327,27 +293,6 @@ class TransactionViewModel @Inject constructor(
         _transactionFormState.update { it.copy(amountInput = input, validationError = null) }
     }
 
-    fun onFormOwnershipContextChanged(ownership: OwnershipType) {
-        val matchingAccount = uiState.value.accounts.firstOrNull { it.ownershipType == ownership }
-        val currentAccount = _transactionFormState.value.selectedAccountId?.let { uiState.value.accountsById[it] }
-        val nextAccount = if (currentAccount?.ownershipType == ownership) currentAccount else matchingAccount
-
-        val nextCategory = findDefaultCategoryFor(
-            _transactionFormState.value.transactionType,
-            nextAccount,
-            uiState.value.categories
-        )
-
-        _transactionFormState.update {
-            it.copy(
-                ownershipContext = ownership,
-                selectedAccountId = nextAccount?.id,
-                selectedCategoryId = nextCategory?.id,
-                validationError = null
-            )
-        }
-    }
-
     fun onFormAccountSelected(accountId: String) {
         val account = uiState.value.accountsById[accountId] ?: return
         val currentCategory = _transactionFormState.value.selectedCategoryId?.let { uiState.value.categoriesById[it] }
@@ -360,7 +305,6 @@ class TransactionViewModel @Inject constructor(
         _transactionFormState.update {
             it.copy(
                 selectedAccountId = accountId,
-                ownershipContext = account.ownershipType,
                 selectedCategoryId = validCategory?.id,
                 validationError = null
             )
@@ -431,9 +375,7 @@ class TransactionViewModel @Inject constructor(
             transactionDateEpochMs = form.dateEpochMs,
             description = description,
             notes = form.notes.trim().ifEmpty { null },
-            ownershipType = account.ownershipType,
             ownerProfileId = account.profileId,
-            householdId = if (account.ownershipType == OwnershipType.HOUSEHOLD) account.householdId else null,
             transferDetails = null,
             status = TransactionStatus.POSTED,
             createdAtEpochMs = now,
@@ -624,12 +566,6 @@ class TransactionViewModel @Inject constructor(
             }
         }
 
-        val transferOwnership = if (sourceAccount.ownershipType == OwnershipType.HOUSEHOLD) {
-            OwnershipType.HOUSEHOLD
-        } else {
-            OwnershipType.PERSONAL
-        }
-
         val now = System.currentTimeMillis()
         val transaction = Transaction(
             id = UUID.randomUUID().toString(),
@@ -640,9 +576,7 @@ class TransactionViewModel @Inject constructor(
             transactionDateEpochMs = form.dateEpochMs,
             description = "Transfer: ${sourceAccount.name} → ${destAccount.name}",
             notes = form.notes.trim().ifEmpty { null },
-            ownershipType = transferOwnership,
             ownerProfileId = sourceAccount.profileId,
-            householdId = if (transferOwnership == OwnershipType.HOUSEHOLD) sourceAccount.householdId else null,
             transferDetails = TransferDetails(
                 destinationAccountId = destAccount.id,
                 destinationAmount = destinationMoney,
@@ -706,10 +640,7 @@ class TransactionViewModel @Inject constructor(
     fun isCategoryValidForAccount(category: Category, account: Account?): Boolean {
         if (category.isSystemCategory) return true
         if (account == null) return false
-        return when (account.ownershipType) {
-            OwnershipType.PERSONAL -> category.profileId == account.profileId && category.householdId == null
-            OwnershipType.HOUSEHOLD -> category.householdId == account.householdId && category.householdId != null
-        }
+        return category.profileId == account.profileId
     }
 
     private fun findDefaultCategoryFor(
@@ -739,13 +670,6 @@ class TransactionViewModel @Inject constructor(
         val query = filter.searchQuery.trim()
 
         return transactions.filter { tx ->
-            val matchesOwnership = when (filter.ownershipFilter) {
-                OwnershipFilter.ALL -> true
-                OwnershipFilter.PERSONAL -> tx.ownershipType == OwnershipType.PERSONAL
-                OwnershipFilter.HOUSEHOLD -> tx.ownershipType == OwnershipType.HOUSEHOLD
-            }
-            if (!matchesOwnership) return@filter false
-
             if (filter.selectedType != null && tx.type != filter.selectedType) {
                 return@filter false
             }
@@ -833,13 +757,6 @@ class TransactionViewModel @Inject constructor(
             if (tx.type == TransactionType.TRANSFER) continue
             if (tx.amount.currency.code != summaryCurrency.code) continue
             if (tx.transactionDateEpochMs < monthStartMs || tx.transactionDateEpochMs > monthEndMs) continue
-
-            val matchesOwnership = when (filter.ownershipFilter) {
-                OwnershipFilter.ALL -> true
-                OwnershipFilter.PERSONAL -> tx.ownershipType == OwnershipType.PERSONAL
-                OwnershipFilter.HOUSEHOLD -> tx.ownershipType == OwnershipType.HOUSEHOLD
-            }
-            if (!matchesOwnership) continue
 
             if (filter.selectedAccountId != null && tx.accountId != filter.selectedAccountId) continue
 

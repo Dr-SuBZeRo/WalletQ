@@ -10,7 +10,6 @@ import com.walletq.core.database.dao.BudgetDao
 import com.walletq.core.database.dao.CategoryDao
 import com.walletq.core.database.dao.CurrencyDao
 import com.walletq.core.database.dao.ExchangeRateDao
-import com.walletq.core.database.dao.HouseholdDao
 import com.walletq.core.database.dao.LedgerDao
 import com.walletq.core.database.dao.ProfileDao
 import com.walletq.core.database.dao.TransactionDao
@@ -20,8 +19,6 @@ import com.walletq.core.database.entity.BudgetEntity
 import com.walletq.core.database.entity.CategoryEntity
 import com.walletq.core.database.entity.CurrencyEntity
 import com.walletq.core.database.entity.ExchangeRateEntity
-import com.walletq.core.database.entity.HouseholdEntity
-import com.walletq.core.database.entity.HouseholdMemberEntity
 import com.walletq.core.database.entity.LedgerEntryEntity
 import com.walletq.core.database.entity.ProfileEntity
 import com.walletq.core.database.entity.TransactionEntity
@@ -32,8 +29,6 @@ import com.walletq.core.model.Category
         ProfileEntity::class,
         AccountEntity::class,
         CurrencyEntity::class,
-        HouseholdEntity::class,
-        HouseholdMemberEntity::class,
         ExchangeRateEntity::class,
         CategoryEntity::class,
         TransactionEntity::class,
@@ -41,7 +36,7 @@ import com.walletq.core.model.Category
         BudgetEntity::class,
         BudgetCategoryAllocationEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -50,7 +45,6 @@ abstract class WalletQDatabase : RoomDatabase() {
     abstract fun profileDao(): ProfileDao
     abstract fun accountDao(): AccountDao
     abstract fun currencyDao(): CurrencyDao
-    abstract fun householdDao(): HouseholdDao
     abstract fun exchangeRateDao(): ExchangeRateDao
     abstract fun categoryDao(): CategoryDao
     abstract fun transactionDao(): TransactionDao
@@ -328,6 +322,246 @@ abstract class WalletQDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE `profiles` ADD COLUMN `defaultCurrencyCode` TEXT NOT NULL DEFAULT 'INR'")
                 db.execSQL("ALTER TABLE `profiles` ADD COLUMN `updatedAtEpochMs` INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("UPDATE `profiles` SET `updatedAtEpochMs` = `createdAtEpochMs` WHERE `updatedAtEpochMs` = 0")
+            }
+        }
+
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // 1. Convert any HOUSEHOLD profile type to PERSONAL while preserving all profile metadata.
+                db.execSQL("UPDATE `profiles` SET `type` = 'PERSONAL' WHERE `type` = 'HOUSEHOLD'")
+
+                // 2. Stage child tables in leaf-to-root order so foreign_keys=ON remains satisfied.
+                db.execSQL("CREATE TABLE `ledger_entries_v6_tmp` AS SELECT * FROM `ledger_entries`")
+                db.execSQL("DROP TABLE `ledger_entries`")
+
+                db.execSQL("CREATE TABLE `budget_allocations_v6_tmp` AS SELECT * FROM `budget_category_allocations`")
+                db.execSQL("DROP TABLE `budget_category_allocations`")
+
+                db.execSQL("""
+                    CREATE TABLE `transactions_v6_tmp` AS
+                    SELECT
+                        `id`, `transactionType`, `transactionStatus`, `amountMinorUnits`, `currencyCode`,
+                        `sourceAccountId`, `destinationAccountId`, `categoryId`,
+                        COALESCE(
+                            `profileId`,
+                            (SELECT `profileId` FROM `accounts` WHERE `accounts`.`id` = `transactions`.`sourceAccountId`),
+                            (SELECT `profileId` FROM `household_members` WHERE `household_members`.`householdId` = `transactions`.`householdId` ORDER BY CASE `role` WHEN 'OWNER' THEN 0 WHEN 'ADMIN' THEN 1 ELSE 2 END LIMIT 1),
+                            (SELECT `id` FROM `profiles` ORDER BY `isDefault` DESC, `createdAtEpochMs` ASC LIMIT 1)
+                        ) AS `profileId`,
+                        `description`, `notes`, `transactionDateEpochMs`, `createdAtEpochMs`, `updatedAtEpochMs`,
+                        `originalTransactionId`, `reversalTransactionId`, `exchangeRate`, `exchangeRateReferenceId`,
+                        `destinationAmountMinorUnits`, `destinationCurrencyCode`
+                    FROM `transactions`
+                """.trimIndent())
+                db.execSQL("DROP TABLE `transactions`")
+
+                db.execSQL("""
+                    CREATE TABLE `budgets_v6_tmp` AS
+                    SELECT
+                        `id`, `name`, `period`, `startDateEpochMs`, `endDateEpochMs`, `currencyCode`,
+                        `allocatedAmountMinorUnits`,
+                        COALESCE(
+                            `profileId`,
+                            (SELECT `profileId` FROM `household_members` WHERE `household_members`.`householdId` = `budgets`.`householdId` ORDER BY CASE `role` WHEN 'OWNER' THEN 0 WHEN 'ADMIN' THEN 1 ELSE 2 END LIMIT 1),
+                            (SELECT `id` FROM `profiles` ORDER BY `isDefault` DESC, `createdAtEpochMs` ASC LIMIT 1)
+                        ) AS `profileId`,
+                        `isArchived`, `createdAtEpochMs`, `updatedAtEpochMs`
+                    FROM `budgets`
+                """.trimIndent())
+                db.execSQL("DROP TABLE `budgets`")
+
+                db.execSQL("""
+                    CREATE TABLE `categories_v6_tmp` AS
+                    SELECT
+                        `id`, `name`, `transactionType`, `iconIdentifier`, `colorIdentifier`,
+                        `parentCategoryId`,
+                        CASE
+                            WHEN `profileId` IS NOT NULL THEN `profileId`
+                            WHEN `householdId` IS NOT NULL THEN (
+                                SELECT `profileId` FROM `household_members`
+                                WHERE `household_members`.`householdId` = `categories`.`householdId`
+                                ORDER BY CASE `role` WHEN 'OWNER' THEN 0 WHEN 'ADMIN' THEN 1 ELSE 2 END LIMIT 1
+                            )
+                            ELSE NULL
+                        END AS `profileId`,
+                        `isSystemCategory`, `isArchived`, `createdAtEpochMs`
+                    FROM `categories`
+                """.trimIndent())
+                db.execSQL("DROP TABLE `categories`")
+
+                db.execSQL("""
+                    CREATE TABLE `accounts_v6_tmp` AS
+                    SELECT
+                        `id`, `profileId`, `name`, `type`, `currencyCode`,
+                        `initialBalanceMinorUnits`, `currentBalanceMinorUnits`, `isArchived`,
+                        `createdAtEpochMs`, `openingBalanceDateEpochMs`, `description`, `iconIdentifier`, `colorIdentifier`
+                    FROM `accounts`
+                """.trimIndent())
+                db.execSQL("DROP TABLE `accounts`")
+
+                // 3. Drop household tables
+                db.execSQL("DROP TABLE IF EXISTS `household_members`")
+                db.execSQL("DROP TABLE IF EXISTS `households`")
+
+                // 4. Recreate clean Room v7 tables without household columns/FKs and restore all rows
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `accounts` (
+                        `id` TEXT NOT NULL,
+                        `profileId` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `type` TEXT NOT NULL,
+                        `currencyCode` TEXT NOT NULL,
+                        `initialBalanceMinorUnits` INTEGER NOT NULL,
+                        `currentBalanceMinorUnits` INTEGER NOT NULL,
+                        `isArchived` INTEGER NOT NULL,
+                        `createdAtEpochMs` INTEGER NOT NULL,
+                        `openingBalanceDateEpochMs` INTEGER NOT NULL,
+                        `description` TEXT,
+                        `iconIdentifier` TEXT,
+                        `colorIdentifier` TEXT,
+                        PRIMARY KEY(`id`),
+                        FOREIGN KEY(`profileId`) REFERENCES `profiles`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE,
+                        FOREIGN KEY(`currencyCode`) REFERENCES `currencies`(`code`) ON UPDATE NO ACTION ON DELETE RESTRICT
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_accounts_profileId` ON `accounts` (`profileId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_accounts_currencyCode` ON `accounts` (`currencyCode`)")
+                db.execSQL("INSERT INTO `accounts` SELECT * FROM `accounts_v6_tmp`")
+                db.execSQL("DROP TABLE `accounts_v6_tmp`")
+
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `categories` (
+                        `id` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `transactionType` TEXT NOT NULL,
+                        `iconIdentifier` TEXT NOT NULL,
+                        `colorIdentifier` TEXT NOT NULL,
+                        `parentCategoryId` TEXT,
+                        `profileId` TEXT,
+                        `isSystemCategory` INTEGER NOT NULL,
+                        `isArchived` INTEGER NOT NULL,
+                        `createdAtEpochMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`),
+                        FOREIGN KEY(`parentCategoryId`) REFERENCES `categories`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                        FOREIGN KEY(`profileId`) REFERENCES `profiles`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_categories_parentCategoryId` ON `categories` (`parentCategoryId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_categories_profileId` ON `categories` (`profileId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_categories_transactionType` ON `categories` (`transactionType`)")
+                db.execSQL("INSERT INTO `categories` SELECT * FROM `categories_v6_tmp`")
+                db.execSQL("DROP TABLE `categories_v6_tmp`")
+
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `budgets` (
+                        `id` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `period` TEXT NOT NULL,
+                        `startDateEpochMs` INTEGER NOT NULL,
+                        `endDateEpochMs` INTEGER NOT NULL,
+                        `currencyCode` TEXT NOT NULL,
+                        `allocatedAmountMinorUnits` INTEGER NOT NULL,
+                        `profileId` TEXT NOT NULL,
+                        `isArchived` INTEGER NOT NULL,
+                        `createdAtEpochMs` INTEGER NOT NULL,
+                        `updatedAtEpochMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`),
+                        FOREIGN KEY(`currencyCode`) REFERENCES `currencies`(`code`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                        FOREIGN KEY(`profileId`) REFERENCES `profiles`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_budgets_currencyCode` ON `budgets` (`currencyCode`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_budgets_profileId` ON `budgets` (`profileId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_budgets_startDateEpochMs` ON `budgets` (`startDateEpochMs`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_budgets_endDateEpochMs` ON `budgets` (`endDateEpochMs`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_budgets_isArchived` ON `budgets` (`isArchived`)")
+                db.execSQL("INSERT INTO `budgets` SELECT * FROM `budgets_v6_tmp`")
+                db.execSQL("DROP TABLE `budgets_v6_tmp`")
+
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `transactions` (
+                        `id` TEXT NOT NULL,
+                        `transactionType` TEXT NOT NULL,
+                        `transactionStatus` TEXT NOT NULL,
+                        `amountMinorUnits` INTEGER NOT NULL,
+                        `currencyCode` TEXT NOT NULL,
+                        `sourceAccountId` TEXT NOT NULL,
+                        `destinationAccountId` TEXT,
+                        `categoryId` TEXT,
+                        `profileId` TEXT,
+                        `description` TEXT NOT NULL,
+                        `notes` TEXT,
+                        `transactionDateEpochMs` INTEGER NOT NULL,
+                        `createdAtEpochMs` INTEGER NOT NULL,
+                        `updatedAtEpochMs` INTEGER NOT NULL,
+                        `originalTransactionId` TEXT,
+                        `reversalTransactionId` TEXT,
+                        `exchangeRate` TEXT,
+                        `exchangeRateReferenceId` TEXT,
+                        `destinationAmountMinorUnits` INTEGER,
+                        `destinationCurrencyCode` TEXT,
+                        PRIMARY KEY(`id`),
+                        FOREIGN KEY(`sourceAccountId`) REFERENCES `accounts`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                        FOREIGN KEY(`destinationAccountId`) REFERENCES `accounts`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                        FOREIGN KEY(`currencyCode`) REFERENCES `currencies`(`code`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                        FOREIGN KEY(`profileId`) REFERENCES `profiles`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                        FOREIGN KEY(`categoryId`) REFERENCES `categories`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                        FOREIGN KEY(`originalTransactionId`) REFERENCES `transactions`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                        FOREIGN KEY(`destinationCurrencyCode`) REFERENCES `currencies`(`code`) ON UPDATE NO ACTION ON DELETE RESTRICT
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_sourceAccountId` ON `transactions` (`sourceAccountId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_destinationAccountId` ON `transactions` (`destinationAccountId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_currencyCode` ON `transactions` (`currencyCode`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_profileId` ON `transactions` (`profileId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_categoryId` ON `transactions` (`categoryId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_originalTransactionId` ON `transactions` (`originalTransactionId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_destinationCurrencyCode` ON `transactions` (`destinationCurrencyCode`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_transactionDateEpochMs` ON `transactions` (`transactionDateEpochMs`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_transactionType` ON `transactions` (`transactionType`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_transactionStatus` ON `transactions` (`transactionStatus`)")
+                db.execSQL("INSERT INTO `transactions` SELECT * FROM `transactions_v6_tmp`")
+                db.execSQL("DROP TABLE `transactions_v6_tmp`")
+
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `ledger_entries` (
+                        `id` TEXT NOT NULL,
+                        `transactionId` TEXT NOT NULL,
+                        `accountId` TEXT NOT NULL,
+                        `signedMinorUnits` INTEGER NOT NULL,
+                        `currencyCode` TEXT NOT NULL,
+                        `entryType` TEXT NOT NULL,
+                        `timestampEpochMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`),
+                        FOREIGN KEY(`transactionId`) REFERENCES `transactions`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                        FOREIGN KEY(`accountId`) REFERENCES `accounts`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                        FOREIGN KEY(`currencyCode`) REFERENCES `currencies`(`code`) ON UPDATE NO ACTION ON DELETE RESTRICT
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_ledger_entries_transactionId` ON `ledger_entries` (`transactionId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_ledger_entries_accountId` ON `ledger_entries` (`accountId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_ledger_entries_currencyCode` ON `ledger_entries` (`currencyCode`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_ledger_entries_timestampEpochMs` ON `ledger_entries` (`timestampEpochMs`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_ledger_entries_accountId_timestampEpochMs` ON `ledger_entries` (`accountId`, `timestampEpochMs`)")
+                db.execSQL("INSERT INTO `ledger_entries` SELECT * FROM `ledger_entries_v6_tmp`")
+                db.execSQL("DROP TABLE `ledger_entries_v6_tmp`")
+
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `budget_category_allocations` (
+                        `id` TEXT NOT NULL,
+                        `budgetId` TEXT NOT NULL,
+                        `categoryId` TEXT NOT NULL,
+                        `allocatedAmountMinorUnits` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`),
+                        FOREIGN KEY(`budgetId`) REFERENCES `budgets`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE,
+                        FOREIGN KEY(`categoryId`) REFERENCES `categories`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_budget_category_allocations_budgetId` ON `budget_category_allocations` (`budgetId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_budget_category_allocations_categoryId` ON `budget_category_allocations` (`categoryId`)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_budget_category_allocations_budgetId_categoryId` ON `budget_category_allocations` (`budgetId`, `categoryId`)")
+                db.execSQL("INSERT INTO `budget_category_allocations` SELECT * FROM `budget_allocations_v6_tmp`")
+                db.execSQL("DROP TABLE `budget_allocations_v6_tmp`")
             }
         }
     }

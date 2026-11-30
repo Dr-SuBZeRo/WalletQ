@@ -4,11 +4,8 @@ import com.walletq.core.model.Account
 import com.walletq.core.model.AccountReconciliationReport
 import com.walletq.core.model.AccountType
 import com.walletq.core.model.Currency
-import com.walletq.core.model.Household
 import com.walletq.core.model.LedgerEntry
-import com.walletq.core.model.OwnershipType
 import com.walletq.core.model.Transaction
-import com.walletq.feature.activity.OwnershipFilter
 
 enum class ActiveAccountSheet {
     NONE,
@@ -37,7 +34,6 @@ data class AccountMonthlySummary(
 
 data class AccountFilterState(
     val searchQuery: String = "",
-    val ownershipFilter: OwnershipFilter = OwnershipFilter.ALL,
     val selectedType: AccountType? = null,
     val showArchived: Boolean = false,
     val sortOrder: AccountSortOrder = AccountSortOrder.DEFAULT
@@ -48,8 +44,6 @@ data class AccountFormState(
     val name: String = "",
     val type: AccountType = AccountType.BANK,
     val currencyCode: String = Currency.DEFAULT_REPORTING_CURRENCY.code,
-    val ownershipType: OwnershipType = OwnershipType.PERSONAL,
-    val selectedHouseholdId: String? = null,
     val openingBalanceInput: String = "0",
     val openingBalanceDateEpochMs: Long = System.currentTimeMillis(),
     val description: String = "",
@@ -76,13 +70,10 @@ data class AccountsUiState(
     val isLoading: Boolean = true,
     val errorMessage: String? = null,
     val accounts: List<Account> = emptyList(),
-    val personalAccounts: List<Account> = emptyList(),
-    val householdAccounts: List<Account> = emptyList(),
+    val activeAccounts: List<Account> = emptyList(),
     val archivedAccounts: List<Account> = emptyList(),
     val currencySummaries: List<CurrencyBalanceSummary> = emptyList(),
     val monthlySummariesByAccountId: Map<String, AccountMonthlySummary> = emptyMap(),
-    val households: List<Household> = emptyList(),
-    val householdsById: Map<String, Household> = emptyMap(),
     val activeProfileId: String = "default-personal",
     val activeProfileName: String = "Personal",
     val defaultCurrencyCode: String = Currency.DEFAULT_REPORTING_CURRENCY.code,

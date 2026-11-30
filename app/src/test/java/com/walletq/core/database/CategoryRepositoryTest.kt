@@ -58,9 +58,6 @@ class CategoryRepositoryTest {
         override fun observeByProfile(profileId: String): Flow<List<CategoryEntity>> =
             flowOf(categories.values.filter { it.profileId == profileId && !it.isArchived })
 
-        override fun observeByHousehold(householdId: String): Flow<List<CategoryEntity>> =
-            flowOf(categories.values.filter { it.householdId == householdId && !it.isArchived })
-
         override suspend fun setArchived(id: String, isArchived: Boolean) {
             val existing = categories[id] ?: return
             categories[id] = existing.copy(isArchived = isArchived)
@@ -86,7 +83,6 @@ class CategoryRepositoryTest {
         override fun observeAll(): Flow<List<TransactionEntity>> = flowOf(emptyList())
         override fun observeByAccount(accountId: String): Flow<List<TransactionEntity>> = flowOf(emptyList())
         override fun observeByProfile(profileId: String): Flow<List<TransactionEntity>> = flowOf(emptyList())
-        override fun observeByHousehold(householdId: String): Flow<List<TransactionEntity>> = flowOf(emptyList())
         override fun observeByDateRange(startDateEpochMs: Long, endDateEpochMs: Long): Flow<List<TransactionEntity>> = flowOf(emptyList())
         override fun observeByType(type: TransactionType): Flow<List<TransactionEntity>> = flowOf(emptyList())
         override fun search(query: String): Flow<List<TransactionEntity>> = flowOf(emptyList())
@@ -106,7 +102,7 @@ class CategoryRepositoryTest {
     }
 
     @Test
-    fun createCategory_validatesOwnershipBoundaries() = runTest {
+    fun createCategory_validatesProfileBoundaries() = runTest {
         // System category with profileId -> fails
         val invalidSystem = Category(
             id = "cat-inv-sys",
@@ -119,7 +115,7 @@ class CategoryRepositoryTest {
         )
         assertTrue(repository.createCategory(invalidSystem).isFailure)
 
-        // Custom category with neither profile nor household -> fails
+        // Custom category without profileId -> fails
         val orphanCustom = Category(
             id = "cat-orphan",
             name = "Orphan Custom",
@@ -127,12 +123,11 @@ class CategoryRepositoryTest {
             iconIdentifier = "tag",
             colorIdentifier = "#000",
             profileId = null,
-            householdId = null,
             isSystemCategory = false
         )
         assertTrue(repository.createCategory(orphanCustom).isFailure)
 
-        // Valid Personal Category
+        // Valid Profile Category
         val personalCat = Category(
             id = "cat-personal-gym",
             name = "Gym & Fitness",
@@ -140,23 +135,9 @@ class CategoryRepositoryTest {
             iconIdentifier = "fitness_center",
             colorIdentifier = "#4CAF50",
             profileId = "profile-1",
-            householdId = null,
             isSystemCategory = false
         )
         assertTrue(repository.createCategory(personalCat).isSuccess)
-
-        // Valid Household Category
-        val householdCat = Category(
-            id = "cat-hh-groceries",
-            name = "Bulk Grocery",
-            transactionType = TransactionType.EXPENSE,
-            iconIdentifier = "local_grocery_store",
-            colorIdentifier = "#2196F3",
-            profileId = null,
-            householdId = "hh-1",
-            isSystemCategory = false
-        )
-        assertTrue(repository.createCategory(householdCat).isSuccess)
     }
 
     @Test

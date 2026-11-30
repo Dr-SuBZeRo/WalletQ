@@ -9,7 +9,6 @@ import com.walletq.core.database.dao.BudgetDao
 import com.walletq.core.database.dao.CategoryDao
 import com.walletq.core.database.dao.CurrencyDao
 import com.walletq.core.database.dao.ExchangeRateDao
-import com.walletq.core.database.dao.HouseholdDao
 import com.walletq.core.database.dao.LedgerDao
 import com.walletq.core.database.dao.ProfileDao
 import com.walletq.core.database.dao.TransactionDao
@@ -40,7 +39,8 @@ object DatabaseModule {
                 WalletQDatabase.MIGRATION_2_3,
                 WalletQDatabase.MIGRATION_3_4,
                 WalletQDatabase.MIGRATION_4_5,
-                WalletQDatabase.MIGRATION_5_6
+                WalletQDatabase.MIGRATION_5_6,
+                WalletQDatabase.MIGRATION_6_7
             )
             .build()
     }
@@ -53,9 +53,6 @@ object DatabaseModule {
 
     @Provides
     fun provideCurrencyDao(database: WalletQDatabase): CurrencyDao = database.currencyDao()
-
-    @Provides
-    fun provideHouseholdDao(database: WalletQDatabase): HouseholdDao = database.householdDao()
 
     @Provides
     fun provideExchangeRateDao(database: WalletQDatabase): ExchangeRateDao = database.exchangeRateDao()

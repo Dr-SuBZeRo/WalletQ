@@ -2,14 +2,11 @@ package com.walletq.core.database
 
 import com.walletq.core.database.dao.AccountDao
 import com.walletq.core.database.dao.CurrencyDao
-import com.walletq.core.database.dao.HouseholdDao
 import com.walletq.core.database.dao.LedgerDao
 import com.walletq.core.database.dao.ProfileDao
 import com.walletq.core.database.dao.TransactionDao
 import com.walletq.core.database.entity.AccountEntity
 import com.walletq.core.database.entity.CurrencyEntity
-import com.walletq.core.database.entity.HouseholdEntity
-import com.walletq.core.database.entity.HouseholdMemberEntity
 import com.walletq.core.database.entity.LedgerEntryEntity
 import com.walletq.core.database.entity.ProfileEntity
 import com.walletq.core.database.entity.TransactionEntity
@@ -17,9 +14,7 @@ import com.walletq.core.database.repository.AccountRepositoryImpl
 import com.walletq.core.model.Account
 import com.walletq.core.model.AccountType
 import com.walletq.core.model.Currency
-import com.walletq.core.model.HouseholdRole
 import com.walletq.core.model.LedgerEntryType
-import com.walletq.core.model.OwnershipType
 import com.walletq.core.model.TransactionStatus
 import com.walletq.core.model.TransactionType
 import kotlinx.coroutines.flow.Flow
@@ -56,12 +51,6 @@ class AccountRepositoryTest {
         override fun getAccountsByProfileFlow(profileId: String): Flow<List<AccountEntity>> =
             accounts.map { map -> map.values.filter { it.profileId == profileId && !it.isArchived } }
 
-        override fun getAccountsByHouseholdFlow(householdId: String): Flow<List<AccountEntity>> =
-            accounts.map { map -> map.values.filter { it.householdId == householdId && !it.isArchived } }
-
-        override fun getPersonalAccountsByProfileFlow(profileId: String): Flow<List<AccountEntity>> =
-            accounts.map { map -> map.values.filter { it.profileId == profileId && it.ownershipType == OwnershipType.PERSONAL && !it.isArchived } }
-
         override fun getAllActiveAccountsFlow(): Flow<List<AccountEntity>> =
             accounts.map { map -> map.values.filter { !it.isArchived } }
 
@@ -71,17 +60,9 @@ class AccountRepositoryTest {
         override fun observeAccountByIdFlow(id: String): Flow<AccountEntity?> =
             accounts.map { map -> map[id] }
 
-        override suspend fun findByNameInPersonalScope(profileId: String, name: String): AccountEntity? =
+        override suspend fun findByNameInProfile(profileId: String, name: String): AccountEntity? =
             accounts.value.values.find {
                 it.profileId == profileId &&
-                    it.ownershipType == OwnershipType.PERSONAL &&
-                    it.name.trim().equals(name.trim(), ignoreCase = true)
-            }
-
-        override suspend fun findByNameInHouseholdScope(householdId: String, name: String): AccountEntity? =
-            accounts.value.values.find {
-                it.householdId == householdId &&
-                    it.ownershipType == OwnershipType.HOUSEHOLD &&
                     it.name.trim().equals(name.trim(), ignoreCase = true)
             }
 
@@ -115,31 +96,6 @@ class AccountRepositoryTest {
         override suspend fun getCount(): Int = profiles.size
     }
 
-    private class FakeHouseholdDao : HouseholdDao {
-        val households = mutableMapOf(
-            "hh-1" to HouseholdEntity("hh-1", "Family", "Shared household", 1000L)
-        )
-        val members = mutableListOf(
-            HouseholdMemberEntity("hh-1", "profile-1", HouseholdRole.OWNER, 1000L)
-        )
-        override suspend fun insert(household: HouseholdEntity) { households[household.id] = household }
-        override suspend fun update(household: HouseholdEntity) { households[household.id] = household }
-        override suspend fun delete(household: HouseholdEntity) { households.remove(household.id) }
-        override suspend fun insertMember(member: HouseholdMemberEntity) { members.add(member) }
-        override suspend fun deleteMember(householdId: String, profileId: String) {
-            members.removeAll { it.householdId == householdId && it.profileId == profileId }
-        }
-        override suspend fun getById(id: String): HouseholdEntity? = households[id]
-        override fun getAllHouseholdsFlow(): Flow<List<HouseholdEntity>> = flowOf(households.values.toList())
-        override fun getMembersForHouseholdFlow(householdId: String): Flow<List<HouseholdMemberEntity>> =
-            flowOf(members.filter { it.householdId == householdId })
-        override suspend fun getMembersForHousehold(householdId: String): List<HouseholdMemberEntity> =
-            members.filter { it.householdId == householdId }
-        override fun getHouseholdsForProfileFlow(profileId: String): Flow<List<HouseholdEntity>> = flowOf(emptyList())
-        override suspend fun getMemberCount(householdId: String): Int = members.count { it.householdId == householdId }
-        override suspend fun getHouseholdCount(): Int = households.size
-    }
-
     private class FakeCurrencyDao : CurrencyDao {
         val currencies = Currency.SUPPORTED_CURRENCIES.associate {
             it.code to CurrencyEntity(it.code, it.displayName, it.symbol, it.decimalPlaces, it.code == "INR")
@@ -161,7 +117,6 @@ class AccountRepositoryTest {
         override fun observeAll(): Flow<List<TransactionEntity>> = flowOf(transactions)
         override fun observeByAccount(accountId: String): Flow<List<TransactionEntity>> = flowOf(transactions.filter { it.sourceAccountId == accountId || it.destinationAccountId == accountId })
         override fun observeByProfile(profileId: String): Flow<List<TransactionEntity>> = flowOf(emptyList())
-        override fun observeByHousehold(householdId: String): Flow<List<TransactionEntity>> = flowOf(emptyList())
         override fun observeByDateRange(startDateEpochMs: Long, endDateEpochMs: Long): Flow<List<TransactionEntity>> = flowOf(emptyList())
         override fun observeByType(type: TransactionType): Flow<List<TransactionEntity>> = flowOf(emptyList())
         override fun search(query: String): Flow<List<TransactionEntity>> = flowOf(emptyList())
@@ -205,7 +160,6 @@ class AccountRepositoryTest {
             transactionRunner = runner,
             accountDao = accountDao,
             profileDao = FakeProfileDao(),
-            householdDao = FakeHouseholdDao(),
             currencyDao = FakeCurrencyDao(),
             transactionDao = transactionDao,
             ledgerDao = ledgerDao
@@ -213,11 +167,10 @@ class AccountRepositoryTest {
     }
 
     @Test
-    fun createAccount_personalAndHousehold_succeedsWithOpeningBalanceAndDate() = runTest {
-        val personal = Account(
+    fun createAccount_independentProfiles_allowsSameNameAcrossDifferentProfiles() = runTest {
+        val profile1Account = Account(
             id = "acc-1",
             profileId = "profile-1",
-            ownershipType = OwnershipType.PERSONAL,
             name = "  Primary Bank  ",
             type = AccountType.BANK,
             currency = Currency.INR,
@@ -228,7 +181,7 @@ class AccountRepositoryTest {
             openingBalanceDateEpochMs = 1699000000000L,
             description = "Salary account"
         )
-        val res1 = repository.createAccount(personal)
+        val res1 = repository.createAccount(profile1Account)
         assertTrue(res1.isSuccess)
         val saved1 = res1.getOrThrow()
         assertEquals("Primary Bank", saved1.name)
@@ -236,12 +189,10 @@ class AccountRepositoryTest {
         assertEquals(250000L, saved1.currentBalanceMinorUnits)
         assertEquals(1699000000000L, saved1.openingBalanceDateEpochMs)
 
-        val household = Account(
+        val profile2Account = Account(
             id = "acc-2",
-            profileId = "profile-1",
-            householdId = "hh-1",
-            ownershipType = OwnershipType.HOUSEHOLD,
-            name = "Primary Bank", // Same name allowed in household scope
+            profileId = "profile-2",
+            name = "Primary Bank", // Same name allowed in another independent profile
             type = AccountType.SAVINGS,
             currency = Currency.USD,
             initialBalanceMinorUnits = 10000L,
@@ -249,27 +200,7 @@ class AccountRepositoryTest {
             isArchived = false,
             createdAtEpochMs = 1700000000000L
         )
-        assertTrue(repository.createAccount(household).isSuccess)
-    }
-
-    @Test
-    fun createAccount_invalidHouseholdMembership_isRejected() = runTest {
-        val invalidHouseholdAccount = Account(
-            id = "acc-invalid-hh",
-            profileId = "profile-2", // Not a member of hh-1
-            householdId = "hh-1",
-            ownershipType = OwnershipType.HOUSEHOLD,
-            name = "Unauthorized Joint",
-            type = AccountType.BANK,
-            currency = Currency.INR,
-            initialBalanceMinorUnits = 0L,
-            currentBalanceMinorUnits = 0L,
-            isArchived = false,
-            createdAtEpochMs = 1700000000000L
-        )
-        val result = repository.createAccount(invalidHouseholdAccount)
-        assertTrue(result.isFailure)
-        assertEquals(0, accountDao.getCount())
+        assertTrue(repository.createAccount(profile2Account).isSuccess)
     }
 
     @Test
@@ -277,7 +208,6 @@ class AccountRepositoryTest {
         val acc1 = Account(
             id = "acc-dup-1",
             profileId = "profile-1",
-            ownershipType = OwnershipType.PERSONAL,
             name = "Cash Wallet",
             type = AccountType.CASH,
             currency = Currency.INR,
@@ -297,7 +227,6 @@ class AccountRepositoryTest {
         val acc = Account(
             id = "acc-edit",
             profileId = "profile-1",
-            ownershipType = OwnershipType.PERSONAL,
             name = "Checking",
             type = AccountType.BANK,
             currency = Currency.USD,
@@ -331,7 +260,6 @@ class AccountRepositoryTest {
         val acc = Account(
             id = "acc-adj",
             profileId = "profile-1",
-            ownershipType = OwnershipType.PERSONAL,
             name = "Cash",
             type = AccountType.CASH,
             currency = Currency.INR,
@@ -363,7 +291,6 @@ class AccountRepositoryTest {
         val acc = Account(
             id = "acc-arch",
             profileId = "profile-1",
-            ownershipType = OwnershipType.PERSONAL,
             name = "Old Bank",
             type = AccountType.BANK,
             currency = Currency.INR,

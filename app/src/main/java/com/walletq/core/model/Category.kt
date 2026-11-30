@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 /**
  * Domain entity representing an income or expense classification.
  *
- * Supports system defaults as well as personal and household user-defined categories.
+ * Supports system defaults as well as profile-scoped user-defined categories.
  */
 @Serializable
 data class Category(
@@ -16,7 +16,6 @@ data class Category(
     val colorIdentifier: String,
     val parentCategoryId: String? = null,
     val profileId: String? = null,
-    val householdId: String? = null,
     val isSystemCategory: Boolean = false,
     val isArchived: Boolean = false,
     val createdAtEpochMs: Long = System.currentTimeMillis()

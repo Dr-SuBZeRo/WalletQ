@@ -4,14 +4,11 @@ import com.walletq.core.database.dao.BudgetDao
 import com.walletq.core.database.dao.BudgetWithAllocations
 import com.walletq.core.database.dao.CategoryDao
 import com.walletq.core.database.dao.CurrencyDao
-import com.walletq.core.database.dao.HouseholdDao
 import com.walletq.core.database.dao.ProfileDao
 import com.walletq.core.database.entity.BudgetCategoryAllocationEntity
 import com.walletq.core.database.entity.BudgetEntity
 import com.walletq.core.database.entity.CategoryEntity
 import com.walletq.core.database.entity.CurrencyEntity
-import com.walletq.core.database.entity.HouseholdEntity
-import com.walletq.core.database.entity.HouseholdMemberEntity
 import com.walletq.core.database.entity.ProfileEntity
 import com.walletq.core.database.repository.BudgetRepositoryImpl
 import com.walletq.core.model.Budget
@@ -19,8 +16,6 @@ import com.walletq.core.model.BudgetCalculationEngine
 import com.walletq.core.model.BudgetCategoryAllocation
 import com.walletq.core.model.BudgetPeriod
 import com.walletq.core.model.Currency
-import com.walletq.core.model.HouseholdRole
-import com.walletq.core.model.OwnershipType
 import com.walletq.core.model.TransactionType
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -85,8 +80,8 @@ class BudgetRepositoryTest {
 
     private class FakeCategoryDao : CategoryDao {
         val categories = mutableMapOf(
-            "cat-food" to CategoryEntity("cat-food", "Food", TransactionType.EXPENSE, "restaurant", "#FF5722", null, null, null, true, false, 1000L),
-            "cat-salary" to CategoryEntity("cat-salary", "Salary", TransactionType.INCOME, "payments", "#4CAF50", null, null, null, true, false, 1000L)
+            "cat-food" to CategoryEntity("cat-food", "Food", TransactionType.EXPENSE, "restaurant", "#FF5722", null, null, true, false, 1000L),
+            "cat-salary" to CategoryEntity("cat-salary", "Salary", TransactionType.INCOME, "payments", "#4CAF50", null, null, true, false, 1000L)
         )
         override suspend fun insert(category: CategoryEntity): Long { categories[category.id] = category; return 1L }
         override suspend fun insertAll(categories: List<CategoryEntity>) {}
@@ -98,7 +93,6 @@ class BudgetRepositoryTest {
         override fun observeByType(type: TransactionType): Flow<List<CategoryEntity>> = flowOf(emptyList())
         override fun observeSystemCategories(): Flow<List<CategoryEntity>> = flowOf(emptyList())
         override fun observeByProfile(profileId: String): Flow<List<CategoryEntity>> = flowOf(emptyList())
-        override fun observeByHousehold(householdId: String): Flow<List<CategoryEntity>> = flowOf(emptyList())
         override suspend fun setArchived(id: String, isArchived: Boolean) {}
         override suspend fun getCount(): Int = categories.size
     }
@@ -131,32 +125,6 @@ class BudgetRepositoryTest {
         override suspend fun getCount(): Int = profiles.size
     }
 
-    private class FakeHouseholdDao : HouseholdDao {
-        val households = mapOf(
-            "hh-1" to HouseholdEntity("hh-1", "Family", "Shared", 1000L),
-            "hh-2" to HouseholdEntity("hh-2", "Other", "Unrelated", 1000L)
-        )
-        val members = listOf(
-            HouseholdMemberEntity("hh-1", "profile-1", HouseholdRole.OWNER, 1000L),
-            HouseholdMemberEntity("hh-2", "profile-2", HouseholdRole.OWNER, 1000L)
-        )
-        override suspend fun insert(household: HouseholdEntity) {}
-        override suspend fun update(household: HouseholdEntity) {}
-        override suspend fun delete(household: HouseholdEntity) {}
-        override suspend fun insertMember(member: HouseholdMemberEntity) {}
-        override suspend fun deleteMember(householdId: String, profileId: String) {}
-        override suspend fun getById(id: String): HouseholdEntity? = households[id]
-        override fun getAllHouseholdsFlow(): Flow<List<HouseholdEntity>> = flowOf(households.values.toList())
-        override fun getMembersForHouseholdFlow(householdId: String): Flow<List<HouseholdMemberEntity>> =
-            flowOf(members.filter { it.householdId == householdId })
-        override suspend fun getMembersForHousehold(householdId: String): List<HouseholdMemberEntity> =
-            members.filter { it.householdId == householdId }
-        override fun getHouseholdsForProfileFlow(profileId: String): Flow<List<HouseholdEntity>> =
-            flowOf(members.filter { it.profileId == profileId }.mapNotNull { households[it.householdId] })
-        override suspend fun getMemberCount(householdId: String): Int = 1
-        override suspend fun getHouseholdCount(): Int = households.size
-    }
-
     private lateinit var repository: BudgetRepositoryImpl
     private val boundaries = BudgetCalculationEngine.monthBoundaries(YearMonth.of(2026, 11))
 
@@ -170,16 +138,13 @@ class BudgetRepositoryTest {
             budgetDao = FakeBudgetDao(),
             categoryDao = FakeCategoryDao(),
             currencyDao = FakeCurrencyDao(),
-            profileDao = FakeProfileDao(),
-            householdDao = FakeHouseholdDao()
+            profileDao = FakeProfileDao()
         )
     }
 
     private fun sampleBudget(
         id: String = "b-1",
-        ownershipType: OwnershipType = OwnershipType.PERSONAL,
-        profileId: String? = "profile-1",
-        householdId: String? = null,
+        profileId: String = "profile-1",
         allocations: List<BudgetCategoryAllocation> = emptyList()
     ) = Budget(
         id = id,
@@ -189,9 +154,7 @@ class BudgetRepositoryTest {
         endDateEpochMs = boundaries.second,
         currency = Currency.INR,
         allocatedAmountMinorUnits = 100000L,
-        ownershipType = ownershipType,
         profileId = profileId,
-        householdId = householdId,
         createdAtEpochMs = 1000L,
         updatedAtEpochMs = 1000L,
         categoryAllocations = allocations
@@ -225,21 +188,19 @@ class BudgetRepositoryTest {
     }
 
     @Test
-    fun householdAuthorization_preventsUnauthorizedAccessAndFiltersObservation() = runTest {
-        val hh1Budget = sampleBudget(
-            id = "b-hh1",
-            ownershipType = OwnershipType.HOUSEHOLD,
-            profileId = null,
-            householdId = "hh-1"
+    fun profileAuthorization_preventsCrossProfileAccessAndFiltersObservation() = runTest {
+        val p1Budget = sampleBudget(
+            id = "b-p1",
+            profileId = "profile-1"
         )
-        assertTrue(repository.createBudget(hh1Budget, "profile-1").isSuccess)
+        assertTrue(repository.createBudget(p1Budget, "profile-1").isSuccess)
 
-        // profile-2 is not a member of hh-1
-        assertTrue(repository.getBudgetById("b-hh1", "profile-2").isFailure)
-        assertTrue(repository.archiveBudget("b-hh1", "profile-2").isFailure)
+        // profile-2 cannot access or mutate profile-1's budget
+        assertTrue(repository.getBudgetById("b-p1", "profile-2").isFailure)
+        assertTrue(repository.archiveBudget("b-p1", "profile-2").isFailure)
         assertTrue(
             repository.createBudget(
-                sampleBudget(id = "b-unauth", ownershipType = OwnershipType.HOUSEHOLD, profileId = null, householdId = "hh-1"),
+                sampleBudget(id = "b-unauth", profileId = "profile-1"),
                 "profile-2"
             ).isFailure
         )

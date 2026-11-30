@@ -6,7 +6,6 @@ import com.walletq.core.model.Category
 import com.walletq.core.model.Currency
 import com.walletq.core.model.ExchangeRate
 import com.walletq.core.model.Money
-import com.walletq.core.model.OwnershipType
 import com.walletq.core.model.Transaction
 import com.walletq.core.model.TransactionStatus
 import com.walletq.core.model.TransactionType
@@ -47,7 +46,6 @@ class FinancialReportEngineTest {
         categoryId = categoryId,
         transactionDateEpochMs = dateMs,
         description = id,
-        ownershipType = OwnershipType.PERSONAL,
         ownerProfileId = "profile-1",
         transferDetails = transferDetails,
         status = status,
@@ -274,8 +272,8 @@ class FinancialReportEngineTest {
         )
         val largeAmount = 500_000_000_000L // 5 billion INR in paise
         val accounts = listOf(
-            Account("a1", "p1", null, OwnershipType.PERSONAL, "Vault", AccountType.BANK, Currency.INR, largeAmount, largeAmount, false, 1000L),
-            Account("a2", "p1", null, OwnershipType.PERSONAL, "Card", AccountType.CREDIT_CARD, Currency.INR, 0L, -25_000L, false, 1000L)
+            Account("a1", "p1", "Vault", AccountType.BANK, Currency.INR, largeAmount, largeAmount, false, 1000L),
+            Account("a2", "p1", "Card", AccountType.CREDIT_CARD, Currency.INR, 0L, -25_000L, false, 1000L)
         )
         val transactions = listOf(
             tx("big-inc", TransactionType.INCOME, largeAmount, dateMs = epochAt(2026, 6, 1))

@@ -29,7 +29,6 @@ import androidx.compose.ui.unit.dp
 import com.walletq.core.designsystem.Dimensions
 import com.walletq.core.model.Account
 import com.walletq.core.model.Category
-import com.walletq.core.model.OwnershipType
 import com.walletq.core.model.TransactionType
 import com.walletq.feature.activity.TransactionFormState
 
@@ -41,7 +40,6 @@ fun AddTransactionSheet(
     filteredCategories: List<Category>,
     onDismiss: () -> Unit,
     onTypeChanged: (TransactionType) -> Unit,
-    onOwnershipContextChanged: (OwnershipType) -> Unit,
     onAccountSelected: (String) -> Unit,
     onAmountChanged: (String) -> Unit,
     onCategorySelected: (String) -> Unit,
@@ -52,8 +50,6 @@ fun AddTransactionSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val selectedAccount = accounts.find { it.id == formState.selectedAccountId }
-    val scopedAccounts = accounts.filter { it.ownershipType == formState.ownershipContext }
-        .ifEmpty { accounts }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -86,24 +82,6 @@ fun AddTransactionSheet(
                 }
             }
 
-            // Ownership Context
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(Dimensions.spaceSmall),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                OwnershipType.entries.forEach { ownership ->
-                    val hasMatchingAccounts = accounts.any { it.ownershipType == ownership }
-                    FilterChip(
-                        selected = formState.ownershipContext == ownership,
-                        onClick = { onOwnershipContextChanged(ownership) },
-                        enabled = hasMatchingAccounts || accounts.isEmpty(),
-                        label = {
-                            Text(if (ownership == OwnershipType.PERSONAL) "Personal" else "Household")
-                        }
-                    )
-                }
-            }
-
             if (accounts.isEmpty()) {
                 Surface(
                     shape = MaterialTheme.shapes.medium,
@@ -122,7 +100,7 @@ fun AddTransactionSheet(
             // Account Selector
             AccountSelectorDropdown(
                 label = "Account",
-                accounts = scopedAccounts,
+                accounts = accounts,
                 selectedAccountId = formState.selectedAccountId,
                 onAccountSelected = onAccountSelected
             )

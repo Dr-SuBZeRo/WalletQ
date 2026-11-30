@@ -33,10 +33,6 @@ class CategoryRepositoryImpl @Inject constructor(
         return categoryDao.observeByProfile(profileId).map { list -> list.map { it.toDomain() } }
     }
 
-    override fun getCategoriesByHousehold(householdId: String): Flow<List<Category>> {
-        return categoryDao.observeByHousehold(householdId).map { list -> list.map { it.toDomain() } }
-    }
-
     override suspend fun getCategoryById(id: String): Category? {
         return categoryDao.getById(id)?.toDomain()
     }
@@ -44,13 +40,12 @@ class CategoryRepositoryImpl @Inject constructor(
     override suspend fun createCategory(category: Category): Result<Unit> = runCatching {
         require(category.name.isNotBlank()) { "Category name cannot be blank." }
         if (category.isSystemCategory) {
-            require(category.profileId == null && category.householdId == null) {
-                "System category must not specify a profileId or householdId."
+            require(category.profileId == null) {
+                "System category must not specify a profileId."
             }
         } else {
-            require((category.profileId != null && category.householdId == null) ||
-                    (category.profileId == null && category.householdId != null)) {
-                "Custom category must belong to either a profile or a household, not both or neither."
+            require(category.profileId != null) {
+                "Custom category must belong to a profile."
             }
         }
         categoryDao.insert(category.toEntity())

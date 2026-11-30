@@ -5,12 +5,6 @@ package com.walletq.core.model
  */
 enum class ProfileType(val displayName: String) {
     PERSONAL("Personal"),
-    HOUSEHOLD("Household"),
     BUSINESS("Business"),
-    CUSTOM("Custom");
-
-    fun toOwnershipType(): OwnershipType = when (this) {
-        HOUSEHOLD -> OwnershipType.HOUSEHOLD
-        PERSONAL, BUSINESS, CUSTOM -> OwnershipType.PERSONAL
-    }
+    CUSTOM("Custom")
 }

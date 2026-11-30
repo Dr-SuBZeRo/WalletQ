@@ -16,9 +16,7 @@ class BudgetCalculationEngineTest {
         allocations: List<BudgetCategoryAllocation> = emptyList(),
         allocatedMinor: Long = 100000L,
         currency: Currency = Currency.INR,
-        ownershipType: OwnershipType = OwnershipType.PERSONAL,
-        profileId: String? = "profile-1",
-        householdId: String? = null
+        profileId: String = "profile-1"
     ) = Budget(
         id = "budget-1",
         name = "Feb Budget",
@@ -27,9 +25,7 @@ class BudgetCalculationEngineTest {
         endDateEpochMs = feb2024Boundaries.second,
         currency = currency,
         allocatedAmountMinorUnits = allocatedMinor,
-        ownershipType = ownershipType,
         profileId = profileId,
-        householdId = householdId,
         createdAtEpochMs = feb2024Boundaries.first,
         updatedAtEpochMs = feb2024Boundaries.first,
         categoryAllocations = allocations
@@ -42,9 +38,7 @@ class BudgetCalculationEngineTest {
         categoryId: String? = "cat-food",
         currency: Currency = Currency.INR,
         status: TransactionStatus = TransactionStatus.POSTED,
-        ownershipType: OwnershipType = OwnershipType.PERSONAL,
         profileId: String = "profile-1",
-        householdId: String? = null,
         originalTransactionId: String? = null,
         reversalTransactionId: String? = null
     ) = Transaction(
@@ -55,9 +49,7 @@ class BudgetCalculationEngineTest {
         categoryId = categoryId,
         transactionDateEpochMs = dateMs,
         description = "Tx $id",
-        ownershipType = ownershipType,
         ownerProfileId = profileId,
-        householdId = householdId,
         status = status,
         originalTransactionId = originalTransactionId,
         reversalTransactionId = reversalTransactionId,

@@ -11,14 +11,14 @@
 
 ## 1. Architectural Philosophy & Principles
 
-WalletQ is engineered as a privacy-first, offline-first personal and household financial management platform. 
+WalletQ is engineered as a privacy-first, offline-first personal and multi-profile financial management platform. WalletQ currently uses independent financial profiles. Shared household management and cross-profile financial sharing are outside the current product scope.
 
 The software architecture is governed by five core tenets:
 1. **Uncompromising Privacy:** Financial data is personal and sensitive. WalletQ requires zero accounts, zero phone numbers, and has zero analytics or tracking SDKs. It does not declare or use the `android.permission.INTERNET` permission.
 2. **Single Source of Truth (SSOT):** The local SQLite/Room database (`walletq.db`) is the sole authoritative state of truth on the device.
 3. **Clean Architecture & Unidirectional Data Flow (UDF):**
    - **Presentation Layer (Jetpack Compose):** Consumes immutable UI state streams and dispatches user intentions as events. Contains zero financial calculation or database access logic.
-   - **Domain Layer (Kotlin):** Pure business entities (`Transaction`, `LedgerEntry`, `TransferDetails`, `Category`, `Money`, `Currency`, `OwnershipType`, `HouseholdRole`, `Household`, `HouseholdMember`, `Account`, `Profile`, `ExchangeRate`, `LedgerEngine`) completely isolated from Android SDK dependencies.
+   - **Domain Layer (Kotlin):** Pure business entities (`Transaction`, `LedgerEntry`, `TransferDetails`, `Category`, `Money`, `Currency`, `Account`, `Profile`, `ProfileType`, `ExchangeRate`, `LedgerEngine`) completely isolated from Android SDK dependencies.
    - **Data Layer (Room + DataStore):** Concrete implementations of persistence, schema definitions, DAOs, indices, atomic transaction runner, and preference management.
    - **Repository Layer:** Mediates between Domain and Data layers, coordinating `LedgerEngine` domain validation, double-entry ledger persistence, balance projection, and atomic transaction boundaries.
 4. **Deterministic Financial Math:** Monetary amounts are stored as exact 64-bit signed integers representing minor units, entirely avoiding binary floating-point round-off errors.
@@ -47,15 +47,15 @@ The software architecture is governed by five core tenets:
 |                        Domain Layer                         |
 |     Financial Ledger Engine (LedgerEngine, Transaction,      |
 |    LedgerEntry, TransferDetails, Reversal/Replacement,      |
-|     Category, Money, Currency, Household, HouseholdMember)  |
+|              Category, Money, Currency, Profile)             |
 +------------------------------+------------------------------+
                                ^
                                |
 +-------------------------------------------------------------+
 |                         Data Layer                          |
-| Room Database (Version 6), TransactionRunner, DAOs:         |
+| Room Database (Version 7), TransactionRunner, DAOs:         |
 | (TransactionDao, LedgerDao, CategoryDao, AccountDao,        |
-|  ProfileDao, HouseholdDao, CurrencyDao, ExchangeRateDao)    |
+|  ProfileDao, BudgetDao, CurrencyDao, ExchangeRateDao)       |
 | DataStore Preferences                                       |
 +------------------------------+------------------------------+
                                |
@@ -77,13 +77,13 @@ The core domain layer encapsulates all double-entry and ledger logic in pure Kot
 - **`Transaction`**: Immutable business event capturing income, expenses, or transfers with positive magnitude `amount: Money`, ownership scope, and lifecycle status (`POSTED`, `REVERSED`).
 - **`LedgerEntry`**: Atomic credit/debit record affecting a single account with signed minor units (`+` for CREDIT, `-` for DEBIT).
 - **`TransferDetails`**: Encapsulates destination account, destination amount, applied exchange rate, and rate reference for both same-currency and cross-currency transfers.
-- **`Category`**: Domain classification model for transactions, supporting predefined system categories as well as personal and household user-defined categories.
+- **`Category`**: Domain classification model for transactions, supporting predefined system categories as well as profile-scoped user-defined categories.
 - **`LedgerEngine`**: Pure domain service responsible for:
   - Transaction semantic validation.
   - Generating double-entry ledger entries.
   - Deriving account balances with overflow prevention (`Math.addExact`).
   - Generating transaction reversals and replacements while preserving audit trails.
-  - Enforcing personal vs. household boundary isolation.
+  - Enforcing strict profile boundary isolation.
 
 ---
 
@@ -103,11 +103,10 @@ The persistence and repository layer connects the pure domain engine to Room:
 
 3. **Repository Implementations:**
    - `TransactionRepositoryImpl`: Validates business rules via `LedgerEngine`, persists transactions and ledger entries, updates account balances atomically, and handles reversals and replacements.
-   - `CategoryRepositoryImpl`: Validates category ownership boundaries (system vs personal vs household), handles archival, and prevents physical deletion of categories referenced by posted transactions.
+   - `CategoryRepositoryImpl`: Validates category profile boundaries (system vs profile-scoped), handles archival, and prevents physical deletion of categories referenced by posted transactions.
 
 4. **Schema Migrations:**
-   - `MIGRATION_1_2`: Introduced `households`, `household_members`, `exchange_rates`, and reconstructed `accounts`.
-   - `MIGRATION_2_3`: Introduces `categories`, `transactions`, `ledger_entries`, creates indices, and pre-populates default system categories idempotently without altering existing financial data.
+   - `MIGRATION_1_2` through `MIGRATION_6_7`: Non-destructive migrations up to Room Version 7 (`MIGRATION_6_7` migrates legacy household records to independent profiles and drops `households` and `household_members`).
 
 ---
 
@@ -116,7 +115,7 @@ The persistence and repository layer connects the pure domain engine to Room:
 The presentation layer connects `TransactionRepository`, `CategoryRepository`, and Room DAOs to Material 3 Jetpack Compose interfaces:
 
 1. **`TransactionViewModel` (`@HiltViewModel`):**
-   - Combines reactive `Flow` streams from `TransactionRepository`, `CategoryRepository`, `AccountDao`, `ProfileDao`, and `HouseholdDao` into an immutable `StateFlow<ActivityUiState>`.
+   - Combines reactive `Flow` streams from `TransactionRepository`, `CategoryRepository`, `AccountDao`, and `ProfileDao` into an immutable `StateFlow<ActivityUiState>`.
    - Manages `TransactionFormState` (Income/Expense) and `TransferFormState` (Same-Currency and Cross-Currency).
    - Uses `MoneyInputParser` (`BigDecimal`) to validate currency-specific decimal precision without `Float` or `Double`.
    - Enforces duplicate submission prevention (`isSubmitting`) and coordinates reversals via `TransactionRepository.reverseTransaction`.
@@ -136,7 +135,7 @@ The presentation layer connects `TransactionRepository`, `CategoryRepository`, a
    - `AccountType` exposes stable enum identifiers (`CASH`, `BANK`, `SAVINGS`, `CREDIT_CARD`, `INVESTMENT`, `OTHER`) with display labels.
 
 2. **Repository & Ledger Integrity (`AccountRepository`, `AccountRepositoryImpl`):**
-   - Enforces ownership boundaries (Personal vs Household membership verification) and duplicate account name prevention within each ownership scope.
+   - Enforces profile boundaries (`account.profileId`) and duplicate account name prevention within each profile.
    - Preserves `initialBalanceMinorUnits` and `openingBalanceDateEpochMs` on descriptive edits (`updateAccountDetails`).
    - Provides auditable balance corrections (`adjustBalance`) that record `"Opening balance adjustment"` transactions and ledger entries instead of mutating historical records.
    - Prevents physical deletion of accounts with financial history (`deleteAccount`), enforces ledger-projection consistency before archiving (`archiveAccount`), and excludes archived accounts from new transaction selectors while keeping them visible in historical transaction views.
@@ -160,7 +159,7 @@ The presentation layer connects `TransactionRepository`, `CategoryRepository`, a
    - `BudgetEntity` (`budgets`) and `BudgetCategoryAllocationEntity` (`budget_category_allocations`) with unique composite index `(budgetId, categoryId)`.
    - `BudgetCalculationEngine`: Pure Kotlin spending engine computing allocated, actual spending, remaining, percentage consumed, and over-budget amounts across exact monthly boundaries.
 2. **Repository & Presentation (`com.walletq.feature.budgets`):**
-   - `BudgetRepository` / `BudgetRepositoryImpl`: Validates currency, positive minor-unit limits, expense-only non-duplicate categories, and personal/household authorization.
+   - `BudgetRepository` / `BudgetRepositoryImpl`: Validates currency, positive minor-unit limits, expense-only non-duplicate categories, and profile authorization.
    - `BudgetViewModel` & `BudgetsScreen` (accessible as a secondary destination from `MoreScreen`, preserving the 5 primary navigation tabs).
 
 ---
@@ -183,10 +182,10 @@ The presentation layer connects `TransactionRepository`, `CategoryRepository`, a
 
 ## 10. Navigation Architecture, Profiles & Onboarding (Phase B3)
 
-1. **Profile Architecture & Schema v6 (`MIGRATION_5_6`):**
-   - `ProfileType` (`PERSONAL`, `HOUSEHOLD`, `BUSINESS`, `CUSTOM`) with `customTypeLabel`, `description`, `defaultCurrencyCode`, and `updatedAtEpochMs`.
+1. **Profile Architecture & Schemas v6 → v7 (`MIGRATION_5_6`, `MIGRATION_6_7`):**
+   - `ProfileType` (`PERSONAL`, `BUSINESS`, `CUSTOM`) with `customTypeLabel`, `description`, `defaultCurrencyCode`, and `updatedAtEpochMs`.
    - `DatabaseCallback.onCreate` no longer seeds a placeholder `default-personal` profile on fresh installs; existing installations with persisted profiles automatically skip onboarding.
-   - `ProfileRepository` / `ProfileRepositoryImpl` manage transactional profile creation (including `HouseholdEntity` + `HouseholdMemberEntity` for `HOUSEHOLD` profiles), switching, editing, and history-safe deletion guards.
+   - `ProfileRepository` / `ProfileRepositoryImpl` manage transactional independent profile creation, switching, editing, and history-safe deletion guards.
 2. **First-Launch Onboarding (`com.walletq.feature.onboarding`):**
    - 5-step offline-first flow: Welcome → Choose Profile Type → Profile Details → Optional Initial Account → Completion (`"Your WalletQ is ready."`), persisting `onboardingCompleted` in DataStore only after profile creation succeeds.
 3. **Navigation & Side Drawer (`WalletQApp.kt`, `WalletQBottomBar.kt`, `WalletQDrawerContent.kt`):**

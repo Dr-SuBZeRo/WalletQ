@@ -7,7 +7,6 @@ import com.walletq.core.database.dao.BudgetWithAllocations
 import com.walletq.core.database.dao.CategoryDao
 import com.walletq.core.database.dao.CurrencyDao
 import com.walletq.core.database.dao.ExchangeRateDao
-import com.walletq.core.database.dao.HouseholdDao
 import com.walletq.core.database.dao.LedgerDao
 import com.walletq.core.database.dao.ProfileCleanupDao
 import com.walletq.core.database.dao.ProfileDao
@@ -18,8 +17,6 @@ import com.walletq.core.database.entity.BudgetEntity
 import com.walletq.core.database.entity.CategoryEntity
 import com.walletq.core.database.entity.CurrencyEntity
 import com.walletq.core.database.entity.ExchangeRateEntity
-import com.walletq.core.database.entity.HouseholdEntity
-import com.walletq.core.database.entity.HouseholdMemberEntity
 import com.walletq.core.database.entity.LedgerEntryEntity
 import com.walletq.core.database.entity.ProfileEntity
 import com.walletq.core.database.entity.TransactionEntity
@@ -34,7 +31,6 @@ import com.walletq.core.model.AccountType
 import com.walletq.core.model.Currency
 import com.walletq.core.model.LedgerEngine
 import com.walletq.core.model.LedgerEntryType
-import com.walletq.core.model.OwnershipType
 import com.walletq.core.model.ProfileType
 import com.walletq.core.model.ReconciliationStatus
 import com.walletq.core.model.ThemeMode
@@ -99,15 +95,11 @@ class DebugDemoDataManagerTest {
         override suspend fun delete(account: AccountEntity) { accounts.value = accounts.value - account.id }
         override suspend fun getById(id: String): AccountEntity? = accounts.value[id]
         override fun getAccountsByProfileFlow(profileId: String): Flow<List<AccountEntity>> = accounts.map { m -> m.values.filter { it.profileId == profileId && !it.isArchived } }
-        override fun getAccountsByHouseholdFlow(householdId: String): Flow<List<AccountEntity>> = accounts.map { m -> m.values.filter { it.householdId == householdId && !it.isArchived } }
-        override fun getPersonalAccountsByProfileFlow(profileId: String): Flow<List<AccountEntity>> = accounts.map { m -> m.values.filter { it.profileId == profileId && it.ownershipType == OwnershipType.PERSONAL && !it.isArchived } }
         override fun getAllActiveAccountsFlow(): Flow<List<AccountEntity>> = accounts.map { m -> m.values.filter { !it.isArchived } }
         override fun observeAllAccountsFlow(): Flow<List<AccountEntity>> = accounts.map { it.values.toList() }
         override fun observeAccountByIdFlow(id: String): Flow<AccountEntity?> = accounts.map { it[id] }
-        override suspend fun findByNameInPersonalScope(profileId: String, name: String): AccountEntity? =
-            accounts.value.values.find { it.profileId == profileId && it.ownershipType == OwnershipType.PERSONAL && it.name.equals(name.trim(), ignoreCase = true) }
-        override suspend fun findByNameInHouseholdScope(householdId: String, name: String): AccountEntity? =
-            accounts.value.values.find { it.householdId == householdId && it.ownershipType == OwnershipType.HOUSEHOLD && it.name.equals(name.trim(), ignoreCase = true) }
+        override suspend fun findByNameInProfile(profileId: String, name: String): AccountEntity? =
+            accounts.value.values.find { it.profileId == profileId && it.name.equals(name.trim(), ignoreCase = true) }
         override suspend fun getCount(): Int = accounts.value.size
         override suspend fun updateCurrentBalance(id: String, balance: Long) {
             accounts.value[id]?.let { accounts.value = accounts.value + (id to it.copy(currentBalanceMinorUnits = balance)) }
@@ -134,7 +126,6 @@ class DebugDemoDataManagerTest {
         override fun observeByType(type: TransactionType): Flow<List<CategoryEntity>> = categories.map { m -> m.values.filter { it.transactionType == type } }
         override fun observeSystemCategories(): Flow<List<CategoryEntity>> = categories.map { m -> m.values.filter { it.isSystemCategory } }
         override fun observeByProfile(profileId: String): Flow<List<CategoryEntity>> = categories.map { m -> m.values.filter { it.profileId == profileId } }
-        override fun observeByHousehold(householdId: String): Flow<List<CategoryEntity>> = categories.map { m -> m.values.filter { it.householdId == householdId } }
         override suspend fun setArchived(id: String, isArchived: Boolean) {}
         override suspend fun getCount(): Int = categories.value.size
     }
@@ -149,7 +140,6 @@ class DebugDemoDataManagerTest {
         override fun observeAll(): Flow<List<TransactionEntity>> = txs.map { it.values.toList() }
         override fun observeByAccount(accountId: String): Flow<List<TransactionEntity>> = txs.map { m -> m.values.filter { it.sourceAccountId == accountId || it.destinationAccountId == accountId } }
         override fun observeByProfile(profileId: String): Flow<List<TransactionEntity>> = txs.map { m -> m.values.filter { it.profileId == profileId } }
-        override fun observeByHousehold(householdId: String): Flow<List<TransactionEntity>> = txs.map { m -> m.values.filter { it.householdId == householdId } }
         override fun observeByDateRange(startDateEpochMs: Long, endDateEpochMs: Long): Flow<List<TransactionEntity>> =
             txs.map { m -> m.values.filter { it.transactionDateEpochMs in startDateEpochMs..endDateEpochMs } }
         override fun observeByType(type: TransactionType): Flow<List<TransactionEntity>> = txs.map { m -> m.values.filter { it.transactionType == type } }
@@ -227,21 +217,6 @@ class DebugDemoDataManagerTest {
         }
     }
 
-    private class InMemoryHouseholdDao : HouseholdDao {
-        override suspend fun insert(household: HouseholdEntity) {}
-        override suspend fun insertMember(member: HouseholdMemberEntity) {}
-        override suspend fun update(household: HouseholdEntity) {}
-        override suspend fun delete(household: HouseholdEntity) {}
-        override suspend fun deleteMember(householdId: String, profileId: String) {}
-        override suspend fun getById(id: String): HouseholdEntity? = null
-        override fun getAllHouseholdsFlow(): Flow<List<HouseholdEntity>> = flowOf(emptyList())
-        override fun getMembersForHouseholdFlow(householdId: String): Flow<List<HouseholdMemberEntity>> = flowOf(emptyList())
-        override suspend fun getMembersForHousehold(householdId: String): List<HouseholdMemberEntity> = emptyList()
-        override fun getHouseholdsForProfileFlow(profileId: String): Flow<List<HouseholdEntity>> = flowOf(emptyList())
-        override suspend fun getMemberCount(householdId: String): Int = 0
-        override suspend fun getHouseholdCount(): Int = 0
-    }
-
     private class InMemoryExchangeRateDao : ExchangeRateDao {
         override suspend fun insert(rate: ExchangeRateEntity) {}
         override suspend fun insertAll(rates: List<ExchangeRateEntity>) {}
@@ -280,7 +255,6 @@ class DebugDemoDataManagerTest {
         transactionDao = InMemoryTransactionDao()
         ledgerDao = InMemoryLedgerDao()
         budgetDao = InMemoryBudgetDao()
-        val householdDao = InMemoryHouseholdDao()
         val cleanupDao = InMemoryProfileCleanupDao(accountDao, transactionDao, ledgerDao, budgetDao)
         prefs = InMemoryPrefs()
 
@@ -290,8 +264,6 @@ class DebugDemoDataManagerTest {
             AccountEntity(
                 id = "user-acc-1",
                 profileId = "user-profile",
-                householdId = null,
-                ownershipType = OwnershipType.PERSONAL,
                 name = "User Main Bank",
                 type = AccountType.BANK,
                 currencyCode = "INR",
@@ -303,10 +275,10 @@ class DebugDemoDataManagerTest {
             )
         )
 
-        val accountRepo = AccountRepositoryImpl(runner, accountDao, profileDao, householdDao, currencyDao, transactionDao, ledgerDao)
+        val accountRepo = AccountRepositoryImpl(runner, accountDao, profileDao, currencyDao, transactionDao, ledgerDao)
         val categoryRepo = CategoryRepositoryImpl(categoryDao, transactionDao)
-        val txRepo = TransactionRepositoryImpl(runner, transactionDao, ledgerDao, accountDao, categoryDao, householdDao)
-        val budgetRepo = BudgetRepositoryImpl(runner, budgetDao, categoryDao, currencyDao, profileDao, householdDao)
+        val txRepo = TransactionRepositoryImpl(runner, transactionDao, ledgerDao, accountDao, categoryDao)
+        val budgetRepo = BudgetRepositoryImpl(runner, budgetDao, categoryDao, currencyDao, profileDao)
 
         manager = DebugDemoDataManager(
             transactionRunner = runner,

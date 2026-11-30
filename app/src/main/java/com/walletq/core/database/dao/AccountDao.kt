@@ -27,12 +27,6 @@ interface AccountDao {
     @Query("SELECT * FROM accounts WHERE profileId = :profileId AND isArchived = 0 ORDER BY name ASC")
     fun getAccountsByProfileFlow(profileId: String): Flow<List<AccountEntity>>
 
-    @Query("SELECT * FROM accounts WHERE householdId = :householdId AND isArchived = 0 ORDER BY name ASC")
-    fun getAccountsByHouseholdFlow(householdId: String): Flow<List<AccountEntity>>
-
-    @Query("SELECT * FROM accounts WHERE profileId = :profileId AND ownershipType = 'PERSONAL' AND isArchived = 0 ORDER BY name ASC")
-    fun getPersonalAccountsByProfileFlow(profileId: String): Flow<List<AccountEntity>>
-
     @Query("SELECT * FROM accounts WHERE isArchived = 0 ORDER BY name ASC")
     fun getAllActiveAccountsFlow(): Flow<List<AccountEntity>>
 
@@ -42,11 +36,8 @@ interface AccountDao {
     @Query("SELECT * FROM accounts WHERE id = :id")
     fun observeAccountByIdFlow(id: String): Flow<AccountEntity?>
 
-    @Query("SELECT * FROM accounts WHERE profileId = :profileId AND ownershipType = 'PERSONAL' AND LOWER(TRIM(name)) = LOWER(TRIM(:name)) LIMIT 1")
-    suspend fun findByNameInPersonalScope(profileId: String, name: String): AccountEntity?
-
-    @Query("SELECT * FROM accounts WHERE householdId = :householdId AND ownershipType = 'HOUSEHOLD' AND LOWER(TRIM(name)) = LOWER(TRIM(:name)) LIMIT 1")
-    suspend fun findByNameInHouseholdScope(householdId: String, name: String): AccountEntity?
+    @Query("SELECT * FROM accounts WHERE profileId = :profileId AND LOWER(TRIM(name)) = LOWER(TRIM(:name)) LIMIT 1")
+    suspend fun findByNameInProfile(profileId: String, name: String): AccountEntity?
 
     @Query("SELECT COUNT(*) FROM accounts")
     suspend fun getCount(): Int

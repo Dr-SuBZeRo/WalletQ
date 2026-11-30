@@ -9,7 +9,6 @@ interface CategoryRepository {
     fun getActiveCategories(): Flow<List<Category>>
     fun getCategoriesByType(type: TransactionType): Flow<List<Category>>
     fun getCategoriesByProfile(profileId: String): Flow<List<Category>>
-    fun getCategoriesByHousehold(householdId: String): Flow<List<Category>>
     suspend fun getCategoryById(id: String): Category?
     suspend fun createCategory(category: Category): Result<Unit>
     suspend fun updateCategory(category: Category): Result<Unit>

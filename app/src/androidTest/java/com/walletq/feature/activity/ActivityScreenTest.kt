@@ -10,7 +10,6 @@ import com.walletq.core.model.AccountType
 import com.walletq.core.model.Category
 import com.walletq.core.model.Currency
 import com.walletq.core.model.Money
-import com.walletq.core.model.OwnershipType
 import com.walletq.core.model.Transaction
 import com.walletq.core.model.TransactionStatus
 import com.walletq.core.model.TransactionType
@@ -35,7 +34,6 @@ class ActivityScreenTest {
                     transferFormState = TransferFormState(),
                     filteredCategories = emptyList(),
                     onSearchQueryChanged = {},
-                    onOwnershipFilterChanged = {},
                     onTypeFilterChanged = {},
                     onAccountFilterChanged = {},
                     onDateRangeFilterChanged = {},
@@ -46,7 +44,6 @@ class ActivityScreenTest {
                     onDismissSheet = {},
                     onSnackbarShown = {},
                     onFormTypeChanged = {},
-                    onFormOwnershipContextChanged = {},
                     onFormAccountSelected = {},
                     onFormAmountChanged = {},
                     onFormCategorySelected = {},
@@ -76,8 +73,6 @@ class ActivityScreenTest {
         val account = Account(
             id = "acc-1",
             profileId = "default-personal",
-            householdId = null,
-            ownershipType = OwnershipType.PERSONAL,
             name = "Wallet Cash",
             type = AccountType.CASH,
             currency = Currency.INR,
@@ -102,7 +97,6 @@ class ActivityScreenTest {
             categoryId = "cat-food",
             transactionDateEpochMs = System.currentTimeMillis(),
             description = "Morning Coffee",
-            ownershipType = OwnershipType.PERSONAL,
             ownerProfileId = "default-personal",
             status = TransactionStatus.REVERSED,
             createdAtEpochMs = 1000L,
@@ -129,7 +123,6 @@ class ActivityScreenTest {
                     transferFormState = TransferFormState(),
                     filteredCategories = listOf(category),
                     onSearchQueryChanged = {},
-                    onOwnershipFilterChanged = {},
                     onTypeFilterChanged = {},
                     onAccountFilterChanged = {},
                     onDateRangeFilterChanged = {},
@@ -140,7 +133,6 @@ class ActivityScreenTest {
                     onDismissSheet = {},
                     onSnackbarShown = {},
                     onFormTypeChanged = {},
-                    onFormOwnershipContextChanged = {},
                     onFormAccountSelected = {},
                     onFormAmountChanged = {},
                     onFormCategorySelected = {},

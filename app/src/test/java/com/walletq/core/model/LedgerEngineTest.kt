@@ -15,20 +15,15 @@ class LedgerEngineTest {
     private lateinit var personalAccountCashInr: Account
     private lateinit var personalAccountUsd: Account
     private lateinit var personalAccountJpy: Account
-    private lateinit var householdAccountInr: Account
     private lateinit var otherPersonAccountInr: Account
-    private lateinit var otherHouseholdAccountInr: Account
 
     private lateinit var accountsMap: Map<String, Account>
-    private lateinit var householdMembers: List<HouseholdMember>
 
     @Before
     fun setUp() {
         personalAccountInr = Account(
             id = "acc-personal-bank-inr",
             profileId = "profile-1",
-            householdId = null,
-            ownershipType = OwnershipType.PERSONAL,
             name = "Personal Bank INR",
             type = AccountType.BANK,
             currency = Currency.INR,
@@ -41,8 +36,6 @@ class LedgerEngineTest {
         personalAccountCashInr = Account(
             id = "acc-personal-cash-inr",
             profileId = "profile-1",
-            householdId = null,
-            ownershipType = OwnershipType.PERSONAL,
             name = "Personal Cash INR",
             type = AccountType.CASH,
             currency = Currency.INR,
@@ -55,8 +48,6 @@ class LedgerEngineTest {
         personalAccountUsd = Account(
             id = "acc-personal-usd",
             profileId = "profile-1",
-            householdId = null,
-            ownershipType = OwnershipType.PERSONAL,
             name = "Personal USD Forex",
             type = AccountType.BANK,
             currency = Currency.USD,
@@ -69,8 +60,6 @@ class LedgerEngineTest {
         personalAccountJpy = Account(
             id = "acc-personal-jpy",
             profileId = "profile-1",
-            householdId = null,
-            ownershipType = OwnershipType.PERSONAL,
             name = "Personal JPY Cash",
             type = AccountType.CASH,
             currency = Currency.JPY,
@@ -80,25 +69,9 @@ class LedgerEngineTest {
             createdAtEpochMs = 1700000000000L
         )
 
-        householdAccountInr = Account(
-            id = "acc-household-inr",
-            profileId = "profile-1",
-            householdId = "hh-1",
-            ownershipType = OwnershipType.HOUSEHOLD,
-            name = "Joint Household Bank",
-            type = AccountType.BANK,
-            currency = Currency.INR,
-            initialBalanceMinorUnits = 500000L, // ₹ 5,000.00
-            currentBalanceMinorUnits = 500000L,
-            isArchived = false,
-            createdAtEpochMs = 1700000000000L
-        )
-
         otherPersonAccountInr = Account(
             id = "acc-other-person-inr",
             profileId = "profile-2",
-            householdId = null,
-            ownershipType = OwnershipType.PERSONAL,
             name = "Friend's Personal Bank",
             type = AccountType.BANK,
             currency = Currency.INR,
@@ -108,34 +81,13 @@ class LedgerEngineTest {
             createdAtEpochMs = 1700000000000L
         )
 
-        otherHouseholdAccountInr = Account(
-            id = "acc-other-hh-inr",
-            profileId = "profile-2",
-            householdId = "hh-2",
-            ownershipType = OwnershipType.HOUSEHOLD,
-            name = "Other Household Bank",
-            type = AccountType.BANK,
-            currency = Currency.INR,
-            initialBalanceMinorUnits = 200000L,
-            currentBalanceMinorUnits = 200000L,
-            isArchived = false,
-            createdAtEpochMs = 1700000000000L
-        )
-
         accountsMap = listOf(
             personalAccountInr,
             personalAccountCashInr,
             personalAccountUsd,
             personalAccountJpy,
-            householdAccountInr,
-            otherPersonAccountInr,
-            otherHouseholdAccountInr
+            otherPersonAccountInr
         ).associateBy { it.id }
-
-        householdMembers = listOf(
-            HouseholdMember("hh-1", "profile-1", HouseholdRole.OWNER, 1700000000000L),
-            HouseholdMember("hh-2", "profile-2", HouseholdRole.OWNER, 1700000000000L)
-        )
     }
 
     @Test
@@ -147,7 +99,6 @@ class LedgerEngineTest {
             accountId = personalAccountInr.id,
             transactionDateEpochMs = 1700000010000L,
             description = "Monthly Freelance Dividend",
-            ownershipType = OwnershipType.PERSONAL,
             ownerProfileId = "profile-1",
             createdAtEpochMs = 1700000010000L,
             updatedAtEpochMs = 1700000010000L
@@ -179,7 +130,6 @@ class LedgerEngineTest {
             accountId = personalAccountInr.id,
             transactionDateEpochMs = 1700000020000L,
             description = "Grocery Store",
-            ownershipType = OwnershipType.PERSONAL,
             ownerProfileId = "profile-1",
             createdAtEpochMs = 1700000020000L,
             updatedAtEpochMs = 1700000020000L
@@ -214,7 +164,6 @@ class LedgerEngineTest {
             ),
             transactionDateEpochMs = 1700000030000L,
             description = "ATM Cash Withdrawal",
-            ownershipType = OwnershipType.PERSONAL,
             ownerProfileId = "profile-1",
             createdAtEpochMs = 1700000030000L,
             updatedAtEpochMs = 1700000030000L
@@ -269,7 +218,6 @@ class LedgerEngineTest {
             ),
             transactionDateEpochMs = 1700000040000L,
             description = "Fund USD Travel Wallet",
-            ownershipType = OwnershipType.PERSONAL,
             ownerProfileId = "profile-1",
             createdAtEpochMs = 1700000040000L,
             updatedAtEpochMs = 1700000040000L
@@ -315,7 +263,6 @@ class LedgerEngineTest {
             ),
             transactionDateEpochMs = 1700000050000L,
             description = "Exchange USD for Yen",
-            ownershipType = OwnershipType.PERSONAL,
             ownerProfileId = "profile-1",
             createdAtEpochMs = 1700000050000L,
             updatedAtEpochMs = 1700000050000L
@@ -359,7 +306,6 @@ class LedgerEngineTest {
             ),
             transactionDateEpochMs = historicalRate.timestampEpochMs,
             description = "Remittance from Forex at benchmark rate",
-            ownershipType = OwnershipType.PERSONAL,
             ownerProfileId = "profile-1",
             createdAtEpochMs = 1700000000000L,
             updatedAtEpochMs = 1700000000000L
@@ -378,7 +324,6 @@ class LedgerEngineTest {
             accountId = personalAccountInr.id,
             transactionDateEpochMs = 1700000000000L,
             description = "Illegal currency deposit",
-            ownershipType = OwnershipType.PERSONAL,
             ownerProfileId = "profile-1",
             createdAtEpochMs = 1700000000000L,
             updatedAtEpochMs = 1700000000000L
@@ -401,7 +346,6 @@ class LedgerEngineTest {
             accountId = personalAccountInr.id,
             transactionDateEpochMs = 1700000000000L,
             description = "Zero deposit",
-            ownershipType = OwnershipType.PERSONAL,
             ownerProfileId = "profile-1",
             createdAtEpochMs = 1700000000000L,
             updatedAtEpochMs = 1700000000000L
@@ -436,7 +380,6 @@ class LedgerEngineTest {
             ),
             transactionDateEpochMs = 1700000000000L,
             description = "Self loop",
-            ownershipType = OwnershipType.PERSONAL,
             ownerProfileId = "profile-1",
             createdAtEpochMs = 1700000000000L,
             updatedAtEpochMs = 1700000000000L
@@ -475,7 +418,6 @@ class LedgerEngineTest {
             accountId = personalAccountInr.id,
             transactionDateEpochMs = 1700000000000L,
             description = "Accidental bonus deposit",
-            ownershipType = OwnershipType.PERSONAL,
             ownerProfileId = "profile-1",
             createdAtEpochMs = 1700000000000L,
             updatedAtEpochMs = 1700000000000L
@@ -512,7 +454,6 @@ class LedgerEngineTest {
             accountId = personalAccountInr.id,
             transactionDateEpochMs = 1700000000000L,
             description = "Defective merchandise",
-            ownershipType = OwnershipType.PERSONAL,
             ownerProfileId = "profile-1",
             createdAtEpochMs = 1700000000000L,
             updatedAtEpochMs = 1700000000000L
@@ -550,7 +491,6 @@ class LedgerEngineTest {
             ),
             transactionDateEpochMs = 1700000000000L,
             description = "Incorrect withdrawal",
-            ownershipType = OwnershipType.PERSONAL,
             ownerProfileId = "profile-1",
             createdAtEpochMs = 1700000000000L,
             updatedAtEpochMs = 1700000000000L
@@ -583,7 +523,6 @@ class LedgerEngineTest {
             accountId = personalAccountInr.id,
             transactionDateEpochMs = 1700000000000L,
             description = "Done",
-            ownershipType = OwnershipType.PERSONAL,
             ownerProfileId = "profile-1",
             status = TransactionStatus.REVERSED,
             createdAtEpochMs = 1700000000000L,
@@ -602,7 +541,6 @@ class LedgerEngineTest {
             accountId = personalAccountInr.id,
             transactionDateEpochMs = 1700000000000L,
             description = "Lunch typo",
-            ownershipType = OwnershipType.PERSONAL,
             ownerProfileId = "profile-1",
             createdAtEpochMs = 1700000000000L,
             updatedAtEpochMs = 1700000000000L
@@ -640,57 +578,31 @@ class LedgerEngineTest {
     }
 
     @Test
-    fun ownershipValidation_personalAccountRejectsHouseholdTransaction() {
+    fun profileValidation_rejectsMismatchedOwnerProfile() {
         val illegalTx = Transaction(
             id = "tx-leak-1",
             type = TransactionType.INCOME,
             amount = Money(1000L, Currency.INR),
-            accountId = personalAccountInr.id, // PERSONAL account
+            accountId = personalAccountInr.id, // profile-1
             transactionDateEpochMs = 1700000000000L,
-            description = "Leak",
-            ownershipType = OwnershipType.HOUSEHOLD, // Claimed as HOUSEHOLD!
-            ownerProfileId = "profile-1",
-            householdId = "hh-1",
+            description = "Cross-profile leak",
+            ownerProfileId = "profile-2",
             createdAtEpochMs = 1700000000000L,
             updatedAtEpochMs = 1700000000000L
         )
 
         try {
             LedgerEngine.validateTransaction(illegalTx, accountsMap)
-            fail("Expected IllegalArgumentException for personal account with household transaction")
+            fail("Expected IllegalArgumentException for mismatched ownerProfileId")
         } catch (e: IllegalArgumentException) {
-            assertTrue(e.message?.contains("household transaction on a personal account") == true)
+            assertTrue(e.message?.contains("profile") == true)
         }
     }
 
     @Test
-    fun ownershipValidation_householdAccountRejectsPersonalTransaction() {
-        val illegalTx = Transaction(
-            id = "tx-leak-2",
-            type = TransactionType.INCOME,
-            amount = Money(1000L, Currency.INR),
-            accountId = householdAccountInr.id, // HOUSEHOLD account
-            transactionDateEpochMs = 1700000000000L,
-            description = "Leak",
-            ownershipType = OwnershipType.PERSONAL, // Claimed as PERSONAL!
-            ownerProfileId = "profile-1",
-            householdId = null,
-            createdAtEpochMs = 1700000000000L,
-            updatedAtEpochMs = 1700000000000L
-        )
-
-        try {
-            LedgerEngine.validateTransaction(illegalTx, accountsMap)
-            fail("Expected IllegalArgumentException for household account with personal transaction")
-        } catch (e: IllegalArgumentException) {
-            assertTrue(e.message?.contains("personal transaction on a household account") == true)
-        }
-    }
-
-    @Test
-    fun ownershipValidation_personalTransferRejectsCrossIndividualTransfer() {
-        val crossPersonTransfer = Transaction(
-            id = "tx-cross-person",
+    fun profileValidation_transferRejectsCrossProfileTransfer() {
+        val crossProfileTransfer = Transaction(
+            id = "tx-cross-profile",
             type = TransactionType.TRANSFER,
             amount = Money(5000L, Currency.INR),
             accountId = personalAccountInr.id, // profile-1
@@ -699,86 +611,17 @@ class LedgerEngineTest {
                 destinationAmount = Money(5000L, Currency.INR)
             ),
             transactionDateEpochMs = 1700000000000L,
-            description = "Cross individual transfer",
-            ownershipType = OwnershipType.PERSONAL,
+            description = "Cross profile transfer",
             ownerProfileId = "profile-1",
             createdAtEpochMs = 1700000000000L,
             updatedAtEpochMs = 1700000000000L
         )
 
         try {
-            LedgerEngine.validateTransaction(crossPersonTransfer, accountsMap)
-            fail("Expected IllegalArgumentException for cross-person transfer")
+            LedgerEngine.validateTransaction(crossProfileTransfer, accountsMap)
+            fail("Expected IllegalArgumentException for cross-profile transfer")
         } catch (e: IllegalArgumentException) {
-            assertTrue(e.message?.contains("between different individuals") == true)
-        }
-    }
-
-    @Test
-    fun ownershipValidation_householdTransferRejectsCrossHouseholdTransfer() {
-        val crossHhTransfer = Transaction(
-            id = "tx-cross-hh",
-            type = TransactionType.TRANSFER,
-            amount = Money(5000L, Currency.INR),
-            accountId = householdAccountInr.id, // hh-1
-            transferDetails = TransferDetails(
-                destinationAccountId = otherHouseholdAccountInr.id, // hh-2
-                destinationAmount = Money(5000L, Currency.INR)
-            ),
-            transactionDateEpochMs = 1700000000000L,
-            description = "Cross household transfer",
-            ownershipType = OwnershipType.HOUSEHOLD,
-            ownerProfileId = "profile-1",
-            householdId = "hh-1",
-            createdAtEpochMs = 1700000000000L,
-            updatedAtEpochMs = 1700000000000L
-        )
-
-        try {
-            LedgerEngine.validateTransaction(crossHhTransfer, accountsMap)
-            fail("Expected IllegalArgumentException for cross-household transfer")
-        } catch (e: IllegalArgumentException) {
-            assertTrue(e.message?.contains("between different households") == true)
-        }
-    }
-
-    @Test
-    fun ownershipValidation_mixedTransferPermittedOnlyIfProfileIsMember() {
-        // Transfer from profile-1 Personal to hh-1 Household (profile-1 IS member of hh-1)
-        val validMixedTransfer = Transaction(
-            id = "tx-valid-mixed",
-            type = TransactionType.TRANSFER,
-            amount = Money(5000L, Currency.INR),
-            accountId = personalAccountInr.id, // profile-1
-            transferDetails = TransferDetails(
-                destinationAccountId = householdAccountInr.id, // hh-1
-                destinationAmount = Money(5000L, Currency.INR)
-            ),
-            transactionDateEpochMs = 1700000000000L,
-            description = "Contribution to household pool",
-            ownershipType = OwnershipType.PERSONAL,
-            ownerProfileId = "profile-1",
-            createdAtEpochMs = 1700000000000L,
-            updatedAtEpochMs = 1700000000000L
-        )
-
-        // Should pass
-        LedgerEngine.validateTransaction(validMixedTransfer, accountsMap, householdMembers)
-
-        // Transfer from profile-1 Personal to hh-2 Household (profile-1 is NOT member of hh-2)
-        val invalidMixedTransfer = validMixedTransfer.copy(
-            id = "tx-invalid-mixed",
-            transferDetails = TransferDetails(
-                destinationAccountId = otherHouseholdAccountInr.id, // hh-2
-                destinationAmount = Money(5000L, Currency.INR)
-            )
-        )
-
-        try {
-            LedgerEngine.validateTransaction(invalidMixedTransfer, accountsMap, householdMembers)
-            fail("Expected IllegalArgumentException when non-member contributes to household")
-        } catch (e: IllegalArgumentException) {
-            assertTrue(e.message?.contains("not an authorized member") == true)
+            assertTrue(e.message?.contains("between different profiles") == true)
         }
     }
 

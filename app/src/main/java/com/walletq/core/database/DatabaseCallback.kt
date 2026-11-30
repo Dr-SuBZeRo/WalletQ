@@ -4,8 +4,6 @@ import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.walletq.core.model.Category
 import com.walletq.core.model.Currency
-import com.walletq.core.model.HouseholdRole
-import com.walletq.core.model.OwnershipType
 
 /**
  * Room database callback ensuring SQLite foreign keys are enforced
@@ -40,8 +38,8 @@ class DatabaseCallback : RoomDatabase.Callback() {
                 """
                 INSERT OR IGNORE INTO categories (
                     id, name, transactionType, iconIdentifier, colorIdentifier,
-                    parentCategoryId, profileId, householdId, isSystemCategory, isArchived, createdAtEpochMs
-                ) VALUES (?, ?, ?, ?, ?, NULL, NULL, NULL, 1, 0, ?)
+                    parentCategoryId, profileId, isSystemCategory, isArchived, createdAtEpochMs
+                ) VALUES (?, ?, ?, ?, ?, NULL, NULL, 1, 0, ?)
                 """.trimIndent(),
                 arrayOf(
                     category.id,

@@ -1,7 +1,7 @@
 package com.walletq.core.model
 
 /**
- * Domain model representing a financial profile (Personal, Household, Business, or Custom).
+ * Domain model representing an independent financial profile (Personal, Business, or Custom).
  */
 data class Profile(
     val id: String,

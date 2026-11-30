@@ -3,7 +3,6 @@ package com.walletq.core.database.repository
 import com.walletq.core.database.TransactionRunner
 import com.walletq.core.database.dao.AccountDao
 import com.walletq.core.database.dao.CategoryDao
-import com.walletq.core.database.dao.HouseholdDao
 import com.walletq.core.database.dao.LedgerDao
 import com.walletq.core.database.dao.TransactionDao
 import com.walletq.core.database.mapper.toDomain
@@ -26,8 +25,7 @@ class TransactionRepositoryImpl @Inject constructor(
     private val transactionDao: TransactionDao,
     private val ledgerDao: LedgerDao,
     private val accountDao: AccountDao,
-    private val categoryDao: CategoryDao,
-    private val householdDao: HouseholdDao
+    private val categoryDao: CategoryDao
 ) : TransactionRepository {
 
     override suspend fun recordTransaction(transaction: Transaction): Result<Transaction> = runCatching {
@@ -56,14 +54,8 @@ class TransactionRepositoryImpl @Inject constructor(
             // 3. Validate category existence, archival status, type, and ownership
             validateCategoryForTransaction(transaction, sourceAccount)
 
-            // 4. Fetch household members for ownership validation (covers household & mixed transfers)
-            val targetHouseholdId = transaction.householdId ?: sourceAccount.householdId ?: destAccount?.householdId
-            val householdMembers = if (targetHouseholdId != null) {
-                householdDao.getMembersForHousehold(targetHouseholdId).map { it.toDomain() }
-            } else null
-
-            // 5. Pure Kotlin LedgerEngine validation
-            LedgerEngine.validateTransaction(transaction, accountsMap, householdMembers)
+            // 4. Pure Kotlin LedgerEngine validation
+            LedgerEngine.validateTransaction(transaction, accountsMap)
 
             // 6. Generate paired double-entry ledger records
             val ledgerEntries = LedgerEngine.generateLedgerEntries(transaction)
@@ -178,13 +170,8 @@ class TransactionRepositoryImpl @Inject constructor(
 
             validateCategoryForTransaction(replacement, sourceAccount)
 
-            val targetHouseholdId = replacement.householdId ?: sourceAccount.householdId ?: destAccount?.householdId
-            val householdMembers = if (targetHouseholdId != null) {
-                householdDao.getMembersForHousehold(targetHouseholdId).map { it.toDomain() }
-            } else null
-
             // Validate replacement
-            LedgerEngine.validateTransaction(replacement, accountsMap, householdMembers)
+            LedgerEngine.validateTransaction(replacement, accountsMap)
 
             val now = System.currentTimeMillis()
             val reversalTxId = UUID.randomUUID().toString()
@@ -255,10 +242,6 @@ class TransactionRepositoryImpl @Inject constructor(
         return transactionDao.observeByProfile(profileId).map { list -> list.map { it.toDomain() } }
     }
 
-    override fun getTransactionsByHousehold(householdId: String): Flow<List<Transaction>> {
-        return transactionDao.observeByHousehold(householdId).map { list -> list.map { it.toDomain() } }
-    }
-
     override fun getTransactionsByDateRange(startDateEpochMs: Long, endDateEpochMs: Long): Flow<List<Transaction>> {
         return transactionDao.observeByDateRange(startDateEpochMs, endDateEpochMs).map { list -> list.map { it.toDomain() } }
     }
@@ -315,17 +298,8 @@ class TransactionRepositoryImpl @Inject constructor(
             "Category '${category.name}' (${category.transactionType}) does not match transaction type (${transaction.type})."
         }
         if (!category.isSystemCategory) {
-            when (sourceAccount.ownershipType) {
-                com.walletq.core.model.OwnershipType.PERSONAL -> require(
-                    category.profileId == sourceAccount.profileId && category.householdId == null
-                ) {
-                    "Personal category '${category.name}' does not belong to account profile '${sourceAccount.profileId}'."
-                }
-                com.walletq.core.model.OwnershipType.HOUSEHOLD -> require(
-                    category.householdId != null && category.householdId == sourceAccount.householdId
-                ) {
-                    "Household category '${category.name}' does not belong to household '${sourceAccount.householdId}'."
-                }
+            require(category.profileId == sourceAccount.profileId) {
+                "Category '${category.name}' does not belong to account profile '${sourceAccount.profileId}'."
             }
         }
     }

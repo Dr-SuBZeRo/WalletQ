@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">WalletQ</string>
     <string name="developer_name">SuBZeRo</string>
-    <string name="app_tagline">Personal &amp; Household Money Management</string>
+    <string name="app_tagline">Offline-First Personal Money Management</string>
 
     <!-- Navigation Destinations -->
     <string name="nav_home">Home</string>

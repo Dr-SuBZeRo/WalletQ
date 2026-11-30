@@ -1,9 +1,6 @@
 package com.walletq.feature.accounts
 
-import com.walletq.core.database.dao.HouseholdDao
 import com.walletq.core.database.dao.ProfileDao
-import com.walletq.core.database.entity.HouseholdEntity
-import com.walletq.core.database.entity.HouseholdMemberEntity
 import com.walletq.core.database.entity.ProfileEntity
 import com.walletq.core.database.repository.AccountRepository
 import com.walletq.core.database.repository.TransactionRepository
@@ -15,14 +12,12 @@ import com.walletq.core.model.AccountType
 import com.walletq.core.model.Currency
 import com.walletq.core.model.LedgerEntry
 import com.walletq.core.model.Money
-import com.walletq.core.model.OwnershipType
 import com.walletq.core.model.ReplacementResult
 import com.walletq.core.model.ThemeMode
 import com.walletq.core.model.Transaction
 import com.walletq.core.model.TransactionStatus
 import com.walletq.core.model.TransactionType
 import com.walletq.core.model.UserPreferences
-import com.walletq.feature.activity.OwnershipFilter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -148,7 +143,6 @@ class AccountViewModelTest {
         override fun getTransactions(): Flow<List<Transaction>> = transactionsFlow
         override fun getTransactionsByAccount(accountId: String): Flow<List<Transaction>> = flowOf(emptyList())
         override fun getTransactionsByProfile(profileId: String): Flow<List<Transaction>> = flowOf(emptyList())
-        override fun getTransactionsByHousehold(householdId: String): Flow<List<Transaction>> = flowOf(emptyList())
         override fun getTransactionsByDateRange(startDateEpochMs: Long, endDateEpochMs: Long): Flow<List<Transaction>> = flowOf(emptyList())
         override fun getTransactionsByType(type: TransactionType): Flow<List<Transaction>> = flowOf(emptyList())
         override fun searchTransactions(query: String): Flow<List<Transaction>> = flowOf(emptyList())
@@ -156,22 +150,6 @@ class AccountViewModelTest {
         override fun getLedgerEntriesForTransaction(transactionId: String): Flow<List<LedgerEntry>> = flowOf(emptyList())
         override suspend fun calculateAccountBalance(accountId: String): Long = 0L
         override suspend fun calculateBalanceAtTimestamp(accountId: String, timestampEpochMs: Long): Long = 0L
-    }
-
-    private class FakeHouseholdDao : HouseholdDao {
-        val households = listOf(HouseholdEntity("hh-1", "Family", "Shared", 1000L))
-        override suspend fun insert(household: HouseholdEntity) {}
-        override suspend fun update(household: HouseholdEntity) {}
-        override suspend fun delete(household: HouseholdEntity) {}
-        override suspend fun insertMember(member: HouseholdMemberEntity) {}
-        override suspend fun deleteMember(householdId: String, profileId: String) {}
-        override suspend fun getById(id: String): HouseholdEntity? = households.firstOrNull { it.id == id }
-        override fun getAllHouseholdsFlow(): Flow<List<HouseholdEntity>> = flowOf(households)
-        override fun getMembersForHouseholdFlow(householdId: String): Flow<List<HouseholdMemberEntity>> = flowOf(emptyList())
-        override suspend fun getMembersForHousehold(householdId: String): List<HouseholdMemberEntity> = emptyList()
-        override fun getHouseholdsForProfileFlow(profileId: String): Flow<List<HouseholdEntity>> = flowOf(households)
-        override suspend fun getMemberCount(householdId: String): Int = 1
-        override suspend fun getHouseholdCount(): Int = 1
     }
 
     private class FakeProfileDao : ProfileDao {
@@ -209,7 +187,6 @@ class AccountViewModelTest {
         viewModel = AccountViewModel(
             accountRepository = accountRepository,
             transactionRepository = transactionRepository,
-            householdDao = FakeHouseholdDao(),
             profileDao = FakeProfileDao(),
             preferencesRepository = FakePreferencesRepository()
         )
@@ -227,10 +204,10 @@ class AccountViewModelTest {
         }
 
         accountRepository.accountsFlow.value = listOf(
-            Account("a1", "default-personal", null, OwnershipType.PERSONAL, "Bank INR", AccountType.BANK, Currency.INR, 100000L, 150000L, false, 1000L),
-            Account("a2", "default-personal", "hh-1", OwnershipType.HOUSEHOLD, "Cash INR", AccountType.CASH, Currency.INR, 50000L, 50000L, false, 1000L),
-            Account("a3", "default-personal", null, OwnershipType.PERSONAL, "Forex USD", AccountType.BANK, Currency.USD, 2000L, 2000L, false, 1000L),
-            Account("a4", "default-personal", null, OwnershipType.PERSONAL, "Old INR", AccountType.BANK, Currency.INR, 90000L, 90000L, true, 1000L)
+            Account("a1", "default-personal", "Bank INR", AccountType.BANK, Currency.INR, 100000L, 150000L, false, 1000L),
+            Account("a2", "default-personal", "Cash INR", AccountType.CASH, Currency.INR, 50000L, 50000L, false, 1000L),
+            Account("a3", "default-personal", "Forex USD", AccountType.BANK, Currency.USD, 2000L, 2000L, false, 1000L),
+            Account("a4", "default-personal", "Old INR", AccountType.BANK, Currency.INR, 90000L, 90000L, true, 1000L)
         )
 
         val state = viewModel.uiState.value
@@ -278,20 +255,20 @@ class AccountViewModelTest {
     }
 
     @Test
-    fun filters_filterByOwnershipTypeAndArchived() = runTest {
+    fun filters_filterByTypeAndArchived() = runTest {
         val job = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             viewModel.uiState.collect()
         }
 
         accountRepository.accountsFlow.value = listOf(
-            Account("a1", "default-personal", null, OwnershipType.PERSONAL, "Cash", AccountType.CASH, Currency.INR, 100L, 100L, false, 1000L),
-            Account("a2", "default-personal", "hh-1", OwnershipType.HOUSEHOLD, "Joint Bank", AccountType.BANK, Currency.INR, 200L, 200L, false, 1000L),
-            Account("a3", "default-personal", null, OwnershipType.PERSONAL, "Archived Card", AccountType.CREDIT_CARD, Currency.INR, 0L, 0L, true, 1000L)
+            Account("a1", "default-personal", "Cash", AccountType.CASH, Currency.INR, 100L, 100L, false, 1000L),
+            Account("a2", "default-personal", "Main Bank", AccountType.BANK, Currency.INR, 200L, 200L, false, 1000L),
+            Account("a3", "default-personal", "Archived Card", AccountType.CREDIT_CARD, Currency.INR, 0L, 0L, true, 1000L)
         )
 
         assertEquals(2, viewModel.uiState.value.accounts.size)
 
-        viewModel.onOwnershipFilterSelected(OwnershipFilter.HOUSEHOLD)
+        viewModel.onAccountTypeFilterSelected(AccountType.BANK)
         assertEquals(1, viewModel.uiState.value.accounts.size)
         assertEquals("a2", viewModel.uiState.value.accounts.first().id)
 
@@ -304,22 +281,20 @@ class AccountViewModelTest {
     }
 
     @Test
-    fun groupingAndProfileIsolation_excludesOtherProfilesAndNonMemberHouseholds() = runTest {
+    fun groupingAndProfileIsolation_excludesOtherProfiles() = runTest {
         val job = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             viewModel.uiState.collect()
         }
 
         accountRepository.accountsFlow.value = listOf(
-            Account("a1", "default-personal", null, OwnershipType.PERSONAL, "My Wallet", AccountType.CASH, Currency.INR, 100L, 100L, false, 1000L),
-            Account("a2", "default-personal", "hh-1", OwnershipType.HOUSEHOLD, "Family Bank", AccountType.BANK, Currency.INR, 200L, 200L, false, 1000L),
-            Account("a3", "other-profile", null, OwnershipType.PERSONAL, "Other Profile Cash", AccountType.CASH, Currency.INR, 500L, 500L, false, 1000L),
-            Account("a4", "default-personal", "hh-other", OwnershipType.HOUSEHOLD, "Foreign Household", AccountType.BANK, Currency.INR, 900L, 900L, false, 1000L)
+            Account("a1", "default-personal", "My Wallet", AccountType.CASH, Currency.INR, 100L, 100L, false, 1000L),
+            Account("a2", "default-personal", "Main Bank", AccountType.BANK, Currency.INR, 200L, 200L, false, 1000L),
+            Account("a3", "other-profile", "Other Profile Cash", AccountType.CASH, Currency.INR, 500L, 500L, false, 1000L)
         )
 
         val state = viewModel.uiState.value
         assertEquals(2, state.accounts.size)
-        assertEquals(listOf("a1"), state.personalAccounts.map { it.id })
-        assertEquals(listOf("a2"), state.householdAccounts.map { it.id })
+        assertEquals(listOf("a1", "a2"), state.activeAccounts.map { it.id })
 
         job.cancel()
     }
@@ -331,19 +306,19 @@ class AccountViewModelTest {
         }
 
         accountRepository.accountsFlow.value = listOf(
-            Account("a1", "default-personal", null, OwnershipType.PERSONAL, "Zebra Bank", AccountType.BANK, Currency.INR, 1000L, 1000L, false, 1000L),
-            Account("a2", "default-personal", null, OwnershipType.PERSONAL, "Alpha Cash", AccountType.CASH, Currency.INR, 5000L, 5000L, false, 1000L),
-            Account("a3", "default-personal", null, OwnershipType.PERSONAL, "Card", AccountType.CREDIT_CARD, Currency.INR, 0L, -2500L, false, 1000L)
+            Account("a1", "default-personal", "Zebra Bank", AccountType.BANK, Currency.INR, 1000L, 1000L, false, 1000L),
+            Account("a2", "default-personal", "Alpha Cash", AccountType.CASH, Currency.INR, 5000L, 5000L, false, 1000L),
+            Account("a3", "default-personal", "Card", AccountType.CREDIT_CARD, Currency.INR, 0L, -2500L, false, 1000L)
         )
 
         viewModel.onSortOrderSelected(AccountSortOrder.BALANCE_DESC)
-        assertEquals(listOf("a2", "a1", "a3"), viewModel.uiState.value.personalAccounts.map { it.id })
+        assertEquals(listOf("a2", "a1", "a3"), viewModel.uiState.value.activeAccounts.map { it.id })
 
         viewModel.onSortOrderSelected(AccountSortOrder.BALANCE_ASC)
-        assertEquals(listOf("a3", "a1", "a2"), viewModel.uiState.value.personalAccounts.map { it.id })
+        assertEquals(listOf("a3", "a1", "a2"), viewModel.uiState.value.activeAccounts.map { it.id })
 
         viewModel.onSortOrderSelected(AccountSortOrder.NAME_ASC)
-        assertEquals(listOf("a2", "a3", "a1"), viewModel.uiState.value.personalAccounts.map { it.id })
+        assertEquals(listOf("a2", "a3", "a1"), viewModel.uiState.value.activeAccounts.map { it.id })
 
         job.cancel()
     }
@@ -356,7 +331,7 @@ class AccountViewModelTest {
 
         val nowMs = System.currentTimeMillis()
         accountRepository.accountsFlow.value = listOf(
-            Account("a1", "default-personal", null, OwnershipType.PERSONAL, "Main Bank", AccountType.BANK, Currency.INR, 10000L, 15000L, false, 1000L)
+            Account("a1", "default-personal", "Main Bank", AccountType.BANK, Currency.INR, 10000L, 15000L, false, 1000L)
         )
         transactionRepository.transactionsFlow.value = listOf(
             Transaction(
@@ -367,7 +342,6 @@ class AccountViewModelTest {
                 categoryId = "cat-salary",
                 transactionDateEpochMs = nowMs,
                 description = "Salary",
-                ownershipType = OwnershipType.PERSONAL,
                 ownerProfileId = "default-personal",
                 status = TransactionStatus.POSTED,
                 createdAtEpochMs = nowMs,
@@ -381,7 +355,6 @@ class AccountViewModelTest {
                 categoryId = "cat-food",
                 transactionDateEpochMs = nowMs,
                 description = "Lunch",
-                ownershipType = OwnershipType.PERSONAL,
                 ownerProfileId = "default-personal",
                 status = TransactionStatus.POSTED,
                 createdAtEpochMs = nowMs,

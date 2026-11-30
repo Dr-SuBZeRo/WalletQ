@@ -57,10 +57,7 @@ import com.walletq.core.designsystem.component.WalletQTopBar
 import com.walletq.core.model.Budget
 import com.walletq.core.model.BudgetSpendingSummary
 import com.walletq.core.model.Category
-import com.walletq.core.model.Household
 import com.walletq.core.model.Money
-import com.walletq.core.model.OwnershipType
-import com.walletq.feature.activity.OwnershipFilter
 import java.time.Instant
 import java.time.YearMonth
 import java.time.ZoneId
@@ -80,7 +77,6 @@ fun BudgetsScreen(
         uiState = uiState,
         formState = formState,
         onBackClick = onBackClick,
-        onOwnershipFilterSelected = viewModel::onOwnershipFilterSelected,
         onShowArchivedToggled = viewModel::onShowArchivedToggled,
         onCreateBudgetClick = viewModel::openCreateBudgetSheet,
         onEditBudgetClick = viewModel::openEditBudgetSheet,
@@ -90,8 +86,6 @@ fun BudgetsScreen(
         onYearMonthChanged = viewModel::onYearMonthChanged,
         onCurrencyChanged = viewModel::onCurrencyChanged,
         onAllocatedAmountChanged = viewModel::onAllocatedAmountChanged,
-        onOwnershipChanged = viewModel::onOwnershipChanged,
-        onHouseholdSelected = viewModel::onHouseholdSelected,
         onAddCategoryAllocation = viewModel::addCategoryAllocation,
         onCategoryAmountChanged = viewModel::updateCategoryAllocationAmount,
         onRemoveCategoryAllocation = viewModel::removeCategoryAllocation,
@@ -108,7 +102,6 @@ fun BudgetsScreenContent(
     uiState: BudgetsUiState,
     formState: BudgetFormState,
     onBackClick: () -> Unit,
-    onOwnershipFilterSelected: (OwnershipFilter) -> Unit,
     onShowArchivedToggled: (Boolean) -> Unit,
     onCreateBudgetClick: () -> Unit,
     onEditBudgetClick: (Budget) -> Unit,
@@ -118,8 +111,6 @@ fun BudgetsScreenContent(
     onYearMonthChanged: (YearMonth) -> Unit,
     onCurrencyChanged: (String) -> Unit,
     onAllocatedAmountChanged: (String) -> Unit,
-    onOwnershipChanged: (OwnershipType) -> Unit,
-    onHouseholdSelected: (String) -> Unit,
     onAddCategoryAllocation: (String) -> Unit,
     onCategoryAmountChanged: (String, String) -> Unit,
     onRemoveCategoryAllocation: (String) -> Unit,
@@ -199,13 +190,6 @@ fun BudgetsScreenContent(
                             .padding(horizontal = Dimensions.spaceMedium, vertical = Dimensions.spaceSmall),
                         horizontalArrangement = Arrangement.spacedBy(Dimensions.spaceSmall)
                     ) {
-                        OwnershipFilter.entries.forEach { ownership ->
-                            FilterChip(
-                                selected = uiState.filterState.ownershipFilter == ownership,
-                                onClick = { onOwnershipFilterSelected(ownership) },
-                                label = { Text(ownership.label) }
-                            )
-                        }
                         FilterChip(
                             selected = uiState.filterState.showArchived,
                             onClick = { onShowArchivedToggled(!uiState.filterState.showArchived) },
@@ -217,7 +201,7 @@ fun BudgetsScreenContent(
                         WalletQEmptyState(
                             icon = Icons.Outlined.Savings,
                             title = "No Budgets Found",
-                            message = "Create a monthly personal or household budget to track spending limits by currency and category.",
+                            message = "Create a monthly budget to track spending limits by currency and category.",
                             actionButton = {
                                 Button(onClick = onCreateBudgetClick) {
                                     Icon(
@@ -248,7 +232,6 @@ fun BudgetsScreenContent(
                             ) { summary ->
                                 BudgetCard(
                                     summary = summary,
-                                    household = summary.budget.householdId?.let { uiState.householdsById[it] },
                                     categoriesById = uiState.categoriesById,
                                     onEditClick = { onEditBudgetClick(summary.budget) },
                                     onArchiveClick = { onArchiveBudgetClick(summary.budget.id) },
@@ -267,13 +250,10 @@ fun BudgetsScreenContent(
             formState = formState,
             expenseCategories = uiState.expenseCategories,
             categoriesById = uiState.categoriesById,
-            households = uiState.households,
             onNameChanged = onNameChanged,
             onYearMonthChanged = onYearMonthChanged,
             onCurrencyChanged = onCurrencyChanged,
             onAllocatedAmountChanged = onAllocatedAmountChanged,
-            onOwnershipChanged = onOwnershipChanged,
-            onHouseholdSelected = onHouseholdSelected,
             onAddCategoryAllocation = onAddCategoryAllocation,
             onCategoryAmountChanged = onCategoryAmountChanged,
             onRemoveCategoryAllocation = onRemoveCategoryAllocation,
@@ -286,7 +266,6 @@ fun BudgetsScreenContent(
 @Composable
 private fun BudgetCard(
     summary: BudgetSpendingSummary,
-    household: Household?,
     categoriesById: Map<String, Category>,
     onEditClick: () -> Unit,
     onArchiveClick: () -> Unit,
@@ -316,13 +295,8 @@ private fun BudgetCard(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold
                 )
-                val scopeLabel = if (budget.ownershipType == OwnershipType.HOUSEHOLD) {
-                    household?.name ?: "Household"
-                } else {
-                    "Personal"
-                }
                 Text(
-                    text = "$monthLabel • $scopeLabel • ${budget.currency.code}",
+                    text = "$monthLabel • ${budget.currency.code}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

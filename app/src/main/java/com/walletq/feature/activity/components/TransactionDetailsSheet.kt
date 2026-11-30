@@ -41,11 +41,9 @@ import com.walletq.core.designsystem.IncomeGreen
 import com.walletq.core.designsystem.WarningAmber
 import com.walletq.core.model.Account
 import com.walletq.core.model.Category
-import com.walletq.core.model.Household
 import com.walletq.core.model.LedgerEntry
 import com.walletq.core.model.LedgerEntryType
 import com.walletq.core.model.Money
-import com.walletq.core.model.OwnershipType
 import com.walletq.core.model.Transaction
 import com.walletq.core.model.TransactionStatus
 import com.walletq.core.model.TransactionType
@@ -60,7 +58,6 @@ fun TransactionDetailsSheet(
     transaction: Transaction,
     accountsById: Map<String, Account>,
     categoriesById: Map<String, Category>,
-    householdsById: Map<String, Household>,
     ledgerEntries: List<LedgerEntry>,
     isReversing: Boolean,
     onDismiss: () -> Unit,
@@ -73,7 +70,6 @@ fun TransactionDetailsSheet(
     val sourceAccount = accountsById[transaction.accountId]
     val destAccount = transaction.transferDetails?.destinationAccountId?.let { accountsById[it] }
     val category = transaction.categoryId?.let { categoriesById[it] }
-    val household = transaction.householdId?.let { householdsById[it] }
 
     val dateFormatter = remember {
         DateTimeFormatter.ofPattern("dd MMM yyyy, HH:mm", Locale.getDefault())
@@ -176,15 +172,6 @@ fun TransactionDetailsSheet(
             }
 
             DetailRow(label = "Date", value = formattedDate)
-
-            DetailRow(
-                label = "Ownership Scope",
-                value = if (transaction.ownershipType == OwnershipType.HOUSEHOLD) {
-                    "Household (${household?.name ?: transaction.householdId ?: "Shared"})"
-                } else {
-                    "Personal (${transaction.ownerProfileId})"
-                }
-            )
 
             if (!transaction.notes.isNullOrBlank()) {
                 DetailRow(label = "Notes", value = transaction.notes)

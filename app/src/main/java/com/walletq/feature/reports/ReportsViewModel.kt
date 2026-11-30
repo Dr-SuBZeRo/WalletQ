@@ -3,9 +3,7 @@ package com.walletq.feature.reports
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.walletq.core.database.dao.ExchangeRateDao
-import com.walletq.core.database.dao.HouseholdDao
 import com.walletq.core.database.dao.ProfileDao
-import com.walletq.core.database.mapper.toDomain
 import com.walletq.core.database.repository.AccountRepository
 import com.walletq.core.database.repository.BudgetRepository
 import com.walletq.core.database.repository.CategoryRepository
@@ -16,8 +14,6 @@ import com.walletq.core.model.Budget
 import com.walletq.core.model.Category
 import com.walletq.core.model.Currency
 import com.walletq.core.model.ExchangeRate
-import com.walletq.core.model.Household
-import com.walletq.core.model.OwnershipType
 import com.walletq.core.model.Transaction
 import com.walletq.core.model.report.FinancialReportEngine
 import com.walletq.core.model.report.ReportingDateRange
@@ -84,7 +80,6 @@ class ReportsViewModel @Inject constructor(
     private val categoryRepository: CategoryRepository,
     private val budgetRepository: BudgetRepository,
     private val profileDao: ProfileDao,
-    private val householdDao: HouseholdDao,
     private val exchangeRateDao: ExchangeRateDao,
     private val preferencesRepository: PreferencesRepository,
     private val filterHolder: ReportsFilterStateHolder
@@ -106,11 +101,6 @@ class ReportsViewModel @Inject constructor(
     ) { profileId, profiles ->
         profiles.find { it.id == profileId }?.name ?: "Personal"
     }
-
-    private val memberHouseholdsFlow: Flow<List<Household>> =
-        activeProfileIdFlow.flatMapLatest { profileId ->
-            householdDao.getHouseholdsForProfileFlow(profileId).map { list -> list.map { it.toDomain() } }
-        }
 
     private val accessibleBudgetsFlow: Flow<List<Budget>> =
         activeProfileIdFlow.flatMapLatest { profileId ->
@@ -145,7 +135,6 @@ class ReportsViewModel @Inject constructor(
         },
         activeProfileIdFlow,
         activeProfileNameFlow,
-        memberHouseholdsFlow,
         preferencesRepository.userPreferencesFlow.map { it.defaultCurrencyCode }
     ) { values ->
         @Suppress("UNCHECKED_CAST")
@@ -160,23 +149,10 @@ class ReportsViewModel @Inject constructor(
         val rates = values[4] as List<ExchangeRate>
         val profileId = values[5] as String
         val profileName = values[6] as String
-        @Suppress("UNCHECKED_CAST")
-        val households = values[7] as List<Household>
-        val defaultCurrencyCode = values[8] as String
+        val defaultCurrencyCode = values[7] as String
 
-        val memberHouseholdIds = households.map { it.id }.toSet()
-        val scopedAccounts = allAccounts.filter { account ->
-            when (account.ownershipType) {
-                OwnershipType.PERSONAL -> account.profileId == profileId
-                OwnershipType.HOUSEHOLD -> account.householdId != null && account.householdId in memberHouseholdIds
-            }
-        }
-        val scopedTransactions = allTransactions.filter { tx ->
-            when (tx.ownershipType) {
-                OwnershipType.PERSONAL -> tx.ownerProfileId == profileId
-                OwnershipType.HOUSEHOLD -> tx.householdId != null && tx.householdId in memberHouseholdIds
-            }
-        }
+        val scopedAccounts = allAccounts.filter { it.profileId == profileId }
+        val scopedTransactions = allTransactions.filter { it.ownerProfileId == profileId }
 
         CoreFinancialData(
             transactions = scopedTransactions,

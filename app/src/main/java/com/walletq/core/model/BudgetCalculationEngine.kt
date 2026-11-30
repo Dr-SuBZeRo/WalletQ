@@ -11,7 +11,7 @@ import java.time.ZoneId
  * Financial & Accounting Rules:
  * - Only POSTED EXPENSE transactions count toward spending.
  * - INCOME, TRANSFER, REVERSED transactions, and compensating reversal records are excluded.
- * - Strictly matches budget currency and ownership scope (Personal vs Household).
+ * - Strictly matches budget currency and profile ownership scope.
  * - Uses checked integer minor-unit arithmetic (Math.addExact / Math.subtractExact) and BigDecimal;
  *   never uses Float or Double.
  */
@@ -122,16 +122,7 @@ object BudgetCalculationEngine {
             return false
         }
 
-        return when (budget.ownershipType) {
-            OwnershipType.PERSONAL ->
-                tx.ownershipType == OwnershipType.PERSONAL &&
-                    tx.ownerProfileId == budget.profileId &&
-                    tx.householdId == null
-
-            OwnershipType.HOUSEHOLD ->
-                tx.ownershipType == OwnershipType.HOUSEHOLD &&
-                    tx.householdId == budget.householdId
-        }
+        return tx.ownerProfileId == budget.profileId
     }
 
     private fun computePercentage(spentMinorUnits: Long, allocatedMinorUnits: Long): Int {

@@ -2,9 +2,7 @@ package com.walletq.feature.accounts
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.walletq.core.database.dao.HouseholdDao
 import com.walletq.core.database.dao.ProfileDao
-import com.walletq.core.database.mapper.toDomain
 import com.walletq.core.database.repository.AccountRepository
 import com.walletq.core.database.repository.TransactionRepository
 import com.walletq.core.datastore.PreferencesRepository
@@ -13,16 +11,13 @@ import com.walletq.core.model.AccountReconciliationEngine
 import com.walletq.core.model.AccountType
 import com.walletq.core.model.BudgetCalculationEngine
 import com.walletq.core.model.Currency
-import com.walletq.core.model.Household
 import com.walletq.core.model.LedgerEntry
 import com.walletq.core.model.Money
-import com.walletq.core.model.OwnershipType
 import com.walletq.core.model.Transaction
 import com.walletq.core.model.TransactionStatus
 import com.walletq.core.model.TransactionType
 import com.walletq.feature.accounts.components.AccountVisuals
 import com.walletq.feature.activity.MoneyInputParser
-import com.walletq.feature.activity.OwnershipFilter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -47,7 +42,6 @@ import javax.inject.Inject
 class AccountViewModel @Inject constructor(
     private val accountRepository: AccountRepository,
     private val transactionRepository: TransactionRepository,
-    private val householdDao: HouseholdDao,
     private val profileDao: ProfileDao,
     private val preferencesRepository: PreferencesRepository
 ) : ViewModel() {
@@ -79,7 +73,6 @@ class AccountViewModel @Inject constructor(
     private data class CoreAccountData(
         val allAccounts: List<Account>,
         val allTransactions: List<Transaction>,
-        val households: List<Household>,
         val activeProfileId: String,
         val activeProfileName: String,
         val defaultCurrencyCode: String
@@ -99,39 +92,18 @@ class AccountViewModel @Inject constructor(
         profiles.find { it.id == profileId }?.name ?: "Personal"
     }
 
-    private val memberHouseholdsFlow: Flow<List<Household>> =
-        activeProfileIdFlow.flatMapLatest { profileId ->
-            householdDao.getHouseholdsForProfileFlow(profileId).map { list -> list.map { it.toDomain() } }
-        }
-
     private val coreDataFlow: Flow<CoreAccountData> = combine(
         accountRepository.observeAllAccounts(),
         transactionRepository.getTransactions(),
-        memberHouseholdsFlow,
         activeProfileIdFlow,
         activeProfileNameFlow,
         preferencesRepository.userPreferencesFlow.map { it.defaultCurrencyCode }
-    ) { values ->
-        @Suppress("UNCHECKED_CAST")
-        val accounts = values[0] as List<Account>
-        @Suppress("UNCHECKED_CAST")
-        val transactions = values[1] as List<Transaction>
-        @Suppress("UNCHECKED_CAST")
-        val households = values[2] as List<Household>
-        val profileId = values[3] as String
-        val profileName = values[4] as String
-        val defaultCurrency = values[5] as String
-        val memberHouseholdIds = households.map { it.id }.toSet()
-        val scopedAccounts = accounts.filter { account ->
-            when (account.ownershipType) {
-                OwnershipType.PERSONAL -> account.profileId == profileId
-                OwnershipType.HOUSEHOLD -> account.householdId != null && account.householdId in memberHouseholdIds
-            }
-        }
+    ) { accounts, transactions, profileId, profileName, defaultCurrency ->
+        val scopedAccounts = accounts.filter { it.profileId == profileId }
+        val scopedTransactions = transactions.filter { it.ownerProfileId == profileId }
         CoreAccountData(
             allAccounts = scopedAccounts,
-            allTransactions = transactions,
-            households = households,
+            allTransactions = scopedTransactions,
             activeProfileId = profileId,
             activeProfileName = profileName,
             defaultCurrencyCode = defaultCurrency
@@ -172,8 +144,6 @@ class AccountViewModel @Inject constructor(
     val uiState: StateFlow<AccountsUiState> = combine(coreDataFlow, uiMetaFlow) { data, meta ->
         val filtered = applyFilters(data.allAccounts, meta.filterState)
         val activeFiltered = filtered.filter { !it.isArchived }
-        val personalAccounts = activeFiltered.filter { it.ownershipType == OwnershipType.PERSONAL }
-        val householdAccounts = activeFiltered.filter { it.ownershipType == OwnershipType.HOUSEHOLD }
         val archivedAccounts = filtered.filter { it.isArchived }
 
         // Group totals strictly by currency; never sum unlike currencies together.
@@ -229,13 +199,10 @@ class AccountViewModel @Inject constructor(
             isLoading = false,
             errorMessage = meta.streamError,
             accounts = filtered,
-            personalAccounts = personalAccounts,
-            householdAccounts = householdAccounts,
+            activeAccounts = activeFiltered,
             archivedAccounts = archivedAccounts,
             currencySummaries = currencySummaries,
             monthlySummariesByAccountId = monthlyByAccount,
-            households = data.households,
-            householdsById = data.households.associateBy { it.id },
             activeProfileId = data.activeProfileId,
             activeProfileName = data.activeProfileName,
             defaultCurrencyCode = data.defaultCurrencyCode,
@@ -263,10 +230,6 @@ class AccountViewModel @Inject constructor(
         _filterState.update { it.copy(searchQuery = query) }
     }
 
-    fun onOwnershipFilterSelected(filter: OwnershipFilter) {
-        _filterState.update { it.copy(ownershipFilter = filter) }
-    }
-
     fun onAccountTypeFilterSelected(type: AccountType?) {
         _filterState.update { it.copy(selectedType = type) }
     }
@@ -287,14 +250,11 @@ class AccountViewModel @Inject constructor(
     fun openAddAccountSheet() {
         val state = uiState.value
         val defaultCurrency = state.defaultCurrencyCode
-        val defaultHouseholdId = state.households.firstOrNull()?.id
         _accountFormState.value = AccountFormState(
             editingAccountId = null,
             name = "",
             type = AccountType.BANK,
             currencyCode = defaultCurrency,
-            ownershipType = OwnershipType.PERSONAL,
-            selectedHouseholdId = defaultHouseholdId,
             openingBalanceInput = "0",
             openingBalanceDateEpochMs = System.currentTimeMillis(),
             description = "",
@@ -313,8 +273,6 @@ class AccountViewModel @Inject constructor(
             name = account.name,
             type = account.type,
             currencyCode = account.currency.code,
-            ownershipType = account.ownershipType,
-            selectedHouseholdId = account.householdId,
             openingBalanceInput = formattedBalance,
             openingBalanceDateEpochMs = account.openingBalanceDateEpochMs,
             description = account.description ?: "",
@@ -378,26 +336,6 @@ class AccountViewModel @Inject constructor(
 
     fun onAccountCurrencyChanged(currencyCode: String) {
         _accountFormState.update { it.copy(currencyCode = currencyCode, validationError = null) }
-    }
-
-    fun onAccountOwnershipChanged(ownershipType: OwnershipType) {
-        val households = uiState.value.households
-        _accountFormState.update { current ->
-            val resolvedHouseholdId = if (ownershipType == OwnershipType.HOUSEHOLD) {
-                current.selectedHouseholdId ?: households.firstOrNull()?.id
-            } else {
-                null
-            }
-            current.copy(
-                ownershipType = ownershipType,
-                selectedHouseholdId = resolvedHouseholdId,
-                validationError = null
-            )
-        }
-    }
-
-    fun onAccountHouseholdSelected(householdId: String) {
-        _accountFormState.update { it.copy(selectedHouseholdId = householdId, validationError = null) }
     }
 
     fun onOpeningBalanceChanged(input: String) {
@@ -466,11 +404,6 @@ class AccountViewModel @Inject constructor(
             return
         }
 
-        if (form.ownershipType == OwnershipType.HOUSEHOLD && form.selectedHouseholdId == null) {
-            _accountFormState.update { it.copy(validationError = "Select a household for this account.") }
-            return
-        }
-
         val allowNegative = form.type == AccountType.CREDIT_CARD
         val balanceResult = MoneyInputParser.parseBalanceInput(
             input = form.openingBalanceInput,
@@ -490,8 +423,6 @@ class AccountViewModel @Inject constructor(
         val newAccount = Account(
             id = UUID.randomUUID().toString(),
             profileId = activeProfileId,
-            householdId = if (form.ownershipType == OwnershipType.HOUSEHOLD) form.selectedHouseholdId else null,
-            ownershipType = form.ownershipType,
             name = trimmedName,
             type = form.type,
             currency = currency,
@@ -604,11 +535,6 @@ class AccountViewModel @Inject constructor(
         val query = filter.searchQuery.trim().lowercase()
         val filtered = accounts.filter { account ->
             val archivedMatch = filter.showArchived || !account.isArchived
-            val ownershipMatch = when (filter.ownershipFilter) {
-                OwnershipFilter.ALL -> true
-                OwnershipFilter.PERSONAL -> account.ownershipType == OwnershipType.PERSONAL
-                OwnershipFilter.HOUSEHOLD -> account.ownershipType == OwnershipType.HOUSEHOLD
-            }
             val typeMatch = filter.selectedType == null || account.type == filter.selectedType
             val searchMatch = query.isEmpty() ||
                 account.name.lowercase().contains(query) ||
@@ -616,7 +542,7 @@ class AccountViewModel @Inject constructor(
                 account.type.displayName.lowercase().contains(query) ||
                 (account.description?.lowercase()?.contains(query) == true)
 
-            archivedMatch && ownershipMatch && typeMatch && searchMatch
+            archivedMatch && typeMatch && searchMatch
         }
         return when (filter.sortOrder) {
             AccountSortOrder.DEFAULT -> filtered

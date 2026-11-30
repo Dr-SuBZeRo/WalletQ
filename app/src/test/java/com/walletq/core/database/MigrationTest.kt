@@ -274,4 +274,40 @@ class MigrationTest {
         assertTrue(fullSql.contains("UPDATE `profiles` SET `updatedAtEpochMs` = `createdAtEpochMs` WHERE `updatedAtEpochMs` = 0"))
         assertFalse(fullSql.uppercase(Locale.ROOT).contains("DROP TABLE"))
     }
+
+    @Test
+    fun migration_6_to_7_removesHouseholdTablesAndPreservesIndependentProfileData() {
+        val executedSqlList = mutableListOf<String>()
+
+        val db = Proxy.newProxyInstance(
+            SupportSQLiteDatabase::class.java.classLoader,
+            arrayOf(SupportSQLiteDatabase::class.java)
+        ) { _, method, args ->
+            when (method.name) {
+                "execSQL" -> {
+                    if (args != null && args.isNotEmpty() && args[0] is String) {
+                        executedSqlList.add(args[0] as String)
+                    }
+                    null
+                }
+                else -> null
+            }
+        } as SupportSQLiteDatabase
+
+        WalletQDatabase.MIGRATION_6_7.migrate(db)
+
+        val fullSql = executedSqlList.joinToString("\n")
+        assertTrue(fullSql.contains("UPDATE `profiles` SET `type` = 'PERSONAL' WHERE `type` = 'HOUSEHOLD'"))
+        assertTrue(fullSql.contains("DROP TABLE IF EXISTS `household_members`"))
+        assertTrue(fullSql.contains("DROP TABLE IF EXISTS `households`"))
+        assertTrue(fullSql.contains("INSERT INTO `accounts`"))
+        assertTrue(fullSql.contains("INSERT INTO `transactions`"))
+        assertTrue(fullSql.contains("INSERT INTO `budgets`"))
+        assertTrue(fullSql.contains("INSERT INTO `ledger_entries`"))
+        val createTableSql = executedSqlList
+            .filter { it.trimStart().startsWith("CREATE TABLE IF NOT EXISTS") }
+            .joinToString("\n")
+        assertFalse(createTableSql.contains("householdId"))
+        assertFalse(createTableSql.contains("ownershipType"))
+    }
 }

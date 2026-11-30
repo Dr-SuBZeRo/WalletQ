@@ -228,7 +228,7 @@ private fun WelcomeStep(onGetStarted: () -> Unit) {
             )
 
             Text(
-                text = "One simple place to manage your personal, household and business finances.",
+                text = "One simple place to manage your personal, business, and custom financial profiles.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = tokens.secondaryText,
                 textAlign = TextAlign.Center
@@ -315,16 +315,6 @@ private fun ChooseProfileTypeStep(
             selected = selectedType == ProfileType.PERSONAL,
             reducedMotion = reducedMotion,
             onClick = { onSelectType(ProfileType.PERSONAL) }
-        )
-
-        ProfileTypeCard(
-            title = "Household",
-            description = "Organize shared household accounts and budgets locally on this device.",
-            icon = Icons.Outlined.Groups,
-            accentColor = VibrantEmerald,
-            selected = selectedType == ProfileType.HOUSEHOLD,
-            reducedMotion = reducedMotion,
-            onClick = { onSelectType(ProfileType.HOUSEHOLD) }
         )
 
         ProfileTypeCard(

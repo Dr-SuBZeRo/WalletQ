@@ -1,9 +1,6 @@
 package com.walletq.feature.home
 
-import com.walletq.core.database.dao.HouseholdDao
 import com.walletq.core.database.dao.ProfileDao
-import com.walletq.core.database.entity.HouseholdEntity
-import com.walletq.core.database.entity.HouseholdMemberEntity
 import com.walletq.core.database.entity.ProfileEntity
 import com.walletq.core.database.repository.AccountRepository
 import com.walletq.core.database.repository.BudgetRepository
@@ -19,7 +16,6 @@ import com.walletq.core.model.Category
 import com.walletq.core.model.Currency
 import com.walletq.core.model.LedgerEntry
 import com.walletq.core.model.Money
-import com.walletq.core.model.OwnershipType
 import com.walletq.core.model.ReplacementResult
 import com.walletq.core.model.ThemeMode
 import com.walletq.core.model.Transaction
@@ -27,7 +23,6 @@ import com.walletq.core.model.TransactionStatus
 import com.walletq.core.model.TransactionType
 import com.walletq.core.model.TransferDetails
 import com.walletq.core.model.UserPreferences
-import com.walletq.feature.activity.OwnershipFilter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -79,7 +74,6 @@ class HomeViewModelTest {
         override fun getTransactions(): Flow<List<Transaction>> = transactionsFlow
         override fun getTransactionsByAccount(accountId: String): Flow<List<Transaction>> = flowOf(emptyList())
         override fun getTransactionsByProfile(profileId: String): Flow<List<Transaction>> = flowOf(emptyList())
-        override fun getTransactionsByHousehold(householdId: String): Flow<List<Transaction>> = flowOf(emptyList())
         override fun getTransactionsByDateRange(startDateEpochMs: Long, endDateEpochMs: Long): Flow<List<Transaction>> = flowOf(emptyList())
         override fun getTransactionsByType(type: TransactionType): Flow<List<Transaction>> = flowOf(emptyList())
         override fun searchTransactions(query: String): Flow<List<Transaction>> = flowOf(emptyList())
@@ -106,29 +100,12 @@ class HomeViewModelTest {
         override fun getActiveCategories(): Flow<List<Category>> = flowOf(emptyList())
         override fun getCategoriesByType(type: TransactionType): Flow<List<Category>> = flowOf(emptyList())
         override fun getCategoriesByProfile(profileId: String): Flow<List<Category>> = flowOf(emptyList())
-        override fun getCategoriesByHousehold(householdId: String): Flow<List<Category>> = flowOf(emptyList())
         override suspend fun getCategoryById(id: String): Category? = null
         override suspend fun createCategory(category: Category): Result<Unit> = Result.success(Unit)
         override suspend fun updateCategory(category: Category): Result<Unit> = Result.success(Unit)
         override suspend fun archiveCategory(id: String): Result<Unit> = Result.success(Unit)
         override suspend fun unarchiveCategory(id: String): Result<Unit> = Result.success(Unit)
         override suspend fun deleteCategory(id: String): Result<Unit> = Result.success(Unit)
-    }
-
-    private class FakeHouseholdDao : HouseholdDao {
-        override suspend fun insert(household: HouseholdEntity) {}
-        override suspend fun update(household: HouseholdEntity) {}
-        override suspend fun delete(household: HouseholdEntity) {}
-        override suspend fun insertMember(member: HouseholdMemberEntity) {}
-        override suspend fun deleteMember(householdId: String, profileId: String) {}
-        override suspend fun getById(id: String): HouseholdEntity? = null
-        override fun getAllHouseholdsFlow(): Flow<List<HouseholdEntity>> = flowOf(emptyList())
-        override fun getMembersForHouseholdFlow(householdId: String): Flow<List<HouseholdMemberEntity>> = flowOf(emptyList())
-        override suspend fun getMembersForHousehold(householdId: String): List<HouseholdMemberEntity> = emptyList()
-        override fun getHouseholdsForProfileFlow(profileId: String): Flow<List<HouseholdEntity>> =
-            flowOf(listOf(HouseholdEntity("hh-1", "Family", "Shared", 1000L)))
-        override suspend fun getMemberCount(householdId: String): Int = 0
-        override suspend fun getHouseholdCount(): Int = 0
     }
 
     private class FakeProfileDao : ProfileDao {
@@ -168,7 +145,6 @@ class HomeViewModelTest {
             transactionRepository = txRepo,
             budgetRepository = FakeBudgetRepository(),
             categoryRepository = FakeCategoryRepository(),
-            householdDao = FakeHouseholdDao(),
             profileDao = FakeProfileDao(),
             preferencesRepository = FakePreferencesRepository()
         )
@@ -188,17 +164,17 @@ class HomeViewModelTest {
         val (monthStart, _) = BudgetCalculationEngine.monthBoundaries(YearMonth.now())
 
         accountRepo.accountsFlow.value = listOf(
-            Account("a1", "default-personal", null, OwnershipType.PERSONAL, "Bank", AccountType.BANK, Currency.INR, 100000L, 150000L, false, 1000L),
-            Account("a2", "default-personal", "hh-1", OwnershipType.HOUSEHOLD, "Joint", AccountType.CASH, Currency.INR, 50000L, 50000L, false, 1000L),
-            Account("a3", "default-personal", null, OwnershipType.PERSONAL, "USD Forex", AccountType.BANK, Currency.USD, 1000L, 1000L, false, 1000L)
+            Account("a1", "default-personal", "Bank", AccountType.BANK, Currency.INR, 100000L, 150000L, false, 1000L),
+            Account("a2", "default-personal", "Cash", AccountType.CASH, Currency.INR, 50000L, 50000L, false, 1000L),
+            Account("a3", "default-personal", "USD Forex", AccountType.BANK, Currency.USD, 1000L, 1000L, false, 1000L)
         )
 
         txRepo.transactionsFlow.value = listOf(
-            Transaction("t-inc", TransactionType.INCOME, Money(80000L, Currency.INR), "a1", null, monthStart + 1000L, "Salary", null, OwnershipType.PERSONAL, "default-personal", null, null, TransactionStatus.POSTED, null, null, monthStart, monthStart),
-            Transaction("t-exp", TransactionType.EXPENSE, Money(30000L, Currency.INR), "a1", null, monthStart + 2000L, "Groceries", null, OwnershipType.PERSONAL, "default-personal", null, null, TransactionStatus.POSTED, null, null, monthStart, monthStart),
-            Transaction("t-trf", TransactionType.TRANSFER, Money(10000L, Currency.INR), "a1", null, monthStart + 3000L, "Transfer", null, OwnershipType.PERSONAL, "default-personal", null, TransferDetails("a2", Money(10000L, Currency.INR)), TransactionStatus.POSTED, null, null, monthStart, monthStart),
-            Transaction("t-rev", TransactionType.EXPENSE, Money(5000L, Currency.INR), "a1", null, monthStart + 4000L, "Reversed", null, OwnershipType.PERSONAL, "default-personal", null, null, TransactionStatus.REVERSED, null, "t-rev-comp", monthStart, monthStart),
-            Transaction("t-rev-comp", TransactionType.EXPENSE, Money(5000L, Currency.INR), "a1", null, monthStart + 5000L, "Reversal", null, OwnershipType.PERSONAL, "default-personal", null, null, TransactionStatus.POSTED, "t-rev", null, monthStart, monthStart)
+            Transaction("t-inc", TransactionType.INCOME, Money(80000L, Currency.INR), "a1", null, monthStart + 1000L, "Salary", null, "default-personal", null, TransactionStatus.POSTED, null, null, monthStart, monthStart),
+            Transaction("t-exp", TransactionType.EXPENSE, Money(30000L, Currency.INR), "a1", null, monthStart + 2000L, "Groceries", null, "default-personal", null, TransactionStatus.POSTED, null, null, monthStart, monthStart),
+            Transaction("t-trf", TransactionType.TRANSFER, Money(10000L, Currency.INR), "a1", null, monthStart + 3000L, "Transfer", null, "default-personal", TransferDetails("a2", Money(10000L, Currency.INR)), TransactionStatus.POSTED, null, null, monthStart, monthStart),
+            Transaction("t-rev", TransactionType.EXPENSE, Money(5000L, Currency.INR), "a1", null, monthStart + 4000L, "Reversed", null, "default-personal", null, TransactionStatus.REVERSED, null, "t-rev-comp", monthStart, monthStart),
+            Transaction("t-rev-comp", TransactionType.EXPENSE, Money(5000L, Currency.INR), "a1", null, monthStart + 5000L, "Reversal", null, "default-personal", null, TransactionStatus.POSTED, "t-rev", null, monthStart, monthStart)
         )
 
         val state = viewModel.uiState.value
@@ -208,10 +184,6 @@ class HomeViewModelTest {
         assertEquals(30000L, state.monthlyExpenseMinorUnits) // Transfer, reversed, and reversal excluded
         assertEquals(50000L, state.netCashFlowMinorUnits)
 
-        // Ownership filter
-        viewModel.onOwnershipFilterSelected(OwnershipFilter.PERSONAL)
-        assertEquals(150000L, viewModel.uiState.value.netWorthMinorUnits)
-
         // Visibility toggle
         assertFalse(viewModel.uiState.value.isAmountsHidden)
         viewModel.onToggleAmountVisibility()
@@ -219,10 +191,10 @@ class HomeViewModelTest {
 
         // Profile isolation: records owned by another profile are never leaked
         accountRepo.accountsFlow.value = accountRepo.accountsFlow.value + Account(
-            "a-other-profile", "other-profile", null, OwnershipType.PERSONAL,
+            "a-other-profile", "other-profile",
             "Other Profile Bank", AccountType.BANK, Currency.INR, 999900L, 999900L, false, 1000L
         )
-        assertEquals(150000L, viewModel.uiState.value.netWorthMinorUnits)
+        assertEquals(200000L, viewModel.uiState.value.netWorthMinorUnits)
 
         job.cancel()
     }

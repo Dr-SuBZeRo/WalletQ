@@ -89,14 +89,14 @@ In double-entry ledger bookkeeping, posted financial records are **never silentl
 
 ---
 
-## 6. Ownership & Boundary Isolation Rules
+## 6. Profile & Boundary Isolation Rules
 
-Every transaction and transfer is validated against strict ownership boundaries:
-1. **Personal Accounts:** Can only be modified by transactions owned by the same personal profile (`transaction.ownerProfileId == account.profileId`, `householdId == null`).
-2. **Household Accounts:** Can only be modified by transactions belonging to the same household (`transaction.householdId == account.householdId`).
-3. **Personal Transfers:** Direct transfers between two personal accounts are restricted to accounts belonging to the **same personal profile**.
-4. **Household Transfers:** Direct transfers between two household accounts are restricted to the **same household**.
-5. **Mixed Transfers (Personal $\leftrightarrow$ Household):** Permitted only when the personal account owner is an active member of the target household.
+WalletQ currently uses independent financial profiles. Shared household management and cross-profile financial sharing are outside the current product scope.
+
+Every transaction and transfer is validated against strict profile boundaries:
+1. **Profile Accounts:** Can only be modified by transactions owned by the same profile (`transaction.ownerProfileId == account.profileId`).
+2. **Same-Profile Transfers:** Direct transfers are restricted to accounts belonging to the **same profile** (`sourceAccount.profileId == destinationAccount.profileId`).
+3. **Cross-Profile Isolation:** Transactions, accounts, categories, budgets, and reports from different profiles are never combined or shared.
 
 ---
 
@@ -139,7 +139,7 @@ Every transaction and transfer is validated against strict ownership boundaries:
    - `INCOME`, `TRANSFER`, `REVERSED` transactions, and compensating reversal entries are strictly excluded.
 2. **Currency & Ownership Isolation:**
    - Every budget has a single currency (`currencyCode`); spending is summed only from matching-currency transactions without automatic conversion.
-   - Personal budgets count only transactions belonging to that profile; Household budgets count only transactions belonging to that household, and access is restricted to verified household members.
+   - Budgets count only transactions belonging to the same `profileId`, and access is restricted to that profile.
 3. **Category Allocation & Arithmetic:**
    - Only `EXPENSE` categories may be allocated; duplicate category allocations within the same budget are prohibited at both repository and database (`UNIQUE` index) levels.
    - All spending sums, remaining amounts, and over-budget amounts use checked integer minor-unit arithmetic (`Math.addExact`, `Math.subtractExact`); percentages use `BigDecimal` (`RoundingMode.HALF_EVEN`), never `Float` or `Double`.

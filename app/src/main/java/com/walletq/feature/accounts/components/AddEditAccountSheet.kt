@@ -54,20 +54,15 @@ import androidx.compose.ui.unit.dp
 import com.walletq.core.designsystem.Dimensions
 import com.walletq.core.model.AccountType
 import com.walletq.core.model.Currency
-import com.walletq.core.model.Household
-import com.walletq.core.model.OwnershipType
 import com.walletq.feature.accounts.AccountFormState
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun AddEditAccountSheet(
     formState: AccountFormState,
-    households: List<Household>,
     onNameChanged: (String) -> Unit,
     onTypeChanged: (AccountType) -> Unit,
     onCurrencyChanged: (String) -> Unit,
-    onOwnershipChanged: (OwnershipType) -> Unit,
-    onHouseholdSelected: (String) -> Unit,
     onOpeningBalanceChanged: (String) -> Unit,
     onOpeningBalanceDateChanged: (Long) -> Unit,
     onDescriptionChanged: (String) -> Unit,
@@ -156,64 +151,6 @@ fun AddEditAccountSheet(
                             enabled = !formState.isEditing || formState.currencyCode == currency.code,
                             label = { Text("${currency.code} (${currency.symbol})") }
                         )
-                    }
-                }
-            }
-
-            // Ownership
-            Column(verticalArrangement = Arrangement.spacedBy(Dimensions.spaceXSmall)) {
-                Text(
-                    text = if (formState.isEditing) "Ownership (locked)" else "Ownership",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    OwnershipType.entries.forEachIndexed { index, ownership ->
-                        val label = if (ownership == OwnershipType.PERSONAL) "Personal" else "Household"
-                        SegmentedButton(
-                            selected = formState.ownershipType == ownership,
-                            onClick = { if (!formState.isEditing) onOwnershipChanged(ownership) },
-                            enabled = !formState.isEditing || formState.ownershipType == ownership,
-                            shape = SegmentedButtonDefaults.itemShape(
-                                index = index,
-                                count = OwnershipType.entries.size
-                            )
-                        ) {
-                            Text(label)
-                        }
-                    }
-                }
-            }
-
-            // Household selection when HOUSEHOLD
-            if (formState.ownershipType == OwnershipType.HOUSEHOLD) {
-                Column(verticalArrangement = Arrangement.spacedBy(Dimensions.spaceXSmall)) {
-                    Text(
-                        text = "Household",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    if (households.isEmpty()) {
-                        Text(
-                            text = "No households available.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    } else {
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(Dimensions.spaceSmall)
-                        ) {
-                            households.forEach { household ->
-                                FilterChip(
-                                    selected = formState.selectedHouseholdId == household.id,
-                                    onClick = {
-                                        if (!formState.isEditing) onHouseholdSelected(household.id)
-                                    },
-                                    enabled = !formState.isEditing || formState.selectedHouseholdId == household.id,
-                                    label = { Text(household.name) }
-                                )
-                            }
-                        }
                     }
                 }
             }

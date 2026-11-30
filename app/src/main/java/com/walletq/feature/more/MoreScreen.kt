@@ -92,7 +92,7 @@ fun MoreScreen(
                 )
                 Spacer(modifier = Modifier.height(Dimensions.spaceSmall))
                 Text(
-                    text = "Free and open-source, privacy-focused personal and household money management.",
+                    text = "Free and open-source, privacy-focused personal money management with independent profiles.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -126,7 +126,7 @@ fun MoreScreen(
                                 style = MaterialTheme.typography.titleMedium
                             )
                             Text(
-                                text = "Manage personal and household spending limits",
+                                text = "Manage monthly spending limits for this profile",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

@@ -8,7 +8,6 @@ import com.walletq.core.datastore.PreferencesRepository
 import com.walletq.core.model.Account
 import com.walletq.core.model.AccountType
 import com.walletq.core.model.Currency
-import com.walletq.core.model.OwnershipType
 import com.walletq.core.model.ProfileType
 import com.walletq.feature.activity.MoneyInputParser
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -206,14 +205,10 @@ class OnboardingViewModel @Inject constructor(
             }
         }
 
-        val ownership = profile.profileType.toOwnershipType()
-        val householdId = if (ownership == OwnershipType.HOUSEHOLD) "hh-${profile.id}" else null
         val now = System.currentTimeMillis()
         val account = Account(
             id = UUID.randomUUID().toString(),
             profileId = profile.id,
-            householdId = householdId,
-            ownershipType = ownership,
             name = trimmedAccountName,
             type = state.accountType,
             currency = currency,

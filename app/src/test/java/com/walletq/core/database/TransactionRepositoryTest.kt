@@ -2,22 +2,17 @@ package com.walletq.core.database
 
 import com.walletq.core.database.dao.AccountDao
 import com.walletq.core.database.dao.CategoryDao
-import com.walletq.core.database.dao.HouseholdDao
 import com.walletq.core.database.dao.LedgerDao
 import com.walletq.core.database.dao.TransactionDao
 import com.walletq.core.database.entity.AccountEntity
 import com.walletq.core.database.entity.CategoryEntity
-import com.walletq.core.database.entity.HouseholdEntity
-import com.walletq.core.database.entity.HouseholdMemberEntity
 import com.walletq.core.database.entity.LedgerEntryEntity
 import com.walletq.core.database.entity.TransactionEntity
 import com.walletq.core.database.repository.TransactionRepositoryImpl
 import com.walletq.core.model.AccountType
 import com.walletq.core.model.Currency
-import com.walletq.core.model.HouseholdRole
 import com.walletq.core.model.LedgerEntryType
 import com.walletq.core.model.Money
-import com.walletq.core.model.OwnershipType
 import com.walletq.core.model.Transaction
 import com.walletq.core.model.TransactionStatus
 import com.walletq.core.model.TransactionType
@@ -64,10 +59,6 @@ class TransactionRepositoryTest {
 
         override fun observeByProfile(profileId: String): Flow<List<TransactionEntity>> = flowOf(
             transactions.values.filter { it.profileId == profileId }
-        )
-
-        override fun observeByHousehold(householdId: String): Flow<List<TransactionEntity>> = flowOf(
-            transactions.values.filter { it.householdId == householdId }
         )
 
         override fun observeByDateRange(startDateEpochMs: Long, endDateEpochMs: Long): Flow<List<TransactionEntity>> = flowOf(
@@ -158,15 +149,11 @@ class TransactionRepositoryTest {
         override suspend fun delete(account: AccountEntity) { accounts.remove(account.id) }
         override suspend fun getById(id: String): AccountEntity? = accounts[id]
         override fun getAccountsByProfileFlow(profileId: String): Flow<List<AccountEntity>> = flowOf(accounts.values.filter { it.profileId == profileId })
-        override fun getAccountsByHouseholdFlow(householdId: String): Flow<List<AccountEntity>> = flowOf(accounts.values.filter { it.householdId == householdId })
-        override fun getPersonalAccountsByProfileFlow(profileId: String): Flow<List<AccountEntity>> = flowOf(accounts.values.filter { it.profileId == profileId && it.ownershipType == OwnershipType.PERSONAL })
         override fun getAllActiveAccountsFlow(): Flow<List<AccountEntity>> = flowOf(accounts.values.filter { !it.isArchived })
         override fun observeAllAccountsFlow(): Flow<List<AccountEntity>> = flowOf(accounts.values.toList())
         override fun observeAccountByIdFlow(id: String): Flow<AccountEntity?> = flowOf(accounts[id])
-        override suspend fun findByNameInPersonalScope(profileId: String, name: String): AccountEntity? =
-            accounts.values.find { it.profileId == profileId && it.ownershipType == OwnershipType.PERSONAL && it.name.trim().equals(name.trim(), ignoreCase = true) }
-        override suspend fun findByNameInHouseholdScope(householdId: String, name: String): AccountEntity? =
-            accounts.values.find { it.householdId == householdId && it.ownershipType == OwnershipType.HOUSEHOLD && it.name.trim().equals(name.trim(), ignoreCase = true) }
+        override suspend fun findByNameInProfile(profileId: String, name: String): AccountEntity? =
+            accounts.values.find { it.profileId == profileId && it.name.trim().equals(name.trim(), ignoreCase = true) }
         override suspend fun getCount(): Int = accounts.size
         override suspend fun updateCurrentBalance(id: String, balance: Long) {
             val existing = accounts[id] ?: return
@@ -194,34 +181,11 @@ class TransactionRepositoryTest {
         override fun observeByType(type: TransactionType): Flow<List<CategoryEntity>> = flowOf(categories.values.filter { it.transactionType == type })
         override fun observeSystemCategories(): Flow<List<CategoryEntity>> = flowOf(categories.values.filter { it.isSystemCategory })
         override fun observeByProfile(profileId: String): Flow<List<CategoryEntity>> = flowOf(categories.values.filter { it.profileId == profileId })
-        override fun observeByHousehold(householdId: String): Flow<List<CategoryEntity>> = flowOf(categories.values.filter { it.householdId == householdId })
         override suspend fun setArchived(id: String, isArchived: Boolean) {
             val existing = categories[id] ?: return
             categories[id] = existing.copy(isArchived = isArchived)
         }
         override suspend fun getCount(): Int = categories.size
-    }
-
-    private class FakeHouseholdDao : HouseholdDao {
-        val households = mutableMapOf<String, HouseholdEntity>()
-        val members = mutableListOf<HouseholdMemberEntity>()
-
-        override suspend fun insert(household: HouseholdEntity) { households[household.id] = household }
-        override suspend fun update(household: HouseholdEntity) { households[household.id] = household }
-        override suspend fun delete(household: HouseholdEntity) { households.remove(household.id) }
-        override suspend fun insertMember(member: HouseholdMemberEntity) { members.add(member) }
-        override suspend fun deleteMember(householdId: String, profileId: String) {
-            members.removeAll { it.householdId == householdId && it.profileId == profileId }
-        }
-        override suspend fun getById(id: String): HouseholdEntity? = households[id]
-        override fun getAllHouseholdsFlow(): Flow<List<HouseholdEntity>> = flowOf(households.values.toList())
-        override fun getMembersForHouseholdFlow(householdId: String): Flow<List<HouseholdMemberEntity>> =
-            flowOf(members.filter { it.householdId == householdId })
-        override suspend fun getMembersForHousehold(householdId: String): List<HouseholdMemberEntity> =
-            members.filter { it.householdId == householdId }
-        override fun getHouseholdsForProfileFlow(profileId: String): Flow<List<HouseholdEntity>> = flowOf(emptyList())
-        override suspend fun getMemberCount(householdId: String): Int = members.count { it.householdId == householdId }
-        override suspend fun getHouseholdCount(): Int = households.size
     }
 
     private class TestTransactionRunner(
@@ -254,7 +218,6 @@ class TransactionRepositoryTest {
     private lateinit var ledgerDao: FakeLedgerDao
     private lateinit var accountDao: FakeAccountDao
     private lateinit var categoryDao: FakeCategoryDao
-    private lateinit var householdDao: FakeHouseholdDao
     private lateinit var transactionRunner: TestTransactionRunner
     private lateinit var repository: TransactionRepositoryImpl
 
@@ -264,7 +227,6 @@ class TransactionRepositoryTest {
         ledgerDao = FakeLedgerDao()
         accountDao = FakeAccountDao()
         categoryDao = FakeCategoryDao()
-        householdDao = FakeHouseholdDao()
         transactionRunner = TestTransactionRunner(transactionDao, ledgerDao, accountDao)
 
         repository = TransactionRepositoryImpl(
@@ -272,17 +234,14 @@ class TransactionRepositoryTest {
             transactionDao = transactionDao,
             ledgerDao = ledgerDao,
             accountDao = accountDao,
-            categoryDao = categoryDao,
-            householdDao = householdDao
+            categoryDao = categoryDao
         )
 
-        // Seed personal accounts
+        // Seed profile-1 accounts
         accountDao.insert(
             AccountEntity(
                 id = "acc-personal-cash",
                 profileId = "profile-1",
-                householdId = null,
-                ownershipType = OwnershipType.PERSONAL,
                 name = "Wallet Cash",
                 type = AccountType.CASH,
                 currencyCode = "INR",
@@ -296,8 +255,6 @@ class TransactionRepositoryTest {
             AccountEntity(
                 id = "acc-personal-bank",
                 profileId = "profile-1",
-                householdId = null,
-                ownershipType = OwnershipType.PERSONAL,
                 name = "Salary Checking",
                 type = AccountType.BANK,
                 currencyCode = "INR",
@@ -311,46 +268,11 @@ class TransactionRepositoryTest {
             AccountEntity(
                 id = "acc-personal-usd",
                 profileId = "profile-1",
-                householdId = null,
-                ownershipType = OwnershipType.PERSONAL,
                 name = "Travel USD",
                 type = AccountType.SAVINGS,
                 currencyCode = "USD",
                 initialBalanceMinorUnits = 10000L, // $100.00
                 currentBalanceMinorUnits = 10000L,
-                isArchived = false,
-                createdAtEpochMs = 1700000000000L
-            )
-        )
-
-        // Seed household accounts
-        householdDao.insert(
-            HouseholdEntity(
-                id = "hh-1",
-                name = "Verma Household",
-                description = "Primary Family",
-                createdAtEpochMs = 1700000000000L
-            )
-        )
-        householdDao.insertMember(
-            HouseholdMemberEntity(
-                householdId = "hh-1",
-                profileId = "profile-1",
-                role = HouseholdRole.OWNER,
-                joinedAtEpochMs = 1700000000000L
-            )
-        )
-        accountDao.insert(
-            AccountEntity(
-                id = "acc-hh-joint",
-                profileId = "profile-1",
-                householdId = "hh-1",
-                ownershipType = OwnershipType.HOUSEHOLD,
-                name = "Family Joint Account",
-                type = AccountType.BANK,
-                currencyCode = "INR",
-                initialBalanceMinorUnits = 2000000L, // ₹20,000.00
-                currentBalanceMinorUnits = 2000000L,
                 isArchived = false,
                 createdAtEpochMs = 1700000000000L
             )
@@ -366,7 +288,6 @@ class TransactionRepositoryTest {
                 colorIdentifier = "#FF5722",
                 parentCategoryId = null,
                 profileId = null,
-                householdId = null,
                 isSystemCategory = true,
                 isArchived = false,
                 createdAtEpochMs = 1700000000000L
@@ -384,7 +305,6 @@ class TransactionRepositoryTest {
             categoryId = null,
             transactionDateEpochMs = 1700000010000L,
             description = "Consulting Gig",
-            ownershipType = OwnershipType.PERSONAL,
             ownerProfileId = "profile-1",
             createdAtEpochMs = 1700000010000L,
             updatedAtEpochMs = 1700000010000L
@@ -421,7 +341,6 @@ class TransactionRepositoryTest {
             categoryId = "cat-food",
             transactionDateEpochMs = 1700000020000L,
             description = "Lunch Buffet",
-            ownershipType = OwnershipType.PERSONAL,
             ownerProfileId = "profile-1",
             createdAtEpochMs = 1700000020000L,
             updatedAtEpochMs = 1700000020000L
@@ -449,7 +368,6 @@ class TransactionRepositoryTest {
             accountId = "acc-personal-bank",
             transactionDateEpochMs = 1700000030000L,
             description = "ATM Withdrawal",
-            ownershipType = OwnershipType.PERSONAL,
             ownerProfileId = "profile-1",
             transferDetails = TransferDetails(
                 destinationAccountId = "acc-personal-cash",
@@ -489,7 +407,6 @@ class TransactionRepositoryTest {
             accountId = "acc-personal-usd",
             transactionDateEpochMs = 1700000040000L,
             description = "Convert USD to INR",
-            ownershipType = OwnershipType.PERSONAL,
             ownerProfileId = "profile-1",
             transferDetails = TransferDetails(
                 destinationAccountId = "acc-personal-bank",
@@ -525,7 +442,6 @@ class TransactionRepositoryTest {
             accountId = "acc-personal-cash",
             transactionDateEpochMs = 1700000050000L,
             description = "Mistaken Expense",
-            ownershipType = OwnershipType.PERSONAL,
             ownerProfileId = "profile-1",
             createdAtEpochMs = 1700000050000L,
             updatedAtEpochMs = 1700000050000L
@@ -559,7 +475,6 @@ class TransactionRepositoryTest {
             accountId = "acc-personal-cash",
             transactionDateEpochMs = 1700000060000L,
             description = "Expense typo",
-            ownershipType = OwnershipType.PERSONAL,
             ownerProfileId = "profile-1",
             createdAtEpochMs = 1700000060000L,
             updatedAtEpochMs = 1700000060000L
@@ -596,7 +511,6 @@ class TransactionRepositoryTest {
             accountId = "acc-personal-cash",
             transactionDateEpochMs = 1700000070000L,
             description = "Will succeed first time",
-            ownershipType = OwnershipType.PERSONAL,
             ownerProfileId = "profile-1",
             createdAtEpochMs = 1700000070000L,
             updatedAtEpochMs = 1700000070000L
@@ -614,16 +528,15 @@ class TransactionRepositoryTest {
     }
 
     @Test
-    fun personalOwnership_onHouseholdAccount_isRejected() = runTest {
+    fun mismatchedProfile_onAccount_isRejected() = runTest {
         val tx = Transaction(
             id = "tx-invalid-scope",
             type = TransactionType.EXPENSE,
             amount = Money(50000L, Currency.INR),
-            accountId = "acc-hh-joint", // Household account
+            accountId = "acc-personal-cash", // profile-1
             transactionDateEpochMs = 1700000080000L,
-            description = "Personal expense on household",
-            ownershipType = OwnershipType.PERSONAL, // Mismatched!
-            ownerProfileId = "profile-1",
+            description = "Cross-profile expense",
+            ownerProfileId = "profile-2", // Mismatched!
             createdAtEpochMs = 1700000080000L,
             updatedAtEpochMs = 1700000080000L
         )
@@ -641,7 +554,6 @@ class TransactionRepositoryTest {
             accountId = "acc-personal-cash",
             transactionDateEpochMs = 1000L,
             description = "Day 1",
-            ownershipType = OwnershipType.PERSONAL,
             ownerProfileId = "profile-1",
             createdAtEpochMs = 1000L,
             updatedAtEpochMs = 1000L
@@ -653,7 +565,6 @@ class TransactionRepositoryTest {
             accountId = "acc-personal-cash",
             transactionDateEpochMs = 2000L,
             description = "Day 2",
-            ownershipType = OwnershipType.PERSONAL,
             ownerProfileId = "profile-1",
             createdAtEpochMs = 2000L,
             updatedAtEpochMs = 2000L
@@ -672,13 +583,11 @@ class TransactionRepositoryTest {
     }
 
     @Test
-    fun mixedTransfer_unauthorizedProfileToHousehold_isRejected() = runTest {
+    fun crossProfileTransfer_isRejected() = runTest {
         accountDao.insert(
             AccountEntity(
                 id = "acc-other-person",
-                profileId = "profile-2", // NOT a member of hh-1
-                householdId = null,
-                ownershipType = OwnershipType.PERSONAL,
+                profileId = "profile-2",
                 name = "Other Person Wallet",
                 type = AccountType.CASH,
                 currencyCode = "INR",
@@ -689,18 +598,16 @@ class TransactionRepositoryTest {
             )
         )
 
-        val unauthorizedMixedTransfer = Transaction(
+        val crossProfileTransfer = Transaction(
             id = "tx-unauth-mixed",
             type = TransactionType.TRANSFER,
             amount = Money(10000L, Currency.INR),
             accountId = "acc-other-person",
             transactionDateEpochMs = 1700000090000L,
-            description = "Unauthorized transfer into household",
-            ownershipType = OwnershipType.PERSONAL,
+            description = "Unauthorized cross-profile transfer",
             ownerProfileId = "profile-2",
-            householdId = null,
             transferDetails = TransferDetails(
-                destinationAccountId = "acc-hh-joint",
+                destinationAccountId = "acc-personal-cash",
                 destinationAmount = Money(10000L, Currency.INR),
                 appliedExchangeRate = BigDecimal.ONE
             ),
@@ -708,10 +615,10 @@ class TransactionRepositoryTest {
             updatedAtEpochMs = 1700000090000L
         )
 
-        val result = repository.recordTransaction(unauthorizedMixedTransfer)
+        val result = repository.recordTransaction(crossProfileTransfer)
         assertTrue(result.isFailure)
         assertEquals(100000L, repository.calculateAccountBalance("acc-other-person"))
-        assertEquals(2000000L, repository.calculateAccountBalance("acc-hh-joint"))
+        assertEquals(100000L, repository.calculateAccountBalance("acc-personal-cash"))
     }
 
     @Test
@@ -725,7 +632,6 @@ class TransactionRepositoryTest {
             categoryId = "cat-food", // EXPENSE category
             transactionDateEpochMs = 1700000095000L,
             description = "Invalid category type",
-            ownershipType = OwnershipType.PERSONAL,
             ownerProfileId = "profile-1",
             createdAtEpochMs = 1700000095000L,
             updatedAtEpochMs = 1700000095000L
@@ -741,7 +647,6 @@ class TransactionRepositoryTest {
                 iconIdentifier = "spa",
                 colorIdentifier = "#009688",
                 profileId = "profile-2",
-                householdId = null,
                 isSystemCategory = false,
                 isArchived = false,
                 createdAtEpochMs = 1700000000000L
@@ -755,7 +660,6 @@ class TransactionRepositoryTest {
             categoryId = "cat-profile-2",
             transactionDateEpochMs = 1700000096000L,
             description = "Cross-profile category",
-            ownershipType = OwnershipType.PERSONAL,
             ownerProfileId = "profile-1",
             createdAtEpochMs = 1700000096000L,
             updatedAtEpochMs = 1700000096000L
@@ -773,7 +677,6 @@ class TransactionRepositoryTest {
             categoryId = "cat-food",
             transactionDateEpochMs = 1700000097000L,
             description = "Lunch before archive",
-            ownershipType = OwnershipType.PERSONAL,
             ownerProfileId = "profile-1",
             createdAtEpochMs = 1700000097000L,
             updatedAtEpochMs = 1700000097000L
@@ -796,7 +699,6 @@ class TransactionRepositoryTest {
             accountId = "acc-personal-bank",
             transactionDateEpochMs = 1700000098000L,
             description = "Transfer to archived",
-            ownershipType = OwnershipType.PERSONAL,
             ownerProfileId = "profile-1",
             transferDetails = TransferDetails(
                 destinationAccountId = "acc-personal-cash",

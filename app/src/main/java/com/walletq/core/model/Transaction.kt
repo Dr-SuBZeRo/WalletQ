@@ -9,7 +9,7 @@ import kotlinx.serialization.Serializable
  * 1. [amount] represents the positive magnitude of the transaction. Sign is determined by [type].
  * 2. Transfers do not count as income or expense; they reallocate funds between accounts.
  * 3. Never mutated after posting. Corrections reference [originalTransactionId] or [reversalTransactionId].
- * 4. Strictly isolated by [ownershipType] to ensure personal or household boundary privacy.
+ * 4. Strictly isolated by [ownerProfileId] to ensure profile boundary privacy.
  */
 @Serializable
 data class Transaction(
@@ -21,9 +21,7 @@ data class Transaction(
     val transactionDateEpochMs: Long,
     val description: String,
     val notes: String? = null,
-    val ownershipType: OwnershipType,
     val ownerProfileId: String,
-    val householdId: String? = null,
     val transferDetails: TransferDetails? = null,
     val status: TransactionStatus = TransactionStatus.POSTED,
     val originalTransactionId: String? = null,

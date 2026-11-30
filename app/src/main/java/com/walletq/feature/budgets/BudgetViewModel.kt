@@ -2,9 +2,7 @@ package com.walletq.feature.budgets
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.walletq.core.database.dao.HouseholdDao
 import com.walletq.core.database.dao.ProfileDao
-import com.walletq.core.database.mapper.toDomain
 import com.walletq.core.database.repository.BudgetRepository
 import com.walletq.core.database.repository.CategoryRepository
 import com.walletq.core.database.repository.TransactionRepository
@@ -15,13 +13,10 @@ import com.walletq.core.model.BudgetCategoryAllocation
 import com.walletq.core.model.BudgetPeriod
 import com.walletq.core.model.Category
 import com.walletq.core.model.Currency
-import com.walletq.core.model.Household
 import com.walletq.core.model.Money
-import com.walletq.core.model.OwnershipType
 import com.walletq.core.model.Transaction
 import com.walletq.core.model.TransactionType
 import com.walletq.feature.activity.MoneyInputParser
-import com.walletq.feature.activity.OwnershipFilter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -48,7 +43,6 @@ class BudgetViewModel @Inject constructor(
     private val budgetRepository: BudgetRepository,
     private val transactionRepository: TransactionRepository,
     private val categoryRepository: CategoryRepository,
-    private val householdDao: HouseholdDao,
     private val profileDao: ProfileDao,
     private val preferencesRepository: PreferencesRepository
 ) : ViewModel() {
@@ -61,8 +55,12 @@ class BudgetViewModel @Inject constructor(
     private val _formState = MutableStateFlow(BudgetFormState())
     val formState: StateFlow<BudgetFormState> = _formState.asStateFlow()
 
-    private val activeProfileIdFlow: Flow<String> =
-        profileDao.getDefaultProfileFlow().map { it?.id ?: "default-personal" }
+    private val activeProfileIdFlow: Flow<String> = combine(
+        profileDao.getDefaultProfileFlow(),
+        preferencesRepository.userPreferencesFlow
+    ) { defaultProfile, prefs ->
+        prefs.activeProfileId ?: defaultProfile?.id ?: "default-personal"
+    }
 
     private val accessibleBudgetsFlow: Flow<List<Budget>> =
         activeProfileIdFlow.flatMapLatest { profileId ->
@@ -73,7 +71,6 @@ class BudgetViewModel @Inject constructor(
         val budgets: List<Budget>,
         val transactions: List<Transaction>,
         val categories: List<Category>,
-        val households: List<Household>,
         val activeProfileId: String,
         val defaultCurrencyCode: String
     )
@@ -82,18 +79,15 @@ class BudgetViewModel @Inject constructor(
         accessibleBudgetsFlow,
         transactionRepository.getTransactions(),
         categoryRepository.getCategories(),
-        householdDao.getAllHouseholdsFlow().map { list -> list.map { it.toDomain() } },
         activeProfileIdFlow,
         preferencesRepository.userPreferencesFlow.map { it.defaultCurrencyCode }
-    ) { values ->
-        @Suppress("UNCHECKED_CAST")
+    ) { budgets, transactions, categories, activeProfileId, defaultCurrencyCode ->
         CoreBudgetData(
-            budgets = values[0] as List<Budget>,
-            transactions = values[1] as List<Transaction>,
-            categories = values[2] as List<Category>,
-            households = values[3] as List<Household>,
-            activeProfileId = values[4] as String,
-            defaultCurrencyCode = values[5] as String
+            budgets = budgets,
+            transactions = transactions,
+            categories = categories,
+            activeProfileId = activeProfileId,
+            defaultCurrencyCode = defaultCurrencyCode
         )
     }
 
@@ -105,13 +99,7 @@ class BudgetViewModel @Inject constructor(
         _streamError
     ) { data, filter, isSheetOpen, snackbar, streamError ->
         val filteredBudgets = data.budgets.filter { budget ->
-            val archivedMatch = filter.showArchived || !budget.isArchived
-            val ownershipMatch = when (filter.ownershipFilter) {
-                OwnershipFilter.ALL -> true
-                OwnershipFilter.PERSONAL -> budget.ownershipType == OwnershipType.PERSONAL
-                OwnershipFilter.HOUSEHOLD -> budget.ownershipType == OwnershipType.HOUSEHOLD
-            }
-            archivedMatch && ownershipMatch
+            filter.showArchived || !budget.isArchived
         }
 
         val summaries = filteredBudgets.map { budget ->
@@ -119,7 +107,9 @@ class BudgetViewModel @Inject constructor(
         }
 
         val expenseCategories = data.categories.filter {
-            it.transactionType == TransactionType.EXPENSE && !it.isArchived
+            it.transactionType == TransactionType.EXPENSE &&
+                !it.isArchived &&
+                (it.profileId == null || it.profileId == data.activeProfileId)
         }
 
         BudgetsUiState(
@@ -128,8 +118,6 @@ class BudgetViewModel @Inject constructor(
             budgetSummaries = summaries,
             expenseCategories = expenseCategories,
             categoriesById = data.categories.associateBy { it.id },
-            households = data.households,
-            householdsById = data.households.associateBy { it.id },
             activeProfileId = data.activeProfileId,
             defaultCurrencyCode = data.defaultCurrencyCode,
             filterState = filter,
@@ -146,10 +134,6 @@ class BudgetViewModel @Inject constructor(
             initialValue = BudgetsUiState(isLoading = true)
         )
 
-    fun onOwnershipFilterSelected(filter: OwnershipFilter) {
-        _filterState.update { it.copy(ownershipFilter = filter) }
-    }
-
     fun onShowArchivedToggled(show: Boolean) {
         _filterState.update { it.copy(showArchived = show) }
     }
@@ -162,8 +146,6 @@ class BudgetViewModel @Inject constructor(
             yearMonth = YearMonth.now(),
             currencyCode = state.defaultCurrencyCode,
             allocatedAmountInput = "",
-            ownershipType = OwnershipType.PERSONAL,
-            selectedHouseholdId = state.households.firstOrNull()?.id,
             categoryAllocations = emptyList()
         )
         _isFormSheetOpen.value = true
@@ -191,8 +173,6 @@ class BudgetViewModel @Inject constructor(
             yearMonth = ym,
             currencyCode = budget.currency.code,
             allocatedAmountInput = amountStr,
-            ownershipType = budget.ownershipType,
-            selectedHouseholdId = budget.householdId,
             categoryAllocations = draftAllocations
         )
         _isFormSheetOpen.value = true
@@ -220,24 +200,6 @@ class BudgetViewModel @Inject constructor(
 
     fun onAllocatedAmountChanged(input: String) {
         _formState.update { it.copy(allocatedAmountInput = input, validationError = null) }
-    }
-
-    fun onOwnershipChanged(ownershipType: OwnershipType) {
-        val households = uiState.value.households
-        _formState.update { current ->
-            val resolvedHouseholdId = if (ownershipType == OwnershipType.HOUSEHOLD) {
-                current.selectedHouseholdId ?: households.firstOrNull()?.id
-            } else null
-            current.copy(
-                ownershipType = ownershipType,
-                selectedHouseholdId = resolvedHouseholdId,
-                validationError = null
-            )
-        }
-    }
-
-    fun onHouseholdSelected(householdId: String) {
-        _formState.update { it.copy(selectedHouseholdId = householdId, validationError = null) }
     }
 
     fun addCategoryAllocation(categoryId: String) {
@@ -301,11 +263,6 @@ class BudgetViewModel @Inject constructor(
             }
         }
 
-        if (form.ownershipType == OwnershipType.HOUSEHOLD && form.selectedHouseholdId == null) {
-            _formState.update { it.copy(validationError = "Select a household for this budget.") }
-            return
-        }
-
         val budgetId = form.editingBudgetId ?: UUID.randomUUID().toString()
         val parsedAllocations = mutableListOf<BudgetCategoryAllocation>()
         val seenCategories = mutableSetOf<String>()
@@ -346,9 +303,7 @@ class BudgetViewModel @Inject constructor(
             endDateEpochMs = endMs,
             currency = currency,
             allocatedAmountMinorUnits = totalMoney.minorUnits,
-            ownershipType = form.ownershipType,
-            profileId = if (form.ownershipType == OwnershipType.PERSONAL) profileId else null,
-            householdId = if (form.ownershipType == OwnershipType.HOUSEHOLD) form.selectedHouseholdId else null,
+            profileId = profileId,
             isArchived = false,
             createdAtEpochMs = now,
             updatedAtEpochMs = now,

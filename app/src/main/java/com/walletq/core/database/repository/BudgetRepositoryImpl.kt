@@ -4,12 +4,10 @@ import com.walletq.core.database.TransactionRunner
 import com.walletq.core.database.dao.BudgetDao
 import com.walletq.core.database.dao.CategoryDao
 import com.walletq.core.database.dao.CurrencyDao
-import com.walletq.core.database.dao.HouseholdDao
 import com.walletq.core.database.dao.ProfileDao
 import com.walletq.core.database.mapper.toDomain
 import com.walletq.core.database.mapper.toEntity
 import com.walletq.core.model.Budget
-import com.walletq.core.model.OwnershipType
 import com.walletq.core.model.TransactionType
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -23,8 +21,7 @@ class BudgetRepositoryImpl @Inject constructor(
     private val budgetDao: BudgetDao,
     private val categoryDao: CategoryDao,
     private val currencyDao: CurrencyDao,
-    private val profileDao: ProfileDao,
-    private val householdDao: HouseholdDao
+    private val profileDao: ProfileDao
 ) : BudgetRepository {
 
     override fun observeAllBudgets(): Flow<List<Budget>> {
@@ -34,17 +31,8 @@ class BudgetRepositoryImpl @Inject constructor(
     }
 
     override fun observeAccessibleBudgets(profileId: String): Flow<List<Budget>> {
-        return combine(
-            budgetDao.observeAllBudgetsWithAllocations(),
-            householdDao.getHouseholdsForProfileFlow(profileId)
-        ) { budgets, memberHouseholds ->
-            val memberHouseholdIds = memberHouseholds.map { it.id }.toSet()
-            budgets.map { it.toDomain() }.filter { budget ->
-                when (budget.ownershipType) {
-                    OwnershipType.PERSONAL -> budget.profileId == profileId
-                    OwnershipType.HOUSEHOLD -> budget.householdId != null && budget.householdId in memberHouseholdIds
-                }
-            }
+        return budgetDao.observeAllBudgetsWithAllocations().map { budgets ->
+            budgets.map { it.toDomain() }.filter { it.profileId == profileId }
         }
     }
 
@@ -124,25 +112,12 @@ class BudgetRepositoryImpl @Inject constructor(
         }
     }
 
-    private suspend fun verifyAccessAuthorization(
+    private fun verifyAccessAuthorization(
         budget: Budget,
         requesterProfileId: String
     ) {
-        when (budget.ownershipType) {
-            OwnershipType.PERSONAL -> {
-                require(budget.profileId == requesterProfileId) {
-                    "Profile '$requesterProfileId' is not authorized to access this personal budget."
-                }
-            }
-            OwnershipType.HOUSEHOLD -> {
-                val householdId = requireNotNull(budget.householdId) {
-                    "Household budget must specify a householdId."
-                }
-                val members = householdDao.getMembersForHousehold(householdId)
-                require(members.any { it.profileId == requesterProfileId }) {
-                    "Profile '$requesterProfileId' is not an authorized member of household '$householdId'."
-                }
-            }
+        require(budget.profileId == requesterProfileId) {
+            "Profile '$requesterProfileId' is not authorized to access this budget."
         }
     }
 
@@ -162,34 +137,13 @@ class BudgetRepositoryImpl @Inject constructor(
         currencyDao.getByCode(budget.currency.code)
             ?: throw IllegalArgumentException("Currency '${budget.currency.code}' is not supported.")
 
-        when (budget.ownershipType) {
-            OwnershipType.PERSONAL -> {
-                val profileId = requireNotNull(budget.profileId) {
-                    "Personal budget must specify a profileId."
-                }
-                require(budget.householdId == null) {
-                    "Personal budget must not specify a householdId."
-                }
-                require(profileId == requesterProfileId) {
-                    "Profile '$requesterProfileId' cannot create or modify a budget for another profile."
-                }
-                profileDao.getById(profileId)
-                    ?: throw IllegalArgumentException("Profile '$profileId' does not exist.")
-            }
-            OwnershipType.HOUSEHOLD -> {
-                val householdId = requireNotNull(budget.householdId) {
-                    "Household budget must specify a householdId."
-                }
-                householdDao.getById(householdId)
-                    ?: throw IllegalArgumentException("Household '$householdId' does not exist.")
-                val members = householdDao.getMembersForHousehold(householdId)
-                require(members.any { it.profileId == requesterProfileId }) {
-                    "Profile '$requesterProfileId' is not an authorized member of household '$householdId'."
-                }
-            }
+        require(budget.profileId == requesterProfileId) {
+            "Profile '$requesterProfileId' cannot create or modify a budget for another profile."
         }
+        profileDao.getById(budget.profileId)
+            ?: throw IllegalArgumentException("Profile '${budget.profileId}' does not exist.")
 
-        // Validate category allocations: no duplicates, positive amounts, EXPENSE-only, matching ownership
+        // Validate category allocations: no duplicates, positive amounts, EXPENSE-only, matching profile
         val seenCategoryIds = mutableSetOf<String>()
         var sumOfAllocations = 0L
         val normalizedAllocations = budget.categoryAllocations.map { alloc ->
@@ -205,13 +159,8 @@ class BudgetRepositoryImpl @Inject constructor(
                 "Only EXPENSE categories can be allocated in a budget. '${category.name}' is ${category.transactionType}."
             }
             if (!category.isSystemCategory) {
-                when (budget.ownershipType) {
-                    OwnershipType.PERSONAL -> require(category.profileId == budget.profileId) {
-                        "Category '${category.name}' does not belong to this personal profile."
-                    }
-                    OwnershipType.HOUSEHOLD -> require(category.householdId == budget.householdId) {
-                        "Category '${category.name}' does not belong to this household."
-                    }
+                require(category.profileId == budget.profileId) {
+                    "Category '${category.name}' does not belong to this profile."
                 }
             }
             sumOfAllocations = Math.addExact(sumOfAllocations, alloc.allocatedAmountMinorUnits)

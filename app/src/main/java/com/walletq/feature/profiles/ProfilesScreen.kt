@@ -203,7 +203,7 @@ fun ProfilesScreen(
                 value = formState.name,
                 onValueChange = viewModel::onNameChanged,
                 label = "Profile Name",
-                placeholder = "e.g., Business, Household, Personal"
+                placeholder = "e.g., Business, Savings, Travel"
             )
 
             if (!formState.isEditing) {

@@ -12,7 +12,6 @@ class AccountReconciliationEngineTest {
     ) = Account(
         id = "acc-1",
         profileId = "profile-1",
-        ownershipType = OwnershipType.PERSONAL,
         name = "Checking",
         type = AccountType.BANK,
         currency = Currency.INR,
@@ -31,7 +30,6 @@ class AccountReconciliationEngineTest {
             accountId = "acc-1",
             transactionDateEpochMs = 1700000001000L,
             description = "Salary",
-            ownershipType = OwnershipType.PERSONAL,
             ownerProfileId = "profile-1",
             createdAtEpochMs = 1700000001000L,
             updatedAtEpochMs = 1700000001000L
@@ -43,7 +41,6 @@ class AccountReconciliationEngineTest {
             accountId = "acc-1",
             transactionDateEpochMs = 1700000002000L,
             description = "Coffee",
-            ownershipType = OwnershipType.PERSONAL,
             ownerProfileId = "profile-1",
             status = TransactionStatus.REVERSED,
             reversalTransactionId = "tx-2-rev",
@@ -95,7 +92,6 @@ class AccountReconciliationEngineTest {
             accountId = "acc-1",
             transactionDateEpochMs = 1700000001000L,
             description = "Missing entry",
-            ownershipType = OwnershipType.PERSONAL,
             ownerProfileId = "profile-1",
             createdAtEpochMs = 1700000001000L,
             updatedAtEpochMs = 1700000001000L

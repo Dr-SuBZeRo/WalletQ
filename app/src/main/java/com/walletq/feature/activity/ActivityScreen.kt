@@ -58,7 +58,6 @@ import com.walletq.core.designsystem.component.WalletQTextField
 import com.walletq.core.designsystem.component.WalletQTopBar
 import com.walletq.core.designsystem.rememberReducedMotion
 import com.walletq.core.model.Money
-import com.walletq.core.model.OwnershipType
 import com.walletq.core.model.TransactionType
 import com.walletq.feature.activity.components.ActivityFilterSheet
 import com.walletq.feature.activity.components.AddTransactionSheet
@@ -114,7 +113,6 @@ fun ActivityScreen(
         filteredCategories = filteredCategories,
         onOpenDrawer = onOpenDrawer,
         onSearchQueryChanged = viewModel::onSearchQueryChanged,
-        onOwnershipFilterChanged = viewModel::onOwnershipFilterChanged,
         onTypeFilterChanged = viewModel::onTypeFilterChanged,
         onAccountFilterChanged = viewModel::onAccountFilterChanged,
         onCategoryFilterChanged = viewModel::onCategoryFilterChanged,
@@ -126,7 +124,6 @@ fun ActivityScreen(
         onDismissSheet = viewModel::dismissSheet,
         onSnackbarShown = viewModel::clearSnackbarMessage,
         onFormTypeChanged = viewModel::onFormTypeChanged,
-        onFormOwnershipContextChanged = viewModel::onFormOwnershipContextChanged,
         onFormAccountSelected = viewModel::onFormAccountSelected,
         onFormAmountChanged = viewModel::onFormAmountChanged,
         onFormCategorySelected = viewModel::onFormCategorySelected,
@@ -153,7 +150,6 @@ fun ActivityScreenContent(
     transferFormState: TransferFormState,
     filteredCategories: List<com.walletq.core.model.Category>,
     onSearchQueryChanged: (String) -> Unit,
-    onOwnershipFilterChanged: (OwnershipFilter) -> Unit,
     onTypeFilterChanged: (TransactionType?) -> Unit,
     onAccountFilterChanged: (String?) -> Unit,
     onDateRangeFilterChanged: (DateRangeFilter) -> Unit,
@@ -164,7 +160,6 @@ fun ActivityScreenContent(
     onDismissSheet: () -> Unit,
     onSnackbarShown: () -> Unit,
     onFormTypeChanged: (TransactionType) -> Unit,
-    onFormOwnershipContextChanged: (OwnershipType) -> Unit,
     onFormAccountSelected: (String) -> Unit,
     onFormAmountChanged: (String) -> Unit,
     onFormCategorySelected: (String) -> Unit,
@@ -306,13 +301,6 @@ fun ActivityScreenContent(
                 ),
                 horizontalArrangement = Arrangement.spacedBy(Dimensions.spaceSmall)
             ) {
-                items(OwnershipFilter.entries) { ownership ->
-                    WalletQFilterChip(
-                        selected = uiState.filterState.ownershipFilter == ownership,
-                        label = ownership.label,
-                        onClick = { onOwnershipFilterChanged(ownership) }
-                    )
-                }
                 items(TransactionType.entries) { type ->
                     val label = when (type) {
                         TransactionType.INCOME -> "Income"
@@ -426,7 +414,6 @@ fun ActivityScreenContent(
             filterState = uiState.filterState,
             accounts = uiState.accountsById.values.toList(),
             categories = uiState.categories,
-            onOwnershipFilterChanged = onOwnershipFilterChanged,
             onTypeFilterChanged = onTypeFilterChanged,
             onDateRangeFilterChanged = onDateRangeFilterChanged,
             onAccountFilterChanged = onAccountFilterChanged,
@@ -444,7 +431,6 @@ fun ActivityScreenContent(
                 filteredCategories = filteredCategories,
                 onDismiss = onDismissSheet,
                 onTypeChanged = onFormTypeChanged,
-                onOwnershipContextChanged = onFormOwnershipContextChanged,
                 onAccountSelected = onFormAccountSelected,
                 onAmountChanged = onFormAmountChanged,
                 onCategorySelected = onFormCategorySelected,
@@ -477,7 +463,6 @@ fun ActivityScreenContent(
                     transaction = selectedTx,
                     accountsById = uiState.accountsById,
                     categoriesById = uiState.categoriesById,
-                    householdsById = uiState.householdsById,
                     ledgerEntries = uiState.selectedTransactionLedgerEntries,
                     isReversing = uiState.isReversing,
                     onDismiss = onDismissSheet,

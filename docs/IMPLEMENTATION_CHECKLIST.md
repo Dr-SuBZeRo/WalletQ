@@ -4,7 +4,7 @@
 - [x] Environment inspection and Gradle 8.13 configuration.
 - [x] Material 3 Design System (Fintech Blue, Teal, Neutral).
 - [x] Room Database schema V2 with foreign keys and migrations.
-- [x] First-class Household relational model (`households`, `household_members`, roles).
+- [x] Independent multi-profile relational model (`profiles`, profile-scoped accounts, transactions, categories, and budgets; household tables removed in Room v7).
 - [x] Multi-currency metadata (INR, USD, EUR, GBP, AED, JPY).
 - [x] DataStore preferences repository.
 - [x] Zero network permission audit (`android.permission.INTERNET` absent).
@@ -25,7 +25,7 @@
 - [x] Implement `LedgerEngine.calculateRunningBalances` chronological progression.
 - [x] Implement `LedgerEngine.createReversal` preserving audit trail.
 - [x] Implement `LedgerEngine.createReplacement` (reversal + replacement pairing).
-- [x] Implement ownership validation: Personal vs Household isolation, cross-household blocking, authorized member validation.
+- [x] Implement profile isolation validation: strict same-profile transaction & transfer boundaries, cross-profile blocking.
 - [x] Write comprehensive unit tests in `LedgerEngineTest.kt` (21 tests covering income, expense, transfers, overflow, reversals, replacements, edge cases for JPY & INR).
 - [x] Update documentation (`docs/FINANCIAL_RULES.md`, `docs/ARCHITECTURE.md`, `docs/IMPLEMENTATION_CHECKLIST.md`).
 
@@ -36,7 +36,7 @@
 - [x] Create `CategoryEntity` with hierarchy and ownership references.
 - [x] Implement TypeConverters for `TransactionType`, `TransactionStatus`, `LedgerEntryType`, and `BigDecimal`.
 - [x] Implement `TransactionDao`, `LedgerDao`, and `CategoryDao`.
-- [x] Update `AccountDao` with `updateCurrentBalance` and `HouseholdDao` with synchronous `getMembersForHousehold`.
+- [x] Update `AccountDao` with `updateCurrentBalance` and profile-scoped queries.
 - [x] Create bidirectional entity/domain mappers (`DatabaseMappers.kt`).
 - [x] Implement `MIGRATION_2_3` in `WalletQDatabase` with non-destructive preservation and idempotent category seeding.
 - [x] Export Room schema version 3 JSON (`app/schemas/com.walletq.core.database.WalletQDatabase/3.json`).
@@ -78,7 +78,7 @@
 ## Phase 4A: Budget Management Foundation
 - [x] Create `Budget`, `BudgetPeriod`, `BudgetCategoryAllocation`, `BudgetSpendingSummary`, and `BudgetCalculationEngine`.
 - [x] Add `BudgetEntity`, `BudgetCategoryAllocationEntity`, `BudgetDao`, `MIGRATION_4_5` (Room DB v5), and `5.json` schema export.
-- [x] Implement `BudgetRepository` & `BudgetRepositoryImpl` with expense-only category validation, duplicate prevention, and household membership authorization.
+- [x] Implement `BudgetRepository` & `BudgetRepositoryImpl` with expense-only category validation, duplicate prevention, and profile authorization.
 - [x] Implement `BudgetViewModel`, `BudgetsUiState`, `BudgetsScreen`, and `AddEditBudgetSheet` (secondary route from `MoreScreen`).
 - [x] Add `BudgetCalculationEngineTest`, `BudgetRepositoryTest`, `BudgetViewModelTest`, and `MIGRATION_4_5` test in `MigrationTest`.
 - [x] Verify `testDebugUnitTest`, `assembleDebug`, `lintDebug` and update documentation.
@@ -106,7 +106,7 @@
 - [x] Add `TransactionViewModelTest` coverage and verify `testDebugUnitTest`, `assembleDebug`, `lintDebug`.
 
 ## Phase B3: Navigation Architecture & First-Launch Onboarding
-- [x] Add `ProfileType` (`PERSONAL`, `HOUSEHOLD`, `BUSINESS`, `CUSTOM`), extend `Profile`/`ProfileEntity`, bump Room to v6 (`MIGRATION_5_6`), and remove silent `default-personal` seeding from `DatabaseCallback`.
+- [x] Add `ProfileType` (`PERSONAL`, `BUSINESS`, `CUSTOM`), extend `Profile`/`ProfileEntity`, bump Room to v6 (`MIGRATION_5_6`) and v7 (`MIGRATION_6_7` removing household ownership), and remove silent `default-personal` seeding from `DatabaseCallback`.
 - [x] Implement `ProfileRepository` & `ProfileRepositoryImpl` and DataStore `onboardingCompleted` state (skipping onboarding automatically for upgraded existing installations).
 - [x] Implement 5-step offline-first `OnboardingScreen` & `OnboardingViewModel` (Welcome, Profile Type, Profile Details, Optional Account, Completion).
 - [x] Fix `Home` bottom navigation back-stack handling (`popBackStack(HOME.route, inclusive = false)`), remove `More` from bottom navigation, and add `ModalNavigationDrawer` (`WalletQDrawerContent`) + `ProfilesScreen`.
@@ -116,7 +116,7 @@
 
 ## Phase B4A: Accounts & Wallets UI/UX Redesign
 - [x] Add `AccountSortOrder`, `activeProfileName`, and type-appropriate default account card themes (`AccountVisuals.defaultColorIdForType` / `resolveThemeForAccount`).
-- [x] Redesign `AccountsScreen` header with active profile context bar, sort/filter toggle, top-bar `+` action (removing competing `ExtendedFloatingActionButton`), and collapsible `Personal Accounts`, `Household Accounts`, and `Archived Accounts` sections.
+- [x] Redesign `AccountsScreen` header with active profile context bar, sort/filter toggle, top-bar `+` action (removing competing `ExtendedFloatingActionButton`), and collapsible `Accounts` and `Archived Accounts` sections.
 - [x] Upgrade `CurrencySummaryRow` and `VibrantAccountCard` with `WalletQMotion` staggered card entrance, press scale feedback, discrete balance transitions (`rememberReducedMotion()`-aware), credit card liability badges, and monthly income/expense pills.
 - [x] Pass `AccountMonthlySummary` into `AccountDetailsSheet` to display monthly income and expenses alongside reconciliation and transactions.
 - [x] Add `AccountViewModelTest` unit tests (132 total unit tests passing) and `AccountsScreenTest` Compose UI tests, and verify `testDebugUnitTest`, `assembleDebug`, `lintDebug`, and `connectedDebugAndroidTest` (9/9 passing on physical device).

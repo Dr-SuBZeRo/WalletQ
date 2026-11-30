@@ -43,9 +43,6 @@ interface CategoryDao {
     @Query("SELECT * FROM categories WHERE profileId = :profileId AND isArchived = 0 ORDER BY name ASC")
     fun observeByProfile(profileId: String): Flow<List<CategoryEntity>>
 
-    @Query("SELECT * FROM categories WHERE householdId = :householdId AND isArchived = 0 ORDER BY name ASC")
-    fun observeByHousehold(householdId: String): Flow<List<CategoryEntity>>
-
     @Query("UPDATE categories SET isArchived = :isArchived WHERE id = :id")
     suspend fun setArchived(id: String, isArchived: Boolean)
 

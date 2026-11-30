@@ -1,9 +1,6 @@
 package com.walletq.feature.budgets
 
-import com.walletq.core.database.dao.HouseholdDao
 import com.walletq.core.database.dao.ProfileDao
-import com.walletq.core.database.entity.HouseholdEntity
-import com.walletq.core.database.entity.HouseholdMemberEntity
 import com.walletq.core.database.entity.ProfileEntity
 import com.walletq.core.database.repository.BudgetRepository
 import com.walletq.core.database.repository.CategoryRepository
@@ -13,13 +10,11 @@ import com.walletq.core.model.Budget
 import com.walletq.core.model.Category
 import com.walletq.core.model.Currency
 import com.walletq.core.model.LedgerEntry
-import com.walletq.core.model.OwnershipType
 import com.walletq.core.model.ReplacementResult
 import com.walletq.core.model.ThemeMode
 import com.walletq.core.model.Transaction
 import com.walletq.core.model.TransactionType
 import com.walletq.core.model.UserPreferences
-import com.walletq.feature.activity.OwnershipFilter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -85,7 +80,6 @@ class BudgetViewModelTest {
         override fun getTransactions(): Flow<List<Transaction>> = txsFlow
         override fun getTransactionsByAccount(accountId: String): Flow<List<Transaction>> = flowOf(emptyList())
         override fun getTransactionsByProfile(profileId: String): Flow<List<Transaction>> = flowOf(emptyList())
-        override fun getTransactionsByHousehold(householdId: String): Flow<List<Transaction>> = flowOf(emptyList())
         override fun getTransactionsByDateRange(startDateEpochMs: Long, endDateEpochMs: Long): Flow<List<Transaction>> = flowOf(emptyList())
         override fun getTransactionsByType(type: TransactionType): Flow<List<Transaction>> = flowOf(emptyList())
         override fun searchTransactions(query: String): Flow<List<Transaction>> = flowOf(emptyList())
@@ -104,29 +98,12 @@ class BudgetViewModelTest {
         override fun getActiveCategories(): Flow<List<Category>> = flowOf(cats)
         override fun getCategoriesByType(type: TransactionType): Flow<List<Category>> = flowOf(cats.filter { it.transactionType == type })
         override fun getCategoriesByProfile(profileId: String): Flow<List<Category>> = flowOf(emptyList())
-        override fun getCategoriesByHousehold(householdId: String): Flow<List<Category>> = flowOf(emptyList())
         override suspend fun getCategoryById(id: String): Category? = cats.find { it.id == id }
         override suspend fun createCategory(category: Category): Result<Unit> = Result.success(Unit)
         override suspend fun updateCategory(category: Category): Result<Unit> = Result.success(Unit)
         override suspend fun archiveCategory(id: String): Result<Unit> = Result.success(Unit)
         override suspend fun unarchiveCategory(id: String): Result<Unit> = Result.success(Unit)
         override suspend fun deleteCategory(id: String): Result<Unit> = Result.success(Unit)
-    }
-
-    private class FakeHouseholdDao : HouseholdDao {
-        val households = listOf(HouseholdEntity("hh-1", "Family", "Shared", 1000L))
-        override suspend fun insert(household: HouseholdEntity) {}
-        override suspend fun update(household: HouseholdEntity) {}
-        override suspend fun delete(household: HouseholdEntity) {}
-        override suspend fun insertMember(member: HouseholdMemberEntity) {}
-        override suspend fun deleteMember(householdId: String, profileId: String) {}
-        override suspend fun getById(id: String): HouseholdEntity? = households.firstOrNull { it.id == id }
-        override fun getAllHouseholdsFlow(): Flow<List<HouseholdEntity>> = flowOf(households)
-        override fun getMembersForHouseholdFlow(householdId: String): Flow<List<HouseholdMemberEntity>> = flowOf(emptyList())
-        override suspend fun getMembersForHousehold(householdId: String): List<HouseholdMemberEntity> = emptyList()
-        override fun getHouseholdsForProfileFlow(profileId: String): Flow<List<HouseholdEntity>> = flowOf(households)
-        override suspend fun getMemberCount(householdId: String): Int = 1
-        override suspend fun getHouseholdCount(): Int = 1
     }
 
     private class FakeProfileDao : ProfileDao {
@@ -163,7 +140,6 @@ class BudgetViewModelTest {
             budgetRepository = budgetRepository,
             transactionRepository = FakeTransactionRepository(),
             categoryRepository = FakeCategoryRepository(),
-            householdDao = FakeHouseholdDao(),
             profileDao = FakeProfileDao(),
             preferencesRepository = FakePreferencesRepository()
         )
@@ -209,23 +185,19 @@ class BudgetViewModelTest {
     }
 
     @Test
-    fun filters_filterByOwnershipAndArchived() = runTest {
+    fun filters_filterByArchived() = runTest {
         val job = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             viewModel.uiState.collect()
         }
 
         budgetRepository.budgetsFlow.value = listOf(
-            Budget("b1", "Personal", startDateEpochMs = 1000L, endDateEpochMs = 2000L, currency = Currency.INR, allocatedAmountMinorUnits = 10000L, ownershipType = OwnershipType.PERSONAL, profileId = "default-personal", createdAtEpochMs = 1000L, updatedAtEpochMs = 1000L),
-            Budget("b2", "Household", startDateEpochMs = 1000L, endDateEpochMs = 2000L, currency = Currency.INR, allocatedAmountMinorUnits = 20000L, ownershipType = OwnershipType.HOUSEHOLD, householdId = "hh-1", createdAtEpochMs = 1000L, updatedAtEpochMs = 1000L),
-            Budget("b3", "Archived", startDateEpochMs = 1000L, endDateEpochMs = 2000L, currency = Currency.INR, allocatedAmountMinorUnits = 5000L, ownershipType = OwnershipType.PERSONAL, profileId = "default-personal", isArchived = true, createdAtEpochMs = 1000L, updatedAtEpochMs = 1000L)
+            Budget("b1", "Monthly", startDateEpochMs = 1000L, endDateEpochMs = 2000L, currency = Currency.INR, allocatedAmountMinorUnits = 10000L, profileId = "default-personal", createdAtEpochMs = 1000L, updatedAtEpochMs = 1000L),
+            Budget("b2", "Travel", startDateEpochMs = 1000L, endDateEpochMs = 2000L, currency = Currency.INR, allocatedAmountMinorUnits = 20000L, profileId = "default-personal", createdAtEpochMs = 1000L, updatedAtEpochMs = 1000L),
+            Budget("b3", "Archived", startDateEpochMs = 1000L, endDateEpochMs = 2000L, currency = Currency.INR, allocatedAmountMinorUnits = 5000L, profileId = "default-personal", isArchived = true, createdAtEpochMs = 1000L, updatedAtEpochMs = 1000L)
         )
 
         assertEquals(2, viewModel.uiState.value.budgetSummaries.size)
 
-        viewModel.onOwnershipFilterSelected(OwnershipFilter.HOUSEHOLD)
-        assertEquals(listOf("b2"), viewModel.uiState.value.budgetSummaries.map { it.budget.id })
-
-        viewModel.onOwnershipFilterSelected(OwnershipFilter.ALL)
         viewModel.onShowArchivedToggled(true)
         assertEquals(3, viewModel.uiState.value.budgetSummaries.size)
         assertTrue(viewModel.uiState.value.budgetSummaries.any { it.budget.isArchived })

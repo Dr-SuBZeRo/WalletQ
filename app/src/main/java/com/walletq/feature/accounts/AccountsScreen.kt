@@ -82,14 +82,11 @@ import com.walletq.core.designsystem.component.WalletQTopBar
 import com.walletq.core.designsystem.rememberReducedMotion
 import com.walletq.core.model.Account
 import com.walletq.core.model.AccountType
-import com.walletq.core.model.Household
 import com.walletq.core.model.Money
-import com.walletq.core.model.OwnershipType
 import com.walletq.feature.accounts.components.AccountDetailsSheet
 import com.walletq.feature.accounts.components.AccountVisuals
 import com.walletq.feature.accounts.components.AddEditAccountSheet
 import com.walletq.feature.accounts.components.AdjustBalanceSheet
-import com.walletq.feature.activity.OwnershipFilter
 import kotlinx.coroutines.delay
 
 @Composable
@@ -117,7 +114,6 @@ fun AccountsScreen(
         balanceAdjustmentState = balanceAdjustmentState,
         onOpenDrawer = onOpenDrawer,
         onSearchQueryChanged = viewModel::onSearchQueryChanged,
-        onOwnershipFilterSelected = viewModel::onOwnershipFilterSelected,
         onAccountTypeFilterSelected = viewModel::onAccountTypeFilterSelected,
         onShowArchivedToggled = viewModel::onShowArchivedToggled,
         onSortOrderSelected = viewModel::onSortOrderSelected,
@@ -131,8 +127,6 @@ fun AccountsScreen(
         onNameChanged = viewModel::onAccountNameChanged,
         onTypeChanged = viewModel::onAccountTypeChanged,
         onCurrencyChanged = viewModel::onAccountCurrencyChanged,
-        onOwnershipChanged = viewModel::onAccountOwnershipChanged,
-        onHouseholdSelected = viewModel::onAccountHouseholdSelected,
         onOpeningBalanceChanged = viewModel::onOpeningBalanceChanged,
         onOpeningBalanceDateChanged = viewModel::onOpeningBalanceDateChanged,
         onDescriptionChanged = viewModel::onAccountDescriptionChanged,
@@ -154,7 +148,6 @@ fun AccountsScreenContent(
     accountFormState: AccountFormState,
     balanceAdjustmentState: BalanceAdjustmentFormState,
     onSearchQueryChanged: (String) -> Unit,
-    onOwnershipFilterSelected: (OwnershipFilter) -> Unit,
     onAccountTypeFilterSelected: (AccountType?) -> Unit,
     onShowArchivedToggled: (Boolean) -> Unit,
     onClearFilters: () -> Unit,
@@ -167,8 +160,6 @@ fun AccountsScreenContent(
     onNameChanged: (String) -> Unit,
     onTypeChanged: (AccountType) -> Unit,
     onCurrencyChanged: (String) -> Unit,
-    onOwnershipChanged: (OwnershipType) -> Unit,
-    onHouseholdSelected: (String) -> Unit,
     onOpeningBalanceChanged: (String) -> Unit,
     onOpeningBalanceDateChanged: (Long) -> Unit,
     onDescriptionChanged: (String) -> Unit,
@@ -188,8 +179,7 @@ fun AccountsScreenContent(
     val reducedMotion = rememberReducedMotion()
     val snackbarHostState = remember { SnackbarHostState() }
     var showFilters by rememberSaveable { mutableStateOf(false) }
-    var personalExpanded by rememberSaveable { mutableStateOf(true) }
-    var householdExpanded by rememberSaveable { mutableStateOf(true) }
+    var activeExpanded by rememberSaveable { mutableStateOf(true) }
     var archivedExpanded by rememberSaveable { mutableStateOf(true) }
 
     LaunchedEffect(uiState.snackbarMessage) {
@@ -201,7 +191,6 @@ fun AccountsScreenContent(
     }
 
     val hasActiveFilters = uiState.filterState.searchQuery.isNotBlank() ||
-        uiState.filterState.ownershipFilter != OwnershipFilter.ALL ||
         uiState.filterState.selectedType != null ||
         uiState.filterState.showArchived ||
         uiState.filterState.sortOrder != AccountSortOrder.DEFAULT
@@ -283,7 +272,6 @@ fun AccountsScreenContent(
                         AccountFilterPanel(
                             filterState = uiState.filterState,
                             onSearchQueryChanged = onSearchQueryChanged,
-                            onOwnershipFilterSelected = onOwnershipFilterSelected,
                             onAccountTypeFilterSelected = onAccountTypeFilterSelected,
                             onShowArchivedToggled = onShowArchivedToggled,
                             onSortOrderSelected = onSortOrderSelected,
@@ -341,63 +329,28 @@ fun AccountsScreenContent(
                                 }
                             }
 
-                            if (uiState.personalAccounts.isNotEmpty()) {
-                                item(key = "personal_header") {
+                            if (uiState.activeAccounts.isNotEmpty()) {
+                                item(key = "active_header") {
                                     CollapsibleAccountSectionHeader(
-                                        title = "Personal Accounts",
-                                        count = uiState.personalAccounts.size,
-                                        expanded = personalExpanded,
+                                        title = "Accounts",
+                                        count = uiState.activeAccounts.size,
+                                        expanded = activeExpanded,
                                         reducedMotion = reducedMotion,
-                                        onToggle = { personalExpanded = !personalExpanded }
+                                        onToggle = { activeExpanded = !activeExpanded }
                                     )
                                 }
-                                item(key = "personal_list") {
+                                item(key = "active_list") {
                                     AnimatedVisibility(
-                                        visible = personalExpanded,
+                                        visible = activeExpanded,
                                         enter = WalletQMotion.contentEnter(reducedMotion),
                                         exit = WalletQMotion.contentExit(reducedMotion)
                                     ) {
                                         Column(
                                             verticalArrangement = Arrangement.spacedBy(Dimensions.spaceMedium)
                                         ) {
-                                            uiState.personalAccounts.forEachIndexed { index, account ->
+                                            uiState.activeAccounts.forEachIndexed { index, account ->
                                                 VibrantAccountCard(
                                                     account = account,
-                                                    household = null,
-                                                    monthlySummary = uiState.monthlySummariesByAccountId[account.id],
-                                                    staggerIndex = index,
-                                                    reducedMotion = reducedMotion,
-                                                    onClick = { onAccountClick(account.id) }
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            if (uiState.householdAccounts.isNotEmpty()) {
-                                item(key = "household_header") {
-                                    CollapsibleAccountSectionHeader(
-                                        title = "Household Accounts",
-                                        count = uiState.householdAccounts.size,
-                                        expanded = householdExpanded,
-                                        reducedMotion = reducedMotion,
-                                        onToggle = { householdExpanded = !householdExpanded }
-                                    )
-                                }
-                                item(key = "household_list") {
-                                    AnimatedVisibility(
-                                        visible = householdExpanded,
-                                        enter = WalletQMotion.contentEnter(reducedMotion),
-                                        exit = WalletQMotion.contentExit(reducedMotion)
-                                    ) {
-                                        Column(
-                                            verticalArrangement = Arrangement.spacedBy(Dimensions.spaceMedium)
-                                        ) {
-                                            uiState.householdAccounts.forEachIndexed { index, account ->
-                                                VibrantAccountCard(
-                                                    account = account,
-                                                    household = account.householdId?.let { uiState.householdsById[it] },
                                                     monthlySummary = uiState.monthlySummariesByAccountId[account.id],
                                                     staggerIndex = index,
                                                     reducedMotion = reducedMotion,
@@ -431,7 +384,6 @@ fun AccountsScreenContent(
                                             uiState.archivedAccounts.forEachIndexed { index, account ->
                                                 VibrantAccountCard(
                                                     account = account,
-                                                    household = account.householdId?.let { uiState.householdsById[it] },
                                                     monthlySummary = uiState.monthlySummariesByAccountId[account.id],
                                                     staggerIndex = index,
                                                     reducedMotion = reducedMotion,
@@ -453,12 +405,9 @@ fun AccountsScreenContent(
         ActiveAccountSheet.ADD_OR_EDIT -> {
             AddEditAccountSheet(
                 formState = accountFormState,
-                households = uiState.households,
                 onNameChanged = onNameChanged,
                 onTypeChanged = onTypeChanged,
                 onCurrencyChanged = onCurrencyChanged,
-                onOwnershipChanged = onOwnershipChanged,
-                onHouseholdSelected = onHouseholdSelected,
                 onOpeningBalanceChanged = onOpeningBalanceChanged,
                 onOpeningBalanceDateChanged = onOpeningBalanceDateChanged,
                 onDescriptionChanged = onDescriptionChanged,
@@ -474,7 +423,6 @@ fun AccountsScreenContent(
             if (selected != null) {
                 AccountDetailsSheet(
                     account = selected,
-                    household = selected.householdId?.let { uiState.householdsById[it] },
                     monthlySummary = uiState.monthlySummariesByAccountId[selected.id],
                     ledgerDerivedBalanceMinorUnits = uiState.selectedAccountLedgerBalanceMinorUnits,
                     reconciliationReport = uiState.selectedAccountReconciliation,
@@ -675,7 +623,6 @@ private fun CurrencySummaryRow(
 @Composable
 private fun VibrantAccountCard(
     account: Account,
-    household: Household?,
     monthlySummary: AccountMonthlySummary?,
     staggerIndex: Int,
     reducedMotion: Boolean,
@@ -774,13 +721,8 @@ private fun VibrantAccountCard(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        val ownershipText = if (account.ownershipType == OwnershipType.HOUSEHOLD) {
-                            household?.name ?: "Household"
-                        } else {
-                            "Personal"
-                        }
                         Text(
-                            text = "${account.type.displayName} • $ownershipText",
+                            text = account.type.displayName,
                             style = MaterialTheme.typography.bodySmall,
                             color = theme.contentColor.copy(alpha = 0.85f),
                             maxLines = 1,
@@ -883,7 +825,6 @@ private fun VibrantAccountCard(
 private fun AccountFilterPanel(
     filterState: AccountFilterState,
     onSearchQueryChanged: (String) -> Unit,
-    onOwnershipFilterSelected: (OwnershipFilter) -> Unit,
     onAccountTypeFilterSelected: (AccountType?) -> Unit,
     onShowArchivedToggled: (Boolean) -> Unit,
     onSortOrderSelected: (AccountSortOrder) -> Unit,
@@ -927,13 +868,6 @@ private fun AccountFilterPanel(
         }
 
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Dimensions.spaceSmall)) {
-            OwnershipFilter.entries.forEach { ownership ->
-                WalletQFilterChip(
-                    selected = filterState.ownershipFilter == ownership,
-                    label = ownership.label,
-                    onClick = { onOwnershipFilterSelected(ownership) }
-                )
-            }
             WalletQFilterChip(
                 selected = filterState.showArchived,
                 label = "Show Archived",
@@ -961,7 +895,6 @@ private fun AccountFilterPanel(
         }
 
         if (filterState.searchQuery.isNotBlank() ||
-            filterState.ownershipFilter != OwnershipFilter.ALL ||
             filterState.selectedType != null ||
             filterState.showArchived ||
             filterState.sortOrder != AccountSortOrder.DEFAULT

@@ -3,7 +3,6 @@ package com.walletq.core.database.repository
 import com.walletq.core.database.TransactionRunner
 import com.walletq.core.database.dao.AccountDao
 import com.walletq.core.database.dao.CurrencyDao
-import com.walletq.core.database.dao.HouseholdDao
 import com.walletq.core.database.dao.LedgerDao
 import com.walletq.core.database.dao.ProfileDao
 import com.walletq.core.database.dao.TransactionDao
@@ -15,7 +14,6 @@ import com.walletq.core.model.AccountReconciliationReport
 import com.walletq.core.model.AccountType
 import com.walletq.core.model.LedgerEngine
 import com.walletq.core.model.Money
-import com.walletq.core.model.OwnershipType
 import com.walletq.core.model.Transaction
 import com.walletq.core.model.TransactionStatus
 import com.walletq.core.model.TransactionType
@@ -32,7 +30,6 @@ class AccountRepositoryImpl @Inject constructor(
     private val transactionRunner: TransactionRunner,
     private val accountDao: AccountDao,
     private val profileDao: ProfileDao,
-    private val householdDao: HouseholdDao,
     private val currencyDao: CurrencyDao,
     private val transactionDao: TransactionDao,
     private val ledgerDao: LedgerDao
@@ -65,31 +62,9 @@ class AccountRepositoryImpl @Inject constructor(
             profileDao.getById(account.profileId)
                 ?: throw IllegalArgumentException("Profile '${account.profileId}' does not exist.")
 
-            when (account.ownershipType) {
-                OwnershipType.PERSONAL -> {
-                    require(account.householdId == null) {
-                        "Personal account must not specify a householdId."
-                    }
-                    val duplicate = accountDao.findByNameInPersonalScope(account.profileId, trimmedName)
-                    require(duplicate == null) {
-                        "A personal account named '$trimmedName' already exists."
-                    }
-                }
-                OwnershipType.HOUSEHOLD -> {
-                    val householdId = requireNotNull(account.householdId) {
-                        "Household account must specify a householdId."
-                    }
-                    householdDao.getById(householdId)
-                        ?: throw IllegalArgumentException("Household '$householdId' does not exist.")
-                    val members = householdDao.getMembersForHousehold(householdId)
-                    require(members.any { it.profileId == account.profileId }) {
-                        "Profile '${account.profileId}' is not an authorized member of household '$householdId'."
-                    }
-                    val duplicate = accountDao.findByNameInHouseholdScope(householdId, trimmedName)
-                    require(duplicate == null) {
-                        "A household account named '$trimmedName' already exists in this household."
-                    }
-                }
+            val duplicate = accountDao.findByNameInProfile(account.profileId, trimmedName)
+            require(duplicate == null) {
+                "An account named '$trimmedName' already exists in this profile."
             }
 
             if (account.type != AccountType.CREDIT_CARD) {
@@ -124,14 +99,9 @@ class AccountRepositoryImpl @Inject constructor(
             val existing = accountDao.getById(accountId)
                 ?: throw IllegalArgumentException("Account '$accountId' does not exist.")
 
-            val duplicate = when (existing.ownershipType) {
-                OwnershipType.PERSONAL ->
-                    accountDao.findByNameInPersonalScope(existing.profileId, trimmedName)
-                OwnershipType.HOUSEHOLD ->
-                    accountDao.findByNameInHouseholdScope(existing.householdId!!, trimmedName)
-            }
+            val duplicate = accountDao.findByNameInProfile(existing.profileId, trimmedName)
             require(duplicate == null || duplicate.id == accountId) {
-                "Another account named '$trimmedName' already exists in this ownership scope."
+                "Another account named '$trimmedName' already exists in this profile."
             }
 
             // Preserve all financial, ownership, and opening-balance fields untouched.
@@ -185,23 +155,16 @@ class AccountRepositoryImpl @Inject constructor(
                 transactionDateEpochMs = now,
                 description = "Opening balance adjustment",
                 notes = reason?.trim()?.ifEmpty { null } ?: "Auditable balance correction",
-                ownershipType = existing.ownershipType,
                 ownerProfileId = existing.profileId,
-                householdId = existing.householdId,
                 transferDetails = null,
                 status = TransactionStatus.POSTED,
                 createdAtEpochMs = now,
                 updatedAtEpochMs = now
             )
 
-            val householdMembers = if (existing.householdId != null) {
-                householdDao.getMembersForHousehold(existing.householdId).map { it.toDomain() }
-            } else null
-
             LedgerEngine.validateTransaction(
                 transaction = adjustmentTx,
-                accounts = mapOf(existing.id to existing),
-                householdMembers = householdMembers
+                accounts = mapOf(existing.id to existing)
             )
             val entries = LedgerEngine.generateLedgerEntries(adjustmentTx)
 

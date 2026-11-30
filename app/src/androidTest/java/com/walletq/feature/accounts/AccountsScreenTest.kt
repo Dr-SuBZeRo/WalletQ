@@ -15,8 +15,6 @@ import com.walletq.core.designsystem.WalletQTheme
 import com.walletq.core.model.Account
 import com.walletq.core.model.AccountType
 import com.walletq.core.model.Currency
-import com.walletq.core.model.Household
-import com.walletq.core.model.OwnershipType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -39,7 +37,6 @@ class AccountsScreenTest {
                     accountFormState = AccountFormState(),
                     balanceAdjustmentState = BalanceAdjustmentFormState(),
                     onSearchQueryChanged = {},
-                    onOwnershipFilterSelected = {},
                     onAccountTypeFilterSelected = {},
                     onShowArchivedToggled = {},
                     onClearFilters = {},
@@ -52,8 +49,6 @@ class AccountsScreenTest {
                     onNameChanged = {},
                     onTypeChanged = {},
                     onCurrencyChanged = {},
-                    onOwnershipChanged = {},
-                    onHouseholdSelected = {},
                     onOpeningBalanceChanged = {},
                     onOpeningBalanceDateChanged = {},
                     onDescriptionChanged = {},
@@ -101,8 +96,6 @@ class AccountsScreenTest {
         val cashAccount = Account(
             id = "acc-cash",
             profileId = "default-personal",
-            householdId = null,
-            ownershipType = OwnershipType.PERSONAL,
             name = "Pocket Cash",
             type = AccountType.CASH,
             currency = Currency.INR,
@@ -111,12 +104,10 @@ class AccountsScreenTest {
             isArchived = false,
             createdAtEpochMs = 1000L
         )
-        val householdBank = Account(
-            id = "acc-hh",
+        val savingsBank = Account(
+            id = "acc-savings",
             profileId = "default-personal",
-            householdId = "hh-1",
-            ownershipType = OwnershipType.HOUSEHOLD,
-            name = "Family Joint",
+            name = "Global Savings",
             type = AccountType.BANK,
             currency = Currency.USD,
             initialBalanceMinorUnits = 100000L,
@@ -127,8 +118,6 @@ class AccountsScreenTest {
         val creditCard = Account(
             id = "acc-cc",
             profileId = "default-personal",
-            householdId = null,
-            ownershipType = OwnershipType.PERSONAL,
             name = "Sapphire Card",
             type = AccountType.CREDIT_CARD,
             currency = Currency.INR,
@@ -140,8 +129,6 @@ class AccountsScreenTest {
         val archivedAccount = Account(
             id = "acc-arch",
             profileId = "default-personal",
-            householdId = null,
-            ownershipType = OwnershipType.PERSONAL,
             name = "Old Savings",
             type = AccountType.SAVINGS,
             currency = Currency.INR,
@@ -154,12 +141,9 @@ class AccountsScreenTest {
         val state = AccountsUiState(
             isLoading = false,
             activeProfileName = "suriya",
-            accounts = listOf(cashAccount, householdBank, creditCard, archivedAccount),
-            personalAccounts = listOf(cashAccount, creditCard),
-            householdAccounts = listOf(householdBank),
+            accounts = listOf(cashAccount, savingsBank, creditCard, archivedAccount),
+            activeAccounts = listOf(cashAccount, savingsBank, creditCard),
             archivedAccounts = listOf(archivedAccount),
-            households = listOf(Household("hh-1", "Home", null, 1000L)),
-            householdsById = mapOf("hh-1" to Household("hh-1", "Home", null, 1000L)),
             currencySummaries = listOf(
                 CurrencyBalanceSummary(Currency.INR, 50000L, 2),
                 CurrencyBalanceSummary(Currency.USD, 120000L, 1)
@@ -179,7 +163,7 @@ class AccountsScreenTest {
         composeRule.onNodeWithText("INR • 2 accounts").assertIsDisplayed()
         composeRule.onNodeWithText("USD • 1 account").assertIsDisplayed()
 
-        composeRule.onNodeWithTag("section_header_personal_accounts").assertIsDisplayed()
+        composeRule.onNodeWithTag("section_header_accounts").assertIsDisplayed()
         composeRule.onNodeWithTag("account_card_acc-cash").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Pocket Cash").assertIsDisplayed()
         composeRule.onNodeWithText("In +", substring = true).assertIsDisplayed()
@@ -196,15 +180,10 @@ class AccountsScreenTest {
         composeRule.onNodeWithText("Outstanding Liability:", substring = true).assertIsDisplayed()
 
         composeRule.onNodeWithTag("accounts_list")
-            .performScrollToNode(hasTestTag("section_header_household_accounts"))
+            .performScrollToNode(hasTestTag("account_card_acc-savings"))
         composeRule.mainClock.advanceTimeBy(400L)
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("section_header_household_accounts").assertIsDisplayed()
-        composeRule.onNodeWithTag("accounts_list")
-            .performScrollToNode(hasTestTag("account_card_acc-hh"))
-        composeRule.mainClock.advanceTimeBy(400L)
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Family Joint").assertIsDisplayed()
+        composeRule.onNodeWithText("Global Savings").assertIsDisplayed()
 
         composeRule.onNodeWithTag("accounts_list")
             .performScrollToNode(hasTestTag("section_header_archived_accounts"))
@@ -223,8 +202,6 @@ class AccountsScreenTest {
         val creditCard = Account(
             id = "acc-cc",
             profileId = "default-personal",
-            householdId = null,
-            ownershipType = OwnershipType.PERSONAL,
             name = "Sapphire Card",
             type = AccountType.CREDIT_CARD,
             currency = Currency.INR,
@@ -237,7 +214,7 @@ class AccountsScreenTest {
             isLoading = false,
             activeProfileName = "suriya",
             accounts = listOf(creditCard),
-            personalAccounts = listOf(creditCard),
+            activeAccounts = listOf(creditCard),
             selectedAccount = creditCard,
             selectedAccountLedgerBalanceMinorUnits = -25000L,
             monthlySummariesByAccountId = mapOf(

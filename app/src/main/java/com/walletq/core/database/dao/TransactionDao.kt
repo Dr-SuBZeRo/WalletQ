@@ -37,9 +37,6 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE profileId = :profileId ORDER BY transactionDateEpochMs DESC, createdAtEpochMs DESC")
     fun observeByProfile(profileId: String): Flow<List<TransactionEntity>>
 
-    @Query("SELECT * FROM transactions WHERE householdId = :householdId ORDER BY transactionDateEpochMs DESC, createdAtEpochMs DESC")
-    fun observeByHousehold(householdId: String): Flow<List<TransactionEntity>>
-
     @Query("SELECT * FROM transactions WHERE transactionDateEpochMs BETWEEN :startDateEpochMs AND :endDateEpochMs ORDER BY transactionDateEpochMs DESC, createdAtEpochMs DESC")
     fun observeByDateRange(startDateEpochMs: Long, endDateEpochMs: Long): Flow<List<TransactionEntity>>
 

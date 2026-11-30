@@ -201,7 +201,7 @@ fun DemoDataDeveloperSection(
             title = { Text("Remove Demo Data?") },
             text = {
                 Text(
-                    "This removes the 'WalletQ Demo' profile and its demo accounts, transactions, and budgets. Your personal and household profiles will not be affected."
+                    "This removes the 'WalletQ Demo' profile and its demo accounts, transactions, and budgets. Your other profiles will not be affected."
                 )
             },
             confirmButton = {

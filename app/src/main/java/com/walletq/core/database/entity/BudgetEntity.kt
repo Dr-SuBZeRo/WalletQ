@@ -5,7 +5,6 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.walletq.core.model.BudgetPeriod
-import com.walletq.core.model.OwnershipType
 
 @Entity(
     tableName = "budgets",
@@ -21,18 +20,11 @@ import com.walletq.core.model.OwnershipType
             parentColumns = ["id"],
             childColumns = ["profileId"],
             onDelete = ForeignKey.CASCADE
-        ),
-        ForeignKey(
-            entity = HouseholdEntity::class,
-            parentColumns = ["id"],
-            childColumns = ["householdId"],
-            onDelete = ForeignKey.CASCADE
         )
     ],
     indices = [
         Index(value = ["currencyCode"]),
         Index(value = ["profileId"]),
-        Index(value = ["householdId"]),
         Index(value = ["startDateEpochMs"]),
         Index(value = ["endDateEpochMs"]),
         Index(value = ["isArchived"])
@@ -47,9 +39,7 @@ data class BudgetEntity(
     val endDateEpochMs: Long,
     val currencyCode: String,
     val allocatedAmountMinorUnits: Long,
-    val ownershipType: OwnershipType,
-    val profileId: String? = null,
-    val householdId: String? = null,
+    val profileId: String,
     val isArchived: Boolean = false,
     val createdAtEpochMs: Long,
     val updatedAtEpochMs: Long
