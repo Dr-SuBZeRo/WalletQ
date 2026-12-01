@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Privacy First: Offline application with NO unnecessary permissions (No INTERNET) -->
+    <!-- Privacy First: Offline-first app; INTERNET is strictly scoped for user-initiated manual GitHub Release update checks only -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <application
         android:name=".WalletQApplication"
