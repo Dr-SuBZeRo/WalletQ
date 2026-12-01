@@ -16,16 +16,26 @@ class ReleaseDemoProtectionTest {
         assertTrue(manager.loadDemoData().isFailure)
         assertTrue(manager.resetDemoData().isFailure)
         assertTrue(manager.removeDemoData().isFailure)
+        assertTrue(manager.loadDemoProfile("demo-alex-personal").isFailure)
+        assertTrue(manager.resetDemoProfile("demo-alex-personal").isFailure)
+        assertTrue(manager.switchToDemoProfile("demo-alex-personal").isFailure)
     }
 
     @Test
-    fun debugDemoDataManagerClass_isAbsentFromReleaseClasspath() {
-        val present = try {
-            Class.forName("com.walletq.core.demo.DebugDemoDataManager")
-            true
-        } catch (_: ClassNotFoundException) {
-            false
+    fun debugDemoClasses_areAbsentFromReleaseClasspath() {
+        val debugClasses = listOf(
+            "com.walletq.core.demo.DebugDemoDataManager",
+            "com.walletq.core.demo.DebugDemoDataManager\$TxBuilder",
+            "com.walletq.feature.more.DemoDataViewModel"
+        )
+        for (className in debugClasses) {
+            val present = try {
+                Class.forName(className)
+                true
+            } catch (_: ClassNotFoundException) {
+                false
+            }
+            assertFalse("$className must not be packaged in release builds", present)
         }
-        assertFalse("DebugDemoDataManager must not be packaged in release builds", present)
     }
 }

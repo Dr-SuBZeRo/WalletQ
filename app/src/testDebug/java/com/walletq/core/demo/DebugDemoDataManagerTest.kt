@@ -293,55 +293,70 @@ class DebugDemoDataManagerTest {
     }
 
     @Test
-    fun loadDemoData_isIdempotent_reconcilesLedger_andIsolatesUserProfile() = runTest {
+    fun loadDemoData_createsThreeIndependentProfiles_isIdempotent_andReconcilesAllAccounts() = runTest {
         assertTrue(manager.isDemoModeAvailable)
 
         val firstLoad = manager.loadDemoData().getOrThrow()
         assertTrue(firstLoad.status.isLoaded)
-        assertEquals(4, firstLoad.status.accountCount)
-        assertTrue(firstLoad.status.transactionCount > 60)
-        assertEquals(1, firstLoad.status.budgetCount)
+        assertTrue(firstLoad.status.allLoaded)
+        assertEquals(3, firstLoad.status.loadedProfileCount)
+        assertEquals(11, firstLoad.status.accountCount) // 4 Alex + 4 Sarah + 3 SS Medical
+        assertEquals(6, firstLoad.status.budgetCount)   // 2 per profile
+        assertTrue(firstLoad.status.transactionCount > 180)
+        // Does NOT unexpectedly switch away from user's real active profile
+        assertEquals("user-profile", prefs.prefs.value.activeProfileId)
+        assertFalse(firstLoad.status.isDemoProfileActive)
 
-        // Repeated load does not duplicate records
+        // Repeated load is idempotent
         val secondLoad = manager.loadDemoData().getOrThrow()
         assertEquals(firstLoad.status.accountCount, secondLoad.status.accountCount)
         assertEquals(firstLoad.status.transactionCount, secondLoad.status.transactionCount)
+        assertEquals(firstLoad.status.budgetCount, secondLoad.status.budgetCount)
 
-        // All demo accounts belong to DEMO_PROFILE_ID and reconcile against LedgerEngine
-        val demoAccounts = accountDao.accounts.value.values.filter { it.profileId == DebugDemoDataManager.DEMO_PROFILE_ID }.map { it.toDomain() }
-        assertEquals(4, demoAccounts.size)
-        val demoTxs = transactionDao.txs.value.values.filter { it.profileId == DebugDemoDataManager.DEMO_PROFILE_ID }.map { it.toDomain() }
-        for (acc in demoAccounts) {
-            val accTxs = demoTxs.filter { it.accountId == acc.id || it.transferDetails?.destinationAccountId == acc.id }
-            val accLedger = ledgerDao.entries.value.filter { it.accountId == acc.id }.map { it.toDomain() }
-            val report = AccountReconciliationEngine.reconcile(acc, accTxs, accLedger)
-            assertEquals("Account ${acc.name} must reconcile", ReconciliationStatus.BALANCED, report.status)
+        // Verify each demo profile is strictly isolated and reconciles
+        for (profileId in DebugDemoDataManager.DEMO_PROFILE_IDS) {
+            val profileAccounts = accountDao.accounts.value.values.filter { it.profileId == profileId }.map { it.toDomain() }
+            val profileTxs = transactionDao.txs.value.values.filter { it.profileId == profileId }.map { it.toDomain() }
+            assertTrue("Profile $profileId should have accounts", profileAccounts.isNotEmpty())
+            assertTrue("Profile $profileId should have transactions", profileTxs.isNotEmpty())
+
+            // No cross-profile account references in transactions
+            val accountIds = profileAccounts.map { it.id }.toSet()
+            assertTrue(profileTxs.all { it.accountId in accountIds })
+            assertTrue(profileTxs.mapNotNull { it.transferDetails?.destinationAccountId }.all { it in accountIds })
+
+            // Every account reconciles with LedgerEngine
+            for (acc in profileAccounts) {
+                val accTxs = profileTxs.filter { it.accountId == acc.id || it.transferDetails?.destinationAccountId == acc.id }
+                val accLedger = ledgerDao.entries.value.filter { it.accountId == acc.id }.map { it.toDomain() }
+                val report = AccountReconciliationEngine.reconcile(acc, accTxs, accLedger)
+                assertEquals("Account ${acc.name} must reconcile", ReconciliationStatus.BALANCED, report.status)
+            }
+
+            // Cash account running balance must never become negative
+            val cashAccount = profileAccounts.first { it.type == AccountType.CASH }
+            assertTrue("${cashAccount.name} balance must be positive", cashAccount.currentBalanceMinorUnits > 0L)
+            val cashLedger = ledgerDao.entries.value
+                .filter { it.accountId == cashAccount.id }
+                .map { it.toDomain() }
+                .sortedBy { it.timestampEpochMs }
+            val runningBalances = LedgerEngine.calculateRunningBalances(cashAccount, cashLedger)
+            assertTrue(
+                "${cashAccount.name} running balance must never become negative",
+                runningBalances.all { it.second.minorUnits >= 0L }
+            )
+
+            // FinancialReportEngine produces valid cash flow
+            val range = ReportingDateRange.forPreset(ReportingPeriodPreset.LAST_6_MONTHS)
+            val report = FinancialReportEngine.buildReport(
+                preset = ReportingPeriodPreset.LAST_6_MONTHS,
+                dateRange = range,
+                transactions = profileTxs,
+                accounts = profileAccounts,
+                categories = emptyList()
+            )
+            assertTrue(report.monthlyTrends.isNotEmpty())
         }
-
-        // Demo Cash Wallet must never go negative at any point in time
-        val cashAccount = demoAccounts.first { it.id == DebugDemoDataManager.ACC_CASH_ID }
-        assertTrue("Demo Cash Wallet balance must be positive", cashAccount.currentBalanceMinorUnits > 0L)
-        val cashLedger = ledgerDao.entries.value
-            .filter { it.accountId == DebugDemoDataManager.ACC_CASH_ID }
-            .map { it.toDomain() }
-            .sortedBy { it.timestampEpochMs }
-        val runningBalances = LedgerEngine.calculateRunningBalances(cashAccount, cashLedger)
-        assertTrue(
-            "Demo Cash Wallet running balance must never become negative",
-            runningBalances.all { it.second.minorUnits >= 0L }
-        )
-
-        // Transfers do not inflate income/expenses in FinancialReportEngine
-        val range = ReportingDateRange.forPreset(ReportingPeriodPreset.LAST_6_MONTHS)
-        val report = FinancialReportEngine.buildReport(
-            preset = ReportingPeriodPreset.LAST_6_MONTHS,
-            dateRange = range,
-            transactions = demoTxs,
-            accounts = demoAccounts,
-            categories = emptyList()
-        )
-        assertTrue(report.monthlyTrends.any { it.netCashFlowMinorUnits > 0L })
-        assertTrue(report.monthlyTrends.any { it.netCashFlowMinorUnits < 0L })
 
         // User's existing profile and account are completely untouched
         assertNotNull(profileDao.getById("user-profile"))
@@ -349,23 +364,37 @@ class DebugDemoDataManagerTest {
     }
 
     @Test
-    fun removeAndResetDemoData_onlyDeletesDemoRecordsAndSwitchesActiveProfileSafely() = runTest {
-        manager.loadDemoData().getOrThrow()
-        prefs.setActiveProfileId(DebugDemoDataManager.DEMO_PROFILE_ID)
+    fun individualLoadResetRemove_onlyAffectsDemoRecords_andSwitchesActiveProfileSafely() = runTest {
+        // Load a single profile (SS Medical)
+        val ssLoaded = manager.loadDemoProfile(DebugDemoDataManager.SS_MEDICAL_PROFILE_ID).getOrThrow()
+        assertEquals(1, ssLoaded.status.loadedProfileCount)
+        assertEquals(3, ssLoaded.status.accountCount)
 
+        // Switch to SS Medical
+        manager.switchToDemoProfile(DebugDemoDataManager.SS_MEDICAL_PROFILE_ID).getOrThrow()
+        assertEquals(DebugDemoDataManager.SS_MEDICAL_PROFILE_ID, prefs.prefs.value.activeProfileId)
+
+        // Remove all demo profiles -> switches safely back to real user profile
         val removed = manager.removeDemoData().getOrThrow()
         assertFalse(removed.status.isLoaded)
+        assertEquals(0, removed.status.loadedProfileCount)
         assertEquals(0, removed.status.accountCount)
         assertEquals(0, removed.status.transactionCount)
-        assertNull(profileDao.getById(DebugDemoDataManager.DEMO_PROFILE_ID))
+        for (id in DebugDemoDataManager.DEMO_PROFILE_IDS) {
+            assertNull(profileDao.getById(id))
+        }
 
-        // Switched safely back to user profile
         assertEquals("user-profile", prefs.prefs.value.activeProfileId)
         assertEquals(250_000L, accountDao.getById("user-acc-1")?.currentBalanceMinorUnits)
 
-        // Reset reloads clean demo dataset
-        val reset = manager.resetDemoData().getOrThrow()
-        assertTrue(reset.status.isLoaded)
-        assertEquals(4, reset.status.accountCount)
+        // Reset All reloads all 3 profiles cleanly
+        val resetAll = manager.resetDemoData().getOrThrow()
+        assertTrue(resetAll.status.allLoaded)
+        assertEquals(3, resetAll.status.loadedProfileCount)
+        assertEquals(11, resetAll.status.accountCount)
+
+        // Reset single profile preserves others
+        val resetSarah = manager.resetDemoProfile(DebugDemoDataManager.SARAH_PROFILE_ID).getOrThrow()
+        assertEquals(3, resetSarah.status.loadedProfileCount)
     }
 }

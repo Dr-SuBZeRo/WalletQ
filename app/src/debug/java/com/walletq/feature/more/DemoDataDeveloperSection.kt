@@ -84,6 +84,25 @@ class DemoDataViewModel @Inject constructor(
         runAction { demoDataManager.removeDemoData() }
     }
 
+    fun loadDemoProfile(profileId: String) {
+        runAction { demoDataManager.loadDemoProfile(profileId) }
+    }
+
+    fun resetDemoProfile(profileId: String) {
+        runAction { demoDataManager.resetDemoProfile(profileId) }
+    }
+
+    fun switchToDemoProfile(profileId: String) {
+        if (_isBusy.value) return
+        viewModelScope.launch {
+            _isBusy.value = true
+            demoDataManager.switchToDemoProfile(profileId)
+                .onSuccess { _feedback.value = "Switched active profile." }
+                .onFailure { _feedback.value = it.message ?: "Failed to switch profile." }
+            _isBusy.value = false
+        }
+    }
+
     private fun runAction(block: suspend () -> Result<com.walletq.core.demo.DemoDataOperationResult>) {
         if (_isBusy.value) return
         viewModelScope.launch {
@@ -121,7 +140,7 @@ fun DemoDataDeveloperSection(
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = "Debug builds only • Isolated 'WalletQ Demo' profile",
+                    text = "Debug builds only • Independent multi-profile 6-month INR datasets",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -132,10 +151,10 @@ fun DemoDataDeveloperSection(
 
         val status = uiState.status
         val statusText = if (status.isLoaded) {
-            "Status: Loaded (${status.accountCount} accounts, ${status.transactionCount} transactions, ${status.budgetCount} budget)" +
-                if (status.isDemoProfileActive) " • Active Profile" else " • Switch in Manage Profiles"
+            "Status: ${status.loadedProfileCount}/${status.totalProfileCount} profiles loaded (${status.accountCount} accounts, ${status.transactionCount} transactions, ${status.budgetCount} budgets)" +
+                if (status.isDemoProfileActive) " • Demo Profile Active" else " • Real Profile Active"
         } else {
-            "Status: Not Loaded"
+            "Status: Not Loaded (0/${status.totalProfileCount} profiles)"
         }
         Text(
             text = statusText,
@@ -162,7 +181,7 @@ fun DemoDataDeveloperSection(
             ) {
                 Icon(Icons.Outlined.Download, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Load Demo Data")
+                Text("Load All Demo Profiles")
             }
 
             Row(
@@ -176,7 +195,7 @@ fun DemoDataDeveloperSection(
                 ) {
                     Icon(Icons.Outlined.Refresh, contentDescription = null)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Reset Demo")
+                    Text("Reset All")
                 }
 
                 OutlinedButton(
@@ -189,7 +208,61 @@ fun DemoDataDeveloperSection(
                 ) {
                     Icon(Icons.Outlined.DeleteForever, contentDescription = null)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Remove Demo")
+                    Text("Remove All")
+                }
+            }
+
+            if (status.profiles.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(4.dp))
+                status.profiles.forEach { profile ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "${profile.name} (${profile.profileTypeLabel})",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = if (profile.isLoaded) {
+                                    "${profile.accountCount} acc • ${profile.transactionCount} tx • ${profile.budgetCount} budgets" +
+                                        if (profile.isActive) " • Active" else ""
+                                } else {
+                                    "Not loaded"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (profile.isLoaded) {
+                                if (!profile.isActive) {
+                                    TextButton(
+                                        onClick = { viewModel.switchToDemoProfile(profile.profileId) },
+                                        enabled = !uiState.isBusy
+                                    ) {
+                                        Text("Switch")
+                                    }
+                                }
+                                TextButton(
+                                    onClick = { viewModel.resetDemoProfile(profile.profileId) },
+                                    enabled = !uiState.isBusy
+                                ) {
+                                    Text("Reset")
+                                }
+                            } else {
+                                TextButton(
+                                    onClick = { viewModel.loadDemoProfile(profile.profileId) },
+                                    enabled = !uiState.isBusy
+                                ) {
+                                    Text("Load")
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -198,10 +271,10 @@ fun DemoDataDeveloperSection(
     if (showRemoveConfirm) {
         AlertDialog(
             onDismissRequest = { showRemoveConfirm = false },
-            title = { Text("Remove Demo Data?") },
+            title = { Text("Remove All Demo Profiles?") },
             text = {
                 Text(
-                    "This removes the 'WalletQ Demo' profile and its demo accounts, transactions, and budgets. Your other profiles will not be affected."
+                    "This removes all demo profiles (Alex Personal, Sarah Personal, SS Medical) and their demo accounts, transactions, categories, and budgets. Your real profiles will not be affected."
                 )
             },
             confirmButton = {
