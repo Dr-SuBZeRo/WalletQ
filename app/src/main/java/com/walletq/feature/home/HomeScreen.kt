@@ -731,9 +731,7 @@ private fun AccountOverviewSection(
                     } else {
                         Money(account.currentBalanceMinorUnits, account.currency).format()
                     }
-                    Surface(
-                        shape = MaterialTheme.shapes.large,
-                        color = Color.Transparent,
+                    Box(
                         modifier = Modifier
                             .width(172.dp)
                             .clip(MaterialTheme.shapes.large)

@@ -658,10 +658,7 @@ private fun VibrantAccountCard(
         }
     }
 
-    Surface(
-        shape = MaterialTheme.shapes.large,
-        color = Color.Transparent,
-        shadowElevation = if (account.isArchived) 0.dp else 4.dp,
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("account_card_${account.id}")
