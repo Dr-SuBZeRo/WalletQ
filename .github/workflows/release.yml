@@ -56,7 +56,7 @@ jobs:
             echo "Error: WALLETQ_KEYSTORE_BASE64 secret is not configured." >&2
             exit 1
           fi
-          echo "$WALLETQ_KEYSTORE_BASE64" | base64 --decode > "${{ runner.temp }}/walletq-release.jks"
+          printf '%s' "$WALLETQ_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "${{ runner.temp }}/walletq-release.jks"
 
       - name: Build signed release APK and AAB
         env:
