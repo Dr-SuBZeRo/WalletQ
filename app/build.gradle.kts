@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -28,8 +30,65 @@ android {
         }
     }
 
+    val signingPropsFile = listOf(
+        rootProject.file("signing.properties"),
+        rootProject.file("keystore.properties")
+    ).firstOrNull { it.exists() }
+    val signingProps = Properties().apply {
+        if (signingPropsFile != null) {
+            signingPropsFile.inputStream().use { load(it) }
+        }
+    }
+    val releaseStorePath = System.getenv("WALLETQ_KEYSTORE_PATH")
+        ?: signingProps.getProperty("storeFile")
+    val releaseStorePassword = System.getenv("WALLETQ_KEYSTORE_PASSWORD")
+        ?: signingProps.getProperty("storePassword")
+    val releaseKeyAlias = System.getenv("WALLETQ_KEY_ALIAS")
+        ?: signingProps.getProperty("keyAlias")
+    val releaseKeyPassword = System.getenv("WALLETQ_KEY_PASSWORD")
+        ?: signingProps.getProperty("keyPassword")
+
+    val hasReleaseSigning = !releaseStorePath.isNullOrBlank() &&
+        !releaseStorePassword.isNullOrBlank() &&
+        !releaseKeyAlias.isNullOrBlank() &&
+        !releaseKeyPassword.isNullOrBlank() &&
+        file(releaseStorePath).exists()
+
+    val isReleasePackageRequested = gradle.startParameter.taskNames.any { task ->
+        task.contains("assembleRelease", ignoreCase = true) ||
+            task.contains("bundleRelease", ignoreCase = true) ||
+            task.contains("packageRelease", ignoreCase = true)
+    }
+    if (isReleasePackageRequested && !hasReleaseSigning) {
+        throw GradleException(
+            "Release signing credentials are missing or keystore file was not found. " +
+                "Provide WALLETQ_KEYSTORE_PATH, WALLETQ_KEYSTORE_PASSWORD, WALLETQ_KEY_ALIAS, " +
+                "and WALLETQ_KEY_PASSWORD environment variables, or configure an untracked " +
+                "signing.properties / keystore.properties file outside version control. " +
+                "See docs/RELEASE_SIGNING.md."
+        )
+    }
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(releaseStorePath!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+                enableV4Signing = true
+            }
+        }
+    }
+
     buildTypes {
         release {
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

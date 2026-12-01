@@ -136,8 +136,9 @@ WalletQ is under active development. The project distinguishes implemented found
   - [x] Transaction & transfer workflows (Income, Expense, Same-Currency & Cross-Currency Transfers, Reversals, Replacements)
   - [x] Monthly budgets (profile-scoped overall & category allocations) with `BudgetCalculationEngine`
   - [x] Financial Reports & Analytics (`This Month`..`Custom` ranges, native Canvas cash-flow trend chart, category breakdowns, period comparisons, budget comparison)
-  - [x] Debug-only Demo Data Mode (`src/debug` vs `src/release` source-set separation)
-  - [x] Unit & instrumentation test suites (`141` unit tests across `23` suites + `9` Compose UI instrumentation tests)
+  - [x] Debug-only Multi-Profile Demo Data (`Alex Personal`, `Sarah Personal`, `SS Medical`, strict `src/debug` vs `src/release` separation)
+  - [x] Profile Isolation Audit (`docs/PROFILE_ISOLATION_AUDIT.md`) & Release Signing setup (`docs/RELEASE_SIGNING.md`, `CHANGELOG.md`)
+  - [x] Unit & instrumentation test suites (`136` debug & `136` release unit tests across `23` suites + Compose UI instrumentation tests)
 </details>
 
 <details>
@@ -307,6 +308,8 @@ The debug APK is generated at:
 ```text
 app/build/outputs/apk/debug/app-debug.apk
 ```
+
+For signed release builds (`assembleRelease` / `bundleRelease`), keystore generation, and verification, see [docs/RELEASE_SIGNING.md](docs/RELEASE_SIGNING.md) and [CHANGELOG.md](CHANGELOG.md).
 
 ## 🗺️ Roadmap
 

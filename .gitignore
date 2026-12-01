@@ -13,5 +13,9 @@ captures/
 hs_err_pid*.log
 replay_pid*.log
 signing.properties
+keystore.properties
 *.keystore
 *.jks
+*.p12
+*.pk8
+*.pem

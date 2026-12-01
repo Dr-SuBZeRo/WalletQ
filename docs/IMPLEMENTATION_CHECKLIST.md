@@ -127,3 +127,8 @@
 - [x] Implement debug-only Demo Data Mode with strict `src/debug` / `src/release` source-set separation (`DemoDataManager`, `DebugDemoDataManager`, `NoOpDemoDataManager`, `ProfileCleanupDao`, and Settings `DemoDataDeveloperSection`).
 - [x] Add `FinancialReportEngineTest`, `DebugDemoDataManagerTest`, and `ReleaseDemoProtectionTest` (141 debug & 141 release unit tests passing).
 - [x] Verify `testDebugUnitTest`, `testReleaseUnitTest`, `assembleDebug`, `assembleRelease`, `lintDebug`, and `connectedDebugAndroidTest` (`9/9` passing on `I2217 - 16`, including positive `Demo Cash Wallet` running-balance verification at `c2a6fc2`).
+
+## Profile Isolation Audit, Multi-Profile Demo & Release Signing
+- [x] Complete full-stack Profile Isolation Audit (`docs/PROFILE_ISOLATION_AUDIT.md`), fixing `TransactionViewModel` active-profile & category scoping, stale `activeProfileId` fallback across all feature ViewModels, `ReportsViewModel` custom category scoping, and `ProfileRepositoryImpl.deleteProfile` archived-account & active-profile fallback guards.
+- [x] Upgrade debug-only Demo Data Mode to 3 independent 6-month INR profiles (`Alex Personal`, `Sarah Personal`, `SS Medical`) with individual/all load, reset, remove, and switch controls, plus strengthened `DebugDemoDataManagerTest` & `ReleaseDemoProtectionTest`.
+- [x] Configure release Gradle signing (`app/build.gradle.kts`, `.gitignore`, `docs/RELEASE_SIGNING.md`, `CHANGELOG.md`, `.github/workflows/release.yml`) with explicit failure when signing credentials are absent.
