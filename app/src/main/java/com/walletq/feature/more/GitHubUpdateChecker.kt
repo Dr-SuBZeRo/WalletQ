@@ -3,12 +3,21 @@ package com.walletq.feature.more
 import com.walletq.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import javax.inject.Inject
 import javax.inject.Singleton
+
+@Serializable
+private data class GitHubLatestReleaseDto(
+    @SerialName("tag_name") val tagName: String = "",
+    @SerialName("name") val name: String? = null,
+    @SerialName("html_url") val htmlUrl: String = ""
+)
 
 sealed interface UpdateCheckResult {
     data class UpToDate(
@@ -130,8 +139,8 @@ class GitHubUpdateChecker @Inject constructor() {
         body: String,
         installedVersion: String
     ): UpdateCheckResult {
-        val json = JSONObject(body)
-        val tagName = json.optString("tag_name", "").trim()
+        val release = JSON.decodeFromString<GitHubLatestReleaseDto>(body)
+        val tagName = release.tagName.trim()
         if (tagName.isEmpty()) {
             return UpdateCheckResult.Error("Release metadata did not include a version tag.")
         }
@@ -140,13 +149,13 @@ class GitHubUpdateChecker @Inject constructor() {
             return UpdateCheckResult.Error("Unrecognized release version format: $tagName")
         }
 
-        val rawUrl = json.optString("html_url", "").trim()
+        val rawUrl = release.htmlUrl.trim()
         val safeReleaseUrl = if (rawUrl.startsWith(ALLOWED_RELEASE_URL_PREFIX)) {
             rawUrl
         } else {
             UpdateCheckResult.RELEASES_PAGE_URL
         }
-        val releaseTitle = json.optString("name", "").trim().takeIf { it.isNotEmpty() }
+        val releaseTitle = release.name?.trim()?.takeIf { it.isNotEmpty() }
 
         return if (SemanticVersion.isNewerVersion(normalizedLatest, installedVersion)) {
             UpdateCheckResult.UpdateAvailable(
@@ -171,5 +180,6 @@ class GitHubUpdateChecker @Inject constructor() {
             "https://github.com/Dr-SuBZeRo/WalletQ/"
         private const val CONNECT_TIMEOUT_MS = 8_000
         private const val READ_TIMEOUT_MS = 8_000
+        private val JSON = Json { ignoreUnknownKeys = true }
     }
 }
