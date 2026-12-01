@@ -68,7 +68,7 @@ class ProfileRepositoryTest {
         override fun getAccountsByProfileFlow(profileId: String): Flow<List<AccountEntity>> =
             flowOf(accounts.filter { it.profileId == profileId })
         override fun getAllActiveAccountsFlow(): Flow<List<AccountEntity>> = flowOf(emptyList())
-        override fun observeAllAccountsFlow(): Flow<List<AccountEntity>> = flowOf(emptyList())
+        override fun observeAllAccountsFlow(): Flow<List<AccountEntity>> = flowOf(accounts.toList())
         override fun observeAccountByIdFlow(id: String): Flow<AccountEntity?> = flowOf(null)
         override suspend fun findByNameInProfile(profileId: String, name: String): AccountEntity? = null
         override suspend fun getCount(): Int = accounts.size
@@ -162,9 +162,22 @@ class ProfileRepositoryTest {
         repository.createProfile("Business", ProfileType.BUSINESS, null, null, "USD", false).getOrThrow()
 
         accountDao.insert(
-            AccountEntity("acc-1", p1.id, "Cash", AccountType.CASH, "INR", 0L, 0L, false, 1000L)
+            AccountEntity("acc-1", p1.id, "Cash", AccountType.CASH, "INR", 0L, 0L, isArchived = true, createdAtEpochMs = 1000L)
         )
 
         assertTrue(repository.deleteProfile(p1.id).isFailure)
+    }
+
+    @Test
+    fun deleteProfile_switchesActiveProfileWhenDeletingActiveEmptyProfile() = runTest {
+        val p1 = repository.createProfile("Personal", ProfileType.PERSONAL, null, null, "INR", true).getOrThrow()
+        val p2 = repository.createProfile("Business", ProfileType.BUSINESS, null, null, "USD", false).getOrThrow()
+
+        assertEquals(p1.id, prefsRepo.prefs.value.activeProfileId)
+        repository.deleteProfile(p1.id).getOrThrow()
+
+        assertEquals(p2.id, prefsRepo.prefs.value.activeProfileId)
+        assertEquals("USD", prefsRepo.prefs.value.defaultCurrencyCode)
+        assertEquals(1, profileDao.getCount())
     }
 }

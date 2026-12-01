@@ -48,11 +48,13 @@ class HomeViewModel @Inject constructor(
 
     private val activeProfileFlow = combine(
         profileDao.getAllProfilesFlow(),
-        profileDao.getDefaultProfileFlow(),
         preferencesRepository.userPreferencesFlow
-    ) { profiles, defaultProfile, prefs ->
-        val id = prefs.activeProfileId ?: defaultProfile?.id ?: "default-personal"
-        val name = profiles.find { it.id == id }?.name ?: defaultProfile?.name ?: "Personal"
+    ) { profiles, prefs ->
+        val active = profiles.find { it.id == prefs.activeProfileId }
+            ?: profiles.find { it.isDefault }
+            ?: profiles.firstOrNull()
+        val id = active?.id ?: "default-personal"
+        val name = active?.name ?: "Personal"
         id to name
     }
 

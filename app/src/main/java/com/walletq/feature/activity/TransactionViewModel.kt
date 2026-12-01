@@ -8,6 +8,7 @@ import com.walletq.core.database.dao.ProfileDao
 import com.walletq.core.database.mapper.toDomain
 import com.walletq.core.database.repository.CategoryRepository
 import com.walletq.core.database.repository.TransactionRepository
+import com.walletq.core.datastore.PreferencesRepository
 import com.walletq.core.model.Account
 import com.walletq.core.model.BudgetCalculationEngine
 import com.walletq.core.model.Category
@@ -49,7 +50,8 @@ class TransactionViewModel @Inject constructor(
     private val categoryRepository: CategoryRepository,
     private val accountDao: AccountDao,
     private val profileDao: ProfileDao,
-    private val exchangeRateDao: ExchangeRateDao
+    private val exchangeRateDao: ExchangeRateDao,
+    private val preferencesRepository: PreferencesRepository
 ) : ViewModel() {
 
     private val _filterState = MutableStateFlow(TransactionFilterState())
@@ -78,8 +80,15 @@ class TransactionViewModel @Inject constructor(
         val activeProfileId: String
     )
 
-    private val activeProfileIdFlow: Flow<String> =
-        profileDao.getDefaultProfileFlow().map { it?.id ?: "default-personal" }
+    private val activeProfileIdFlow: Flow<String> = combine(
+        profileDao.getAllProfilesFlow(),
+        preferencesRepository.userPreferencesFlow
+    ) { profiles, prefs ->
+        val active = profiles.find { it.id == prefs.activeProfileId }
+            ?: profiles.find { it.isDefault }
+            ?: profiles.firstOrNull()
+        active?.id ?: "default-personal"
+    }
 
     private val coreDataFlow: Flow<CoreDataBundle> = combine(
         transactionRepository.getTransactions(),
@@ -89,10 +98,11 @@ class TransactionViewModel @Inject constructor(
     ) { transactions, accounts, categories, profileId ->
         val scopedAccounts = accounts.filter { it.profileId == profileId }
         val scopedTransactions = transactions.filter { it.ownerProfileId == profileId }
+        val scopedCategories = categories.filter { it.isSystemCategory || it.profileId == profileId }
         CoreDataBundle(
             transactions = scopedTransactions,
             accounts = scopedAccounts,
-            categories = categories,
+            categories = scopedCategories,
             activeProfileId = profileId
         )
     }

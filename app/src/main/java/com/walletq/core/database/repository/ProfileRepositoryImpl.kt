@@ -162,13 +162,13 @@ class ProfileRepositoryImpl @Inject constructor(
     }
 
     override suspend fun deleteProfile(profileId: String): Result<Unit> = runCatching {
-        transactionRunner {
+        val nextActive = transactionRunner {
             val existing = profileDao.getById(profileId)
                 ?: throw IllegalArgumentException("Profile '$profileId' does not exist.")
             require(profileDao.getCount() > 1) {
                 "Cannot delete the only remaining profile."
             }
-            val hasAccounts = accountDao.getAccountsByProfileFlow(profileId).first().isNotEmpty()
+            val hasAccounts = accountDao.observeAllAccountsFlow().first().any { it.profileId == profileId }
             val hasTransactions = transactionDao.observeByProfile(profileId).first().isNotEmpty()
             if (hasAccounts || hasTransactions) {
                 throw IllegalStateException(
@@ -176,6 +176,25 @@ class ProfileRepositoryImpl @Inject constructor(
                 )
             }
             profileDao.delete(existing)
+
+            val activePrefId = preferencesRepository.userPreferencesFlow.first().activeProfileId
+            if (existing.isDefault || activePrefId == profileId) {
+                val fallback = profileDao.getAllProfilesFlow().first().firstOrNull()
+                if (fallback != null) {
+                    val now = System.currentTimeMillis()
+                    profileDao.clearDefaultFlags()
+                    profileDao.setDefaultProfile(fallback.id, now)
+                    fallback.toDomain()
+                } else {
+                    null
+                }
+            } else {
+                null
+            }
+        }
+        if (nextActive != null) {
+            preferencesRepository.setActiveProfileId(nextActive.id)
+            preferencesRepository.setDefaultCurrency(nextActive.defaultCurrencyCode)
         }
     }
 }

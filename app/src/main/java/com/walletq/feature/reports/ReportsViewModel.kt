@@ -89,10 +89,13 @@ class ReportsViewModel @Inject constructor(
     private val _streamError = MutableStateFlow<String?>(null)
 
     private val activeProfileIdFlow: Flow<String> = combine(
-        profileDao.getDefaultProfileFlow(),
+        profileDao.getAllProfilesFlow(),
         preferencesRepository.userPreferencesFlow
-    ) { defaultProfile, prefs ->
-        prefs.activeProfileId ?: defaultProfile?.id ?: "default-personal"
+    ) { profiles, prefs ->
+        val active = profiles.find { it.id == prefs.activeProfileId }
+            ?: profiles.find { it.isDefault }
+            ?: profiles.firstOrNull()
+        active?.id ?: "default-personal"
     }
 
     private val activeProfileNameFlow: Flow<String> = combine(
@@ -153,11 +156,12 @@ class ReportsViewModel @Inject constructor(
 
         val scopedAccounts = allAccounts.filter { it.profileId == profileId }
         val scopedTransactions = allTransactions.filter { it.ownerProfileId == profileId }
+        val scopedCategories = allCategories.filter { it.isSystemCategory || it.profileId == profileId }
 
         CoreFinancialData(
             transactions = scopedTransactions,
             accounts = scopedAccounts,
-            categories = allCategories,
+            categories = scopedCategories,
             budgets = budgets,
             exchangeRates = rates,
             activeProfileName = profileName,

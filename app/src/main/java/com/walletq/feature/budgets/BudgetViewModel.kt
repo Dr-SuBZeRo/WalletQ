@@ -56,10 +56,13 @@ class BudgetViewModel @Inject constructor(
     val formState: StateFlow<BudgetFormState> = _formState.asStateFlow()
 
     private val activeProfileIdFlow: Flow<String> = combine(
-        profileDao.getDefaultProfileFlow(),
+        profileDao.getAllProfilesFlow(),
         preferencesRepository.userPreferencesFlow
-    ) { defaultProfile, prefs ->
-        prefs.activeProfileId ?: defaultProfile?.id ?: "default-personal"
+    ) { profiles, prefs ->
+        val active = profiles.find { it.id == prefs.activeProfileId }
+            ?: profiles.find { it.isDefault }
+            ?: profiles.firstOrNull()
+        active?.id ?: "default-personal"
     }
 
     private val accessibleBudgetsFlow: Flow<List<Budget>> =

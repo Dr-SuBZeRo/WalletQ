@@ -8,6 +8,7 @@ import com.walletq.core.database.entity.ExchangeRateEntity
 import com.walletq.core.database.entity.ProfileEntity
 import com.walletq.core.database.repository.CategoryRepository
 import com.walletq.core.database.repository.TransactionRepository
+import com.walletq.core.datastore.PreferencesRepository
 import com.walletq.core.model.AccountType
 import com.walletq.core.model.Category
 import com.walletq.core.model.Currency
@@ -15,9 +16,11 @@ import com.walletq.core.model.LedgerEntry
 import com.walletq.core.model.LedgerEntryType
 import com.walletq.core.model.Money
 import com.walletq.core.model.ReplacementResult
+import com.walletq.core.model.ThemeMode
 import com.walletq.core.model.Transaction
 import com.walletq.core.model.TransactionStatus
 import com.walletq.core.model.TransactionType
+import com.walletq.core.model.UserPreferences
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -138,16 +141,32 @@ class TransactionViewModelTest {
 
     private class FakeProfileDao : ProfileDao {
         val defaultProfile = ProfileEntity("default-personal", "Personal", com.walletq.core.model.ProfileType.PERSONAL, true, 1000L)
+        val otherProfile = ProfileEntity("other-profile", "Business", com.walletq.core.model.ProfileType.BUSINESS, false, 1000L)
+        val profilesFlow = MutableStateFlow(listOf(defaultProfile, otherProfile))
         override suspend fun insert(profile: ProfileEntity) {}
         override suspend fun update(profile: ProfileEntity) {}
         override suspend fun delete(profile: ProfileEntity) {}
-        override suspend fun getById(id: String): ProfileEntity? = defaultProfile
-        override fun getAllProfilesFlow(): Flow<List<ProfileEntity>> = flowOf(listOf(defaultProfile))
+        override suspend fun getById(id: String): ProfileEntity? = profilesFlow.value.find { it.id == id }
+        override fun getAllProfilesFlow(): Flow<List<ProfileEntity>> = profilesFlow
         override fun getDefaultProfileFlow(): Flow<ProfileEntity?> = flowOf(defaultProfile)
         override fun observeByIdFlow(id: String): Flow<ProfileEntity?> = flowOf(defaultProfile)
         override suspend fun clearDefaultFlags() {}
         override suspend fun setDefaultProfile(id: String, updatedAtEpochMs: Long) {}
-        override suspend fun getCount(): Int = 1
+        override suspend fun getCount(): Int = profilesFlow.value.size
+    }
+
+    private class FakePreferencesRepository : PreferencesRepository {
+        val prefs = MutableStateFlow(UserPreferences(activeProfileId = "default-personal"))
+        override val userPreferencesFlow: Flow<UserPreferences> = prefs
+        override suspend fun setThemeMode(themeMode: ThemeMode) {}
+        override suspend fun setDynamicColor(enabled: Boolean) {}
+        override suspend fun setDefaultCurrency(currencyCode: String) {
+            prefs.value = prefs.value.copy(defaultCurrencyCode = currencyCode)
+        }
+        override suspend fun setActiveProfileId(profileId: String?) {
+            prefs.value = prefs.value.copy(activeProfileId = profileId)
+        }
+        override suspend fun setOnboardingCompleted(completed: Boolean) {}
     }
 
     private class FakeExchangeRateDao : ExchangeRateDao {
@@ -167,6 +186,7 @@ class TransactionViewModelTest {
     private lateinit var accountDao: FakeAccountDao
     private lateinit var profileDao: FakeProfileDao
     private lateinit var exchangeRateDao: FakeExchangeRateDao
+    private lateinit var preferencesRepository: FakePreferencesRepository
     private lateinit var viewModel: TransactionViewModel
 
     @Before
@@ -177,6 +197,7 @@ class TransactionViewModelTest {
         accountDao = FakeAccountDao()
         profileDao = FakeProfileDao()
         exchangeRateDao = FakeExchangeRateDao()
+        preferencesRepository = FakePreferencesRepository()
 
         accountDao.accountsFlow.value = listOf(
             AccountEntity(
@@ -226,7 +247,8 @@ class TransactionViewModelTest {
             categoryRepository = catRepo,
             accountDao = accountDao,
             profileDao = profileDao,
-            exchangeRateDao = exchangeRateDao
+            exchangeRateDao = exchangeRateDao,
+            preferencesRepository = preferencesRepository
         )
     }
 
@@ -279,7 +301,8 @@ class TransactionViewModelTest {
 
         val savingsAccount = viewModel.uiState.value.accountsById["acc-savings-inr"]!!
         val personalCat = viewModel.uiState.value.categoriesById["cat-personal-hobby"]!!
-        val otherProfileCat = viewModel.uiState.value.categoriesById["cat-other-profile"]!!
+        assertNull(viewModel.uiState.value.categoriesById["cat-other-profile"])
+        val otherProfileCat = Category("cat-other-profile", "Other Profile Rent", TransactionType.EXPENSE, "home", "#795548", profileId = "other-profile", isSystemCategory = false)
         assertTrue(viewModel.isCategoryValidForAccount(personalCat, savingsAccount))
         assertFalse(viewModel.isCategoryValidForAccount(otherProfileCat, savingsAccount))
 
@@ -545,6 +568,68 @@ class TransactionViewModelTest {
         viewModel.clearFilters()
         assertEquals(0, viewModel.uiState.value.filterState.activeFilterCount)
         assertEquals(3, viewModel.uiState.value.transactions.size)
+
+        job.cancel()
+    }
+
+    @Test
+    fun profileSwitching_isolatesTransactionsAccountsAndCustomCategories() = runTest {
+        val job = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect()
+        }
+
+        val otherAccount = AccountEntity(
+            id = "acc-other",
+            profileId = "other-profile",
+            name = "Business Bank",
+            type = AccountType.BANK,
+            currencyCode = "INR",
+            initialBalanceMinorUnits = 200000L,
+            currentBalanceMinorUnits = 200000L,
+            isArchived = false,
+            createdAtEpochMs = 1000L
+        )
+        accountDao.accountsFlow.value = accountDao.accountsFlow.value + otherAccount
+
+        val now = System.currentTimeMillis()
+        val p1Tx = Transaction(
+            id = "tx-p1",
+            type = TransactionType.EXPENSE,
+            amount = Money(1000L, Currency.INR),
+            accountId = "acc-inr",
+            categoryId = "cat-personal-hobby",
+            transactionDateEpochMs = now,
+            description = "Personal Hobby",
+            ownerProfileId = "default-personal",
+            createdAtEpochMs = now,
+            updatedAtEpochMs = now
+        )
+        val p2Tx = Transaction(
+            id = "tx-p2",
+            type = TransactionType.EXPENSE,
+            amount = Money(5000L, Currency.INR),
+            accountId = "acc-other",
+            categoryId = "cat-other-profile",
+            transactionDateEpochMs = now,
+            description = "Clinic Rent",
+            ownerProfileId = "other-profile",
+            createdAtEpochMs = now,
+            updatedAtEpochMs = now
+        )
+        txRepo.transactionsFlow.value = listOf(p1Tx, p2Tx)
+
+        // Default profile sees only its own tx, accounts, and custom category
+        assertEquals(listOf("tx-p1"), viewModel.uiState.value.transactions.map { it.id })
+        assertTrue(viewModel.uiState.value.categories.any { it.id == "cat-personal-hobby" })
+        assertFalse(viewModel.uiState.value.categories.any { it.id == "cat-other-profile" })
+
+        // Switching active profile switches isolated workspace immediately
+        preferencesRepository.setActiveProfileId("other-profile")
+        assertEquals("other-profile", viewModel.uiState.value.activeProfileId)
+        assertEquals(listOf("tx-p2"), viewModel.uiState.value.transactions.map { it.id })
+        assertEquals(listOf("acc-other"), viewModel.uiState.value.accounts.map { it.id })
+        assertTrue(viewModel.uiState.value.categories.any { it.id == "cat-other-profile" })
+        assertFalse(viewModel.uiState.value.categories.any { it.id == "cat-personal-hobby" })
 
         job.cancel()
     }
