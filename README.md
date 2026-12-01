@@ -334,9 +334,9 @@ Milestone status is updated as implementation is completed and verified. Planned
 
 WalletQ is designed to minimize data collection and external dependencies.
 
-- The current Android manifest does not declare `android.permission.INTERNET`.
+- `android.permission.INTERNET` is declared solely for the user-initiated manual **"Check for updates"** button in Settings (GitHub Releases API); no background network calls are ever made.
 - No advertising or analytics SDKs are included in the current project.
-- Financial records are stored in the application's local database.
+- Financial records are stored strictly in the application's local database and never leave your device.
 - No mandatory account or cloud synchronization is required.
 - Backup and restore are planned as explicit, user-controlled operations.
 

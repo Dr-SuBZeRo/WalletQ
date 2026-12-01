@@ -2,6 +2,21 @@
 
 All notable changes to **WalletQ** are documented in this file.
 
+## [1.0.1] — 2026-12-01
+
+UI polish, app identity, settings reorganization, and release improvements (`versionCode = 2`, `versionName = "1.0.1"`).
+
+### Added
+- **Adaptive Launcher Icon & Android Splash Screen:** Added `mipmap-anydpi-v26` adaptive icon layers (`ic_launcher_background`, `ic_launcher_foreground`) with proper safe-zone padding, updated legacy launcher PNGs without corner artifacts, and configured `Theme.WalletQ.Splash` with `installSplashScreen()` in `MainActivity`.
+- **Manual GitHub Release Update Check:** Added user-initiated update check in Settings (`MoreScreen` / `MoreViewModel` / `GitHubUpdateChecker`) querying `https://api.github.com/repos/Dr-SuBZeRo/WalletQ/releases/latest` only when tapped, with semantic version comparison and graceful offline/rate-limit handling.
+- **Debug Testing APK in Release Workflow:** Updated `.github/workflows/release.yml` to also build, verify, checksum, and attach `WalletQ-<tag>-debug.apk` (clearly labeled as debug-signed for testing only).
+
+### Changed
+- **Onboarding Welcome Branding:** Updated `OnboardingScreen` to prominently display the actual WalletQ icon artwork while preserving the Midnight Luxe dark fintech style and 5-step onboarding flow.
+- **Account Card Visual Polish:** Removed the duplicate inner elevation/frame artifact on account cards in `AccountsScreen` and `HomeScreen` so each card renders as a single clean rounded gradient surface.
+- **Settings & About Reorganization:** Moved app settings (Monthly Budgets, Appearance, Default Currency, Privacy Guarantees, Debug Demo Data) to the top of Settings, and placed App Updates and About WalletQ / Developer links (`https://github.com/Dr-SuBZeRo/WalletQ`, `https://github.com/Dr-SuBZeRo`, `https://dr-subzero.github.io/`) at the bottom.
+- **Scoped Internet Permission:** Added `android.permission.INTERNET` strictly for user-initiated manual GitHub Release update checks; financial data remains 100% offline-first on device with zero background network calls or telemetry.
+
 ## [1.0.0] — 2026-12-01
 
 Initial public release (`versionCode = 1`, `versionName = "1.0.0"`).

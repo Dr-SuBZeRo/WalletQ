@@ -14,7 +14,7 @@
 WalletQ is engineered as a privacy-first, offline-first personal and multi-profile financial management platform. WalletQ currently uses independent financial profiles. Shared household management and cross-profile financial sharing are outside the current product scope.
 
 The software architecture is governed by five core tenets:
-1. **Uncompromising Privacy:** Financial data is personal and sensitive. WalletQ requires zero accounts, zero phone numbers, and has zero analytics or tracking SDKs. It does not declare or use the `android.permission.INTERNET` permission.
+1. **Uncompromising Privacy:** Financial data is personal and sensitive. WalletQ requires zero accounts, zero phone numbers, and has zero analytics or tracking SDKs. Starting in v1.0.1, `android.permission.INTERNET` is declared strictly for user-initiated manual GitHub Release update checks in Settings—financial data never leaves the device and no background network calls are performed.
 2. **Single Source of Truth (SSOT):** The local SQLite/Room database (`walletq.db`) is the sole authoritative state of truth on the device.
 3. **Clean Architecture & Unidirectional Data Flow (UDF):**
    - **Presentation Layer (Jetpack Compose):** Consumes immutable UI state streams and dispatches user intentions as events. Contains zero financial calculation or database access logic.

@@ -7,7 +7,7 @@
 - [x] Independent multi-profile relational model (`profiles`, profile-scoped accounts, transactions, categories, and budgets; household tables removed in Room v7).
 - [x] Multi-currency metadata (INR, USD, EUR, GBP, AED, JPY).
 - [x] DataStore preferences repository.
-- [x] Zero network permission audit (`android.permission.INTERNET` absent).
+- [x] Network permission audit (`android.permission.INTERNET` scoped strictly to manual GitHub update check in v1.0.1).
 - [x] Navigation Compose with 5 top-level destinations.
 
 ## Phase 2A: Financial Ledger Domain Engine

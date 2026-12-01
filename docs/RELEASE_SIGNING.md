@@ -48,6 +48,12 @@ You will be prompted for:
    - `WALLETQ_KEYSTORE_PASSWORD`
    - `WALLETQ_KEY_ALIAS`
    - `WALLETQ_KEY_PASSWORD`
+
+Artifacts published per release tag:
+- `WalletQ-<tag>.apk` (release-signed APK)
+- `WalletQ-<tag>.aab` (release-signed App Bundle)
+- `WalletQ-<tag>-debug.apk` (debug-signed APK for testing only)
+- `SHA256SUMS.txt` (SHA-256 checksums for all three artifacts)
 2. **Untracked local properties file** (`G:\WalletQ\signing.properties` or `G:\WalletQ\keystore.properties`):
    ```properties
    storeFile=C:/Users/<username>/.android/keystores/walletq-release.jks
@@ -95,3 +101,9 @@ Get-FileHash app\build\outputs\bundle\release\app-release.aab -Algorithm SHA256
 - `WALLETQ_KEYSTORE_PASSWORD`
 - `WALLETQ_KEY_ALIAS`
 - `WALLETQ_KEY_PASSWORD`
+
+Artifacts published per release tag:
+- `WalletQ-<tag>.apk` (release-signed APK)
+- `WalletQ-<tag>.aab` (release-signed App Bundle)
+- `WalletQ-<tag>-debug.apk` (debug-signed APK for testing only)
+- `SHA256SUMS.txt` (SHA-256 checksums for all three artifacts)

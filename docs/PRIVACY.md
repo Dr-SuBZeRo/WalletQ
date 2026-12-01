@@ -6,11 +6,12 @@
 
 ---
 
-## 1. Zero Network Connectivity
+## 1. Offline-First Architecture & Scoped Network Access
 
-WalletQ does not declare, request, or use the `android.permission.INTERNET` permission in `AndroidManifest.xml`.
-- The application is physically unable to communicate with remote servers, APIs, or cloud services.
-- Financial data cannot be leaked, exfiltrated, or transmitted across the internet.
+WalletQ is offline-first: all financial data, accounts, transactions, budgets, and reports operate 100% locally with zero cloud sync or remote APIs.
+- As of v1.0.1, `AndroidManifest.xml` declares `android.permission.INTERNET` **strictly** for the user-initiated **"Check for updates"** action in Settings, which queries the public GitHub Releases API (`https://api.github.com/repos/Dr-SuBZeRo/WalletQ/releases/latest`) only when explicitly tapped by the user.
+- There are **no** background network requests, periodic update polls, or automatic telemetry transmissions.
+- Financial data is never transmitted, uploaded, or shared over the network.
 
 ---
 
