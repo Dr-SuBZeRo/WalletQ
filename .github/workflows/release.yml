@@ -58,7 +58,7 @@ jobs:
           fi
           printf '%s' "$WALLETQ_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "${{ runner.temp }}/walletq-release.jks"
 
-      - name: Build signed release APK and AAB
+      - name: Build signed release APK, AAB, and debug APK
         env:
           WALLETQ_KEYSTORE_PATH: ${{ runner.temp }}/walletq-release.jks
           WALLETQ_KEYSTORE_PASSWORD: ${{ secrets.WALLETQ_KEYSTORE_PASSWORD }}
@@ -67,17 +67,21 @@ jobs:
         run: |
           ./gradlew assembleRelease --no-daemon
           ./gradlew bundleRelease --no-daemon
+          ./gradlew assembleDebug --no-daemon
 
       - name: Verify APK and AAB signatures & generate SHA-256 checksums
         run: |
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name "apksigner" | sort -V | tail -n 1)
           "$APKSIGNER" verify --verbose --print-certs app/build/outputs/apk/release/app-release.apk
           jarsigner -verify app/build/outputs/bundle/release/app-release.aab
+          test -f app/build/outputs/apk/debug/app-debug.apk
+          "$APKSIGNER" verify --verbose --print-certs app/build/outputs/apk/debug/app-debug.apk
 
           mkdir -p release-artifacts
           cp app/build/outputs/apk/release/app-release.apk "release-artifacts/WalletQ-${GITHUB_REF_NAME}.apk"
           cp app/build/outputs/bundle/release/app-release.aab "release-artifacts/WalletQ-${GITHUB_REF_NAME}.aab"
-          (cd release-artifacts && sha256sum "WalletQ-${GITHUB_REF_NAME}.apk" "WalletQ-${GITHUB_REF_NAME}.aab" > SHA256SUMS.txt)
+          cp app/build/outputs/apk/debug/app-debug.apk "release-artifacts/WalletQ-${GITHUB_REF_NAME}-debug.apk"
+          (cd release-artifacts && sha256sum "WalletQ-${GITHUB_REF_NAME}.apk" "WalletQ-${GITHUB_REF_NAME}.aab" "WalletQ-${GITHUB_REF_NAME}-debug.apk" > SHA256SUMS.txt)
 
       - name: Clean up keystore from runner temp
         if: always()
@@ -102,4 +106,10 @@ jobs:
             release-artifacts/WalletQ-*.apk
             release-artifacts/WalletQ-*.aab
             release-artifacts/SHA256SUMS.txt
+          body: |
+            ### Release Artifacts
+            - **WalletQ-${{ github.ref_name }}.apk** — Official release-signed Android APK (recommended for normal installation).
+            - **WalletQ-${{ github.ref_name }}.aab** — Official release-signed Android App Bundle.
+            - **WalletQ-${{ github.ref_name }}-debug.apk** — **Debug-signed APK for testing only** (contains debug-only demo data tools and is not signed with the production release key).
+            - **SHA256SUMS.txt** — SHA-256 checksums for all artifacts.
           generate_release_notes: true
