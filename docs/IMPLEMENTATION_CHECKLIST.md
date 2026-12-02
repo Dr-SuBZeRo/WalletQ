@@ -139,3 +139,10 @@
 - [x] Reject newly added archived categories in `BudgetRepositoryImpl.validateAndNormalizeBudget` while preserving existing historical archived allocations on update, and replace raw UUID category fallbacks with `"Unavailable category"` / `"(Archived)"` in `AddEditBudgetSheet` and `BudgetsScreen`.
 - [x] Add `BudgetProfileIsolationTest` covering `Alex Personal`, `Sarah Personal`, and `SS Medical` (category-picker filtering, stale active-profile recovery, profile switching, cross-profile rejection, historical archived category preservation, and `POSTED EXPENSE`-only calculation eligibility).
 - [x] Verify `testDebugUnitTest`, `testReleaseUnitTest`, `assembleDebug`, `lintDebug`, and `compileDebugAndroidTestKotlin` sequentially with `--no-daemon`.
+
+## Phase 4B.2: Interactive Budget Dashboard
+- [x] Implement `BudgetInsightsEngine` (`buildMultiMonthComparison`, `buildCategoryDrillDown`, `evaluateAlerts`) reusing `BudgetCalculationEngine` with checked minor-unit & `BigDecimal` arithmetic.
+- [x] Persist configurable `BudgetAlertConfig` (`50%` / `75%` / `90%` / `100%`, `>100%` Exceeded) in DataStore (`UserPreferences`, `PreferencesRepositoryImpl`).
+- [x] Add `BudgetAlertsSection`, `MultiMonthComparisonSection` (native `Canvas` 6-month chart + month breakdown), `CategoryDrillDownSheet`, and `BudgetThresholdSheet` in `feature/budgets/components/` and wire into `BudgetsScreen` / `BudgetViewModel`.
+- [x] Add `BudgetInsightsEngineTest` covering monthly comparisons, empty months, category drill-down, threshold boundaries, `>100%` exceeded, currency separation, reversed/transfer exclusions, and cross-profile isolation.
+- [x] Verify `testDebugUnitTest`, `testReleaseUnitTest`, `assembleDebug`, `lintDebug`, and `compileDebugAndroidTestKotlin` sequentially with `--no-daemon`.

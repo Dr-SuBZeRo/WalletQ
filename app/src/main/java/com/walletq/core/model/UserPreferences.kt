@@ -17,5 +17,6 @@ data class UserPreferences(
     val dynamicColor: Boolean = true,
     val defaultCurrencyCode: String = Currency.DEFAULT_REPORTING_CURRENCY.code,
     val activeProfileId: String? = null,
-    val onboardingCompleted: Boolean = false
+    val onboardingCompleted: Boolean = false,
+    val budgetAlertConfig: BudgetAlertConfig = BudgetAlertConfig()
 )

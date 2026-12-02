@@ -1,5 +1,6 @@
 package com.walletq.feature.budgets
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Savings
@@ -58,6 +60,10 @@ import com.walletq.core.model.Budget
 import com.walletq.core.model.BudgetSpendingSummary
 import com.walletq.core.model.Category
 import com.walletq.core.model.Money
+import com.walletq.feature.budgets.components.BudgetAlertsSection
+import com.walletq.feature.budgets.components.BudgetThresholdSheet
+import com.walletq.feature.budgets.components.CategoryDrillDownSheet
+import com.walletq.feature.budgets.components.MultiMonthComparisonSection
 import java.time.Instant
 import java.time.YearMonth
 import java.time.ZoneId
@@ -72,10 +78,12 @@ fun BudgetsScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val formState by viewModel.formState.collectAsStateWithLifecycle()
+    val thresholdFormState by viewModel.thresholdFormState.collectAsStateWithLifecycle()
 
     BudgetsScreenContent(
         uiState = uiState,
         formState = formState,
+        thresholdFormState = thresholdFormState,
         onBackClick = onBackClick,
         onShowArchivedToggled = viewModel::onShowArchivedToggled,
         onCreateBudgetClick = viewModel::openCreateBudgetSheet,
@@ -91,6 +99,14 @@ fun BudgetsScreen(
         onRemoveCategoryAllocation = viewModel::removeCategoryAllocation,
         onSubmitForm = viewModel::submitBudgetForm,
         onDismissForm = viewModel::dismissFormSheet,
+        onComparisonCurrencySelected = viewModel::onComparisonCurrencySelected,
+        onCategoryDrillDownClick = viewModel::openCategoryDrillDown,
+        onDismissCategoryDrillDown = viewModel::dismissCategoryDrillDown,
+        onOpenThresholdSheet = viewModel::openThresholdSheet,
+        onDismissThresholdSheet = viewModel::dismissThresholdSheet,
+        onThresholdInputsChanged = viewModel::onThresholdInputsChanged,
+        onSaveThresholdConfig = viewModel::saveThresholdConfig,
+        onResetThresholdDefaults = viewModel::resetThresholdDefaults,
         onSnackbarConsumed = viewModel::consumeSnackbar,
         modifier = modifier
     )
@@ -101,6 +117,7 @@ fun BudgetsScreen(
 fun BudgetsScreenContent(
     uiState: BudgetsUiState,
     formState: BudgetFormState,
+    thresholdFormState: BudgetThresholdFormState = BudgetThresholdFormState(),
     onBackClick: () -> Unit,
     onShowArchivedToggled: (Boolean) -> Unit,
     onCreateBudgetClick: () -> Unit,
@@ -116,6 +133,14 @@ fun BudgetsScreenContent(
     onRemoveCategoryAllocation: (String) -> Unit,
     onSubmitForm: () -> Unit,
     onDismissForm: () -> Unit,
+    onComparisonCurrencySelected: (String) -> Unit = {},
+    onCategoryDrillDownClick: (String, String) -> Unit = { _, _ -> },
+    onDismissCategoryDrillDown: () -> Unit = {},
+    onOpenThresholdSheet: () -> Unit = {},
+    onDismissThresholdSheet: () -> Unit = {},
+    onThresholdInputsChanged: (String, String, String, String) -> Unit = { _, _, _, _ -> },
+    onSaveThresholdConfig: () -> Unit = {},
+    onResetThresholdDefaults: () -> Unit = {},
     onSnackbarConsumed: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -226,6 +251,25 @@ fun BudgetsScreenContent(
                             ),
                             verticalArrangement = Arrangement.spacedBy(Dimensions.spaceMedium)
                         ) {
+                            item(key = "budget_alerts") {
+                                BudgetAlertsSection(
+                                    alerts = uiState.activeAlerts,
+                                    alertConfig = uiState.alertConfig,
+                                    onConfigureThresholds = onOpenThresholdSheet
+                                )
+                            }
+
+                            uiState.multiMonthComparison?.let { comparison ->
+                                item(key = "multi_month_comparison") {
+                                    MultiMonthComparisonSection(
+                                        comparison = comparison,
+                                        availableCurrencies = uiState.availableComparisonCurrencies,
+                                        selectedCurrency = uiState.selectedComparisonCurrency,
+                                        onCurrencySelected = onComparisonCurrencySelected
+                                    )
+                                }
+                            }
+
                             items(
                                 items = uiState.budgetSummaries,
                                 key = { it.budget.id }
@@ -235,7 +279,10 @@ fun BudgetsScreenContent(
                                     categoriesById = uiState.categoriesById,
                                     onEditClick = { onEditBudgetClick(summary.budget) },
                                     onArchiveClick = { onArchiveBudgetClick(summary.budget.id) },
-                                    onUnarchiveClick = { onUnarchiveBudgetClick(summary.budget.id) }
+                                    onUnarchiveClick = { onUnarchiveBudgetClick(summary.budget.id) },
+                                    onCategoryClick = { categoryId ->
+                                        onCategoryDrillDownClick(summary.budget.id, categoryId)
+                                    }
                                 )
                             }
                         }
@@ -261,6 +308,54 @@ fun BudgetsScreenContent(
             onDismiss = onDismissForm
         )
     }
+
+    uiState.categoryDrillDown?.let { drillDown ->
+        CategoryDrillDownSheet(
+            data = drillDown,
+            onDismiss = onDismissCategoryDrillDown
+        )
+    }
+
+    if (uiState.isThresholdSheetOpen) {
+        BudgetThresholdSheet(
+            formState = thresholdFormState,
+            onInfoChanged = {
+                onThresholdInputsChanged(
+                    it,
+                    thresholdFormState.warningInput,
+                    thresholdFormState.highWarningInput,
+                    thresholdFormState.exhaustedInput
+                )
+            },
+            onWarningChanged = {
+                onThresholdInputsChanged(
+                    thresholdFormState.infoInput,
+                    it,
+                    thresholdFormState.highWarningInput,
+                    thresholdFormState.exhaustedInput
+                )
+            },
+            onHighWarningChanged = {
+                onThresholdInputsChanged(
+                    thresholdFormState.infoInput,
+                    thresholdFormState.warningInput,
+                    it,
+                    thresholdFormState.exhaustedInput
+                )
+            },
+            onExhaustedChanged = {
+                onThresholdInputsChanged(
+                    thresholdFormState.infoInput,
+                    thresholdFormState.warningInput,
+                    thresholdFormState.highWarningInput,
+                    it
+                )
+            },
+            onResetDefaults = onResetThresholdDefaults,
+            onSave = onSaveThresholdConfig,
+            onDismiss = onDismissThresholdSheet
+        )
+    }
 }
 
 @Composable
@@ -269,7 +364,8 @@ private fun BudgetCard(
     categoriesById: Map<String, Category>,
     onEditClick: () -> Unit,
     onArchiveClick: () -> Unit,
-    onUnarchiveClick: () -> Unit
+    onUnarchiveClick: () -> Unit,
+    onCategoryClick: (String) -> Unit
 ) {
     val budget = summary.budget
     val monthLabel = remember(budget.startDateEpochMs) {
@@ -364,11 +460,27 @@ private fun BudgetCard(
                 }
                 val catSpent = Money(catSum.actualSpendingMinorUnits, budget.currency).format()
                 val catAlloc = Money(catSum.allocatedMinorUnits, budget.currency).format()
-                Text(
-                    text = "• $catName: $catSpent / $catAlloc",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onCategoryClick(catSum.categoryId) }
+                        .padding(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "• $catName: $catSpent / $catAlloc (${catSum.percentageConsumed}%)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (catSum.overBudgetMinorUnits > 0L) ExpenseRed else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Icon(
+                        imageVector = Icons.Outlined.ChevronRight,
+                        contentDescription = "Inspect $catName",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
             }
         }
 

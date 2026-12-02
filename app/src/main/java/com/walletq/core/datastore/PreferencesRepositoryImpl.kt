@@ -5,7 +5,9 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.walletq.core.model.BudgetAlertConfig
 import com.walletq.core.model.Currency
 import com.walletq.core.model.ThemeMode
 import com.walletq.core.model.UserPreferences
@@ -27,6 +29,10 @@ class PreferencesRepositoryImpl @Inject constructor(
         val DEFAULT_CURRENCY = stringPreferencesKey("default_currency")
         val ACTIVE_PROFILE_ID = stringPreferencesKey("active_profile_id")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
+        val BUDGET_ALERT_INFO = intPreferencesKey("budget_alert_info_percent")
+        val BUDGET_ALERT_WARNING = intPreferencesKey("budget_alert_warning_percent")
+        val BUDGET_ALERT_HIGH = intPreferencesKey("budget_alert_high_percent")
+        val BUDGET_ALERT_EXHAUSTED = intPreferencesKey("budget_alert_exhausted_percent")
     }
 
     override val userPreferencesFlow: Flow<UserPreferences> = dataStore.data
@@ -49,13 +55,20 @@ class PreferencesRepositoryImpl @Inject constructor(
             val defaultCurrency = preferences[PreferencesKeys.DEFAULT_CURRENCY] ?: Currency.DEFAULT_REPORTING_CURRENCY.code
             val activeProfileId = preferences[PreferencesKeys.ACTIVE_PROFILE_ID]
             val onboardingCompleted = preferences[PreferencesKeys.ONBOARDING_COMPLETED] ?: false
+            val alertConfig = BudgetAlertConfig(
+                infoThresholdPercent = preferences[PreferencesKeys.BUDGET_ALERT_INFO] ?: 50,
+                warningThresholdPercent = preferences[PreferencesKeys.BUDGET_ALERT_WARNING] ?: 75,
+                highWarningThresholdPercent = preferences[PreferencesKeys.BUDGET_ALERT_HIGH] ?: 90,
+                exhaustedThresholdPercent = preferences[PreferencesKeys.BUDGET_ALERT_EXHAUSTED] ?: 100
+            ).let { if (it.isValid()) it else BudgetAlertConfig() }
 
             UserPreferences(
                 themeMode = themeMode,
                 dynamicColor = dynamicColor,
                 defaultCurrencyCode = defaultCurrency,
                 activeProfileId = activeProfileId,
-                onboardingCompleted = onboardingCompleted
+                onboardingCompleted = onboardingCompleted,
+                budgetAlertConfig = alertConfig
             )
         }
 
@@ -90,6 +103,16 @@ class PreferencesRepositoryImpl @Inject constructor(
     override suspend fun setOnboardingCompleted(completed: Boolean) {
         dataStore.edit { preferences ->
             preferences[PreferencesKeys.ONBOARDING_COMPLETED] = completed
+        }
+    }
+
+    override suspend fun setBudgetAlertConfig(config: BudgetAlertConfig) {
+        if (!config.isValid()) return
+        dataStore.edit { preferences ->
+            preferences[PreferencesKeys.BUDGET_ALERT_INFO] = config.infoThresholdPercent
+            preferences[PreferencesKeys.BUDGET_ALERT_WARNING] = config.warningThresholdPercent
+            preferences[PreferencesKeys.BUDGET_ALERT_HIGH] = config.highWarningThresholdPercent
+            preferences[PreferencesKeys.BUDGET_ALERT_EXHAUSTED] = config.exhaustedThresholdPercent
         }
     }
 }

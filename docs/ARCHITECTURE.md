@@ -158,6 +158,7 @@ The presentation layer connects `TransactionRepository`, `CategoryRepository`, a
 1. **Schema & Domain (`MIGRATION_4_5`, Version 5):**
    - `BudgetEntity` (`budgets`) and `BudgetCategoryAllocationEntity` (`budget_category_allocations`) with unique composite index `(budgetId, categoryId)`.
    - `BudgetCalculationEngine`: Pure Kotlin spending engine computing allocated, actual spending, remaining, percentage consumed, and over-budget amounts across exact monthly boundaries.
+   - `BudgetInsightsEngine`: Pure Kotlin insights engine computing single-currency 6-month comparisons, profile-scoped category drill-down transaction lists, and deduplicated threshold alerts (`BudgetAlertConfig` persisted in DataStore `UserPreferences`).
 2. **Repository & Presentation (`com.walletq.feature.budgets`):**
    - `BudgetRepository` / `BudgetRepositoryImpl`: Validates currency, positive minor-unit limits, expense-only non-duplicate active categories (preserving existing historical archived allocations on update), and strict profile authorization (`requesterProfileId == budget.profileId`).
    - `BudgetViewModel` & `BudgetsScreen` (accessible as a secondary destination from `MoreScreen` and the navigation drawer): Resolves the authoritative active profile (`activeProfileIdFlow`), scopes both `expenseCategories` and `categoriesById` to system + active-profile categories, dismisses/resets in-progress budget forms on profile switch, and pre-filters transactions by `ownerProfileId`.

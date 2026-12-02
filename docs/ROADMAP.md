@@ -3,8 +3,8 @@
 **Project:** WalletQ  
 **Developer:** SuBZeRo  
 **Methodology:** Incremental Clean Architecture  
-**Current Checkpoint:** Phase 4B.1 Complete (`v1.0.1` baseline)  
-**Next Milestone:** Phase 4B.2 (Budget Dashboard & Insights + Manual/Offline FX UI) → Phase 5 (Encrypted Backup & Release Preparation)
+**Current Checkpoint:** Phase 4B.2 Complete (`v1.0.1` baseline)  
+**Next Milestone:** Phase 4B.3 (Manual / Offline Exchange-Rate Management UI) → Phase 5 (Encrypted Backup & Release Preparation)
 
 ---
 
@@ -61,8 +61,12 @@
 - [x] Archived-category guard on new budget allocations (`BudgetRepositoryImpl`) while preserving existing historical archived allocations on update, plus safe `"Unavailable category"` / `"(Archived)"` fallback labels in `AddEditBudgetSheet` and `BudgetsScreen`.
 - [x] Strict 3-profile isolation & calculation test suite (`BudgetProfileIsolationTest`: `Alex Personal`, `Sarah Personal`, `SS Medical`).
 
-### Phase 4B.2+: Remaining Budget Dashboard & Offline FX UI — Next
-- [ ] Dedicated interactive Budget Dashboard polish (multi-month comparison, category drill-down, budget alerts/thresholds).
+### Phase 4B.2: Interactive Budget Dashboard — Complete
+- [x] `BudgetInsightsEngine` (6-month single-currency comparison, category-level drill-down, and deduplicated threshold alerts).
+- [x] Configurable in-app alert thresholds (`50%` Informational, `75%` Warning, `90%` High Warning, `100%` Exhausted, `>100%` Exceeded) persisted in DataStore (`UserPreferences.budgetAlertConfig`).
+- [x] Native Compose `Canvas` 6-month comparison bar chart, clickable category rows opening `CategoryDrillDownSheet`, and `BudgetThresholdSheet` in `BudgetsScreen`.
+
+### Phase 4B.3: Offline Exchange-Rate Management UI — Next
 - [ ] Exchange-rate management UI for manual/offline FX rate entries.
 
 ---

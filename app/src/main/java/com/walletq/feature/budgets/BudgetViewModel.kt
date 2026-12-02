@@ -8,8 +8,10 @@ import com.walletq.core.database.repository.CategoryRepository
 import com.walletq.core.database.repository.TransactionRepository
 import com.walletq.core.datastore.PreferencesRepository
 import com.walletq.core.model.Budget
+import com.walletq.core.model.BudgetAlertConfig
 import com.walletq.core.model.BudgetCalculationEngine
 import com.walletq.core.model.BudgetCategoryAllocation
+import com.walletq.core.model.BudgetInsightsEngine
 import com.walletq.core.model.BudgetPeriod
 import com.walletq.core.model.Category
 import com.walletq.core.model.Currency
@@ -54,9 +56,15 @@ class BudgetViewModel @Inject constructor(
     private val _isFormSheetOpen = MutableStateFlow(false)
     private val _snackbarMessage = MutableStateFlow<String?>(null)
     private val _streamError = MutableStateFlow<String?>(null)
+    private val _selectedComparisonCurrencyCode = MutableStateFlow<String?>(null)
+    private val _selectedDrillDownKey = MutableStateFlow<Pair<String, String>?>(null)
+    private val _isThresholdSheetOpen = MutableStateFlow(false)
 
     private val _formState = MutableStateFlow(BudgetFormState())
     val formState: StateFlow<BudgetFormState> = _formState.asStateFlow()
+
+    private val _thresholdFormState = MutableStateFlow(BudgetThresholdFormState())
+    val thresholdFormState: StateFlow<BudgetThresholdFormState> = _thresholdFormState.asStateFlow()
 
     private val activeProfileIdFlow: Flow<String> = combine(
         profileDao.getAllProfilesFlow(),
@@ -73,6 +81,9 @@ class BudgetViewModel @Inject constructor(
             activeProfileIdFlow.drop(1).collect {
                 _isFormSheetOpen.value = false
                 _formState.value = BudgetFormState()
+                _selectedDrillDownKey.value = null
+                _isThresholdSheetOpen.value = false
+                _selectedComparisonCurrencyCode.value = null
             }
         }
     }
@@ -87,7 +98,8 @@ class BudgetViewModel @Inject constructor(
         val transactions: List<Transaction>,
         val categories: List<Category>,
         val activeProfileId: String,
-        val defaultCurrencyCode: String
+        val defaultCurrencyCode: String,
+        val alertConfig: BudgetAlertConfig
     )
 
     private val coreDataFlow: Flow<CoreBudgetData> = combine(
@@ -95,27 +107,56 @@ class BudgetViewModel @Inject constructor(
         transactionRepository.getTransactions(),
         categoryRepository.getCategories(),
         activeProfileIdFlow,
-        preferencesRepository.userPreferencesFlow.map { it.defaultCurrencyCode }
-    ) { budgets, transactions, categories, activeProfileId, defaultCurrencyCode ->
+        preferencesRepository.userPreferencesFlow
+    ) { budgets, transactions, categories, activeProfileId, prefs ->
         CoreBudgetData(
             budgets = budgets,
             transactions = transactions,
             categories = categories,
             activeProfileId = activeProfileId,
-            defaultCurrencyCode = defaultCurrencyCode
+            defaultCurrencyCode = prefs.defaultCurrencyCode,
+            alertConfig = prefs.budgetAlertConfig
+        )
+    }
+
+    private data class UiOverlayState(
+        val filter: BudgetFilterState,
+        val isSheetOpen: Boolean,
+        val snackbar: String?,
+        val streamError: String?,
+        val selectedCurrencyCode: String?,
+        val drillDownKey: Pair<String, String>?,
+        val isThresholdSheetOpen: Boolean
+    )
+
+    private val overlayFlow: Flow<UiOverlayState> = combine(
+        _filterState,
+        _isFormSheetOpen,
+        _snackbarMessage,
+        _streamError,
+        _selectedComparisonCurrencyCode,
+        _selectedDrillDownKey,
+        _isThresholdSheetOpen
+    ) { values ->
+        @Suppress("UNCHECKED_CAST")
+        UiOverlayState(
+            filter = values[0] as BudgetFilterState,
+            isSheetOpen = values[1] as Boolean,
+            snackbar = values[2] as String?,
+            streamError = values[3] as String?,
+            selectedCurrencyCode = values[4] as String?,
+            drillDownKey = values[5] as Pair<String, String>?,
+            isThresholdSheetOpen = values[6] as Boolean
         )
     }
 
     val uiState: StateFlow<BudgetsUiState> = combine(
         coreDataFlow,
-        _filterState,
-        _isFormSheetOpen,
-        _snackbarMessage,
-        _streamError
-    ) { data, filter, isSheetOpen, snackbar, streamError ->
-        val filteredBudgets = data.budgets.filter { budget ->
-            budget.profileId == data.activeProfileId &&
-                (filter.showArchived || !budget.isArchived)
+        overlayFlow
+    ) { data, overlay ->
+        val profileBudgets = data.budgets.filter { it.profileId == data.activeProfileId }
+        val filteredBudgets = profileBudgets.filter { budget ->
+            overlay.filter.showArchived || !budget.isArchived
         }
 
         val scopedTransactions = data.transactions.filter { tx ->
@@ -129,22 +170,65 @@ class BudgetViewModel @Inject constructor(
         val scopedCategories = data.categories.filter {
             it.isSystemCategory || it.profileId == data.activeProfileId
         }
+        val categoriesById = scopedCategories.associateBy { it.id }
 
         val expenseCategories = scopedCategories.filter {
             it.transactionType == TransactionType.EXPENSE && !it.isArchived
         }
 
+        val activeAlerts = BudgetInsightsEngine.evaluateAlerts(
+            summaries = summaries,
+            activeProfileId = data.activeProfileId,
+            config = data.alertConfig
+        )
+
+        val availableCurrencies = profileBudgets
+            .filter { !it.isArchived }
+            .map { it.currency }
+            .distinctBy { it.code }
+            .ifEmpty { listOf(Currency.findByCode(data.defaultCurrencyCode)) }
+
+        val selectedCurrency = availableCurrencies.find { it.code == overlay.selectedCurrencyCode }
+            ?: availableCurrencies.find { it.code == data.defaultCurrencyCode }
+            ?: availableCurrencies.first()
+
+        val multiMonthComparison = BudgetInsightsEngine.buildMultiMonthComparison(
+            budgets = profileBudgets,
+            transactions = scopedTransactions,
+            profileId = data.activeProfileId,
+            currency = selectedCurrency
+        )
+
+        val drillDown = overlay.drillDownKey?.let { (budgetId, categoryId) ->
+            profileBudgets.find { it.id == budgetId }?.let { targetBudget ->
+                BudgetInsightsEngine.buildCategoryDrillDown(
+                    budget = targetBudget,
+                    categoryId = categoryId,
+                    categoriesById = categoriesById,
+                    transactions = scopedTransactions,
+                    activeProfileId = data.activeProfileId
+                )
+            }
+        }
+
         BudgetsUiState(
             isLoading = false,
-            errorMessage = streamError,
+            errorMessage = overlay.streamError,
             budgetSummaries = summaries,
             expenseCategories = expenseCategories,
-            categoriesById = scopedCategories.associateBy { it.id },
+            categoriesById = categoriesById,
             activeProfileId = data.activeProfileId,
             defaultCurrencyCode = data.defaultCurrencyCode,
-            filterState = filter,
-            isFormSheetOpen = isSheetOpen,
-            snackbarMessage = snackbar
+            filterState = overlay.filter,
+            isFormSheetOpen = overlay.isSheetOpen,
+            snackbarMessage = overlay.snackbar,
+            alertConfig = data.alertConfig,
+            activeAlerts = activeAlerts,
+            availableComparisonCurrencies = availableCurrencies,
+            selectedComparisonCurrency = selectedCurrency,
+            multiMonthComparison = multiMonthComparison,
+            categoryDrillDown = drillDown,
+            isThresholdSheetOpen = overlay.isThresholdSheetOpen
         )
     }
         .catch { throwable ->
@@ -158,6 +242,100 @@ class BudgetViewModel @Inject constructor(
 
     fun onShowArchivedToggled(show: Boolean) {
         _filterState.update { it.copy(showArchived = show) }
+    }
+
+    fun onComparisonCurrencySelected(currencyCode: String) {
+        _selectedComparisonCurrencyCode.value = currencyCode
+    }
+
+    fun openCategoryDrillDown(budgetId: String, categoryId: String) {
+        val state = uiState.value
+        val budget = state.budgetSummaries.find { it.budget.id == budgetId }?.budget
+        if (budget == null || budget.profileId != state.activeProfileId) {
+            _snackbarMessage.value = "Category details are unavailable for this profile."
+            return
+        }
+        _selectedDrillDownKey.value = budgetId to categoryId
+    }
+
+    fun dismissCategoryDrillDown() {
+        _selectedDrillDownKey.value = null
+    }
+
+    fun openThresholdSheet() {
+        val current = uiState.value.alertConfig
+        _thresholdFormState.value = BudgetThresholdFormState(
+            infoInput = current.infoThresholdPercent.toString(),
+            warningInput = current.warningThresholdPercent.toString(),
+            highWarningInput = current.highWarningThresholdPercent.toString(),
+            exhaustedInput = current.exhaustedThresholdPercent.toString(),
+            validationError = null
+        )
+        _isThresholdSheetOpen.value = true
+    }
+
+    fun dismissThresholdSheet() {
+        _isThresholdSheetOpen.value = false
+    }
+
+    fun onThresholdInputsChanged(
+        info: String = _thresholdFormState.value.infoInput,
+        warning: String = _thresholdFormState.value.warningInput,
+        highWarning: String = _thresholdFormState.value.highWarningInput,
+        exhausted: String = _thresholdFormState.value.exhaustedInput
+    ) {
+        _thresholdFormState.value = BudgetThresholdFormState(
+            infoInput = info.filter { it.isDigit() }.take(3),
+            warningInput = warning.filter { it.isDigit() }.take(3),
+            highWarningInput = highWarning.filter { it.isDigit() }.take(3),
+            exhaustedInput = exhausted.filter { it.isDigit() }.take(3),
+            validationError = null
+        )
+    }
+
+    fun saveThresholdConfig() {
+        val form = _thresholdFormState.value
+        val info = form.infoInput.toIntOrNull()
+        val warning = form.warningInput.toIntOrNull()
+        val high = form.highWarningInput.toIntOrNull()
+        val exhausted = form.exhaustedInput.toIntOrNull()
+        if (info == null || warning == null || high == null || exhausted == null) {
+            _thresholdFormState.update { it.copy(validationError = "Enter valid whole-number percentages.") }
+            return
+        }
+        val config = BudgetAlertConfig(
+            infoThresholdPercent = info,
+            warningThresholdPercent = warning,
+            highWarningThresholdPercent = high,
+            exhaustedThresholdPercent = exhausted
+        )
+        if (!config.isValid()) {
+            _thresholdFormState.update {
+                it.copy(validationError = "Thresholds must increase strictly (e.g., 50 < 75 < 90 < 100).")
+            }
+            return
+        }
+        viewModelScope.launch {
+            preferencesRepository.setBudgetAlertConfig(config)
+            _isThresholdSheetOpen.value = false
+            _snackbarMessage.value = "Budget alert thresholds updated."
+        }
+    }
+
+    fun resetThresholdDefaults() {
+        val defaults = BudgetAlertConfig()
+        _thresholdFormState.value = BudgetThresholdFormState(
+            infoInput = defaults.infoThresholdPercent.toString(),
+            warningInput = defaults.warningThresholdPercent.toString(),
+            highWarningInput = defaults.highWarningThresholdPercent.toString(),
+            exhaustedInput = defaults.exhaustedThresholdPercent.toString(),
+            validationError = null
+        )
+        viewModelScope.launch {
+            preferencesRepository.setBudgetAlertConfig(defaults)
+            _isThresholdSheetOpen.value = false
+            _snackbarMessage.value = "Default thresholds restored."
+        }
     }
 
     fun openCreateBudgetSheet() {
