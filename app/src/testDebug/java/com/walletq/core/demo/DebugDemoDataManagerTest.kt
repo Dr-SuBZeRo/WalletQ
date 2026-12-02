@@ -221,6 +221,9 @@ class DebugDemoDataManagerTest {
         override suspend fun insert(rate: ExchangeRateEntity) {}
         override suspend fun insertAll(rates: List<ExchangeRateEntity>) {}
         override suspend fun getLatestRate(baseCode: String, targetCode: String): ExchangeRateEntity? = null
+        override suspend fun getById(id: String): ExchangeRateEntity? = null
+        override suspend fun getEffectiveRate(baseCode: String, targetCode: String, asOfEpochMs: Long): ExchangeRateEntity? = null
+        override suspend fun deleteById(id: String) {}
         override fun getRateHistoryFlow(baseCode: String, targetCode: String): Flow<List<ExchangeRateEntity>> = flowOf(emptyList())
         override fun getAllRatesFlow(): Flow<List<ExchangeRateEntity>> = flowOf(emptyList())
     }

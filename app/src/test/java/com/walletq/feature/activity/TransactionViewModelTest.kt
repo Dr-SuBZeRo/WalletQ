@@ -177,6 +177,11 @@ class TransactionViewModelTest {
         override suspend fun insertAll(rates: List<ExchangeRateEntity>) {}
         override suspend fun getLatestRate(baseCode: String, targetCode: String): ExchangeRateEntity? =
             rates[baseCode to targetCode]
+        override suspend fun getById(id: String): ExchangeRateEntity? =
+            rates.values.find { it.id == id }
+        override suspend fun getEffectiveRate(baseCode: String, targetCode: String, asOfEpochMs: Long): ExchangeRateEntity? =
+            rates[baseCode to targetCode]?.takeIf { it.timestampEpochMs <= asOfEpochMs }
+        override suspend fun deleteById(id: String) {}
         override fun getRateHistoryFlow(baseCode: String, targetCode: String): Flow<List<ExchangeRateEntity>> = flowOf(emptyList())
         override fun getAllRatesFlow(): Flow<List<ExchangeRateEntity>> = flowOf(emptyList())
     }

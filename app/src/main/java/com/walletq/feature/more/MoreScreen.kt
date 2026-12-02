@@ -21,6 +21,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.CurrencyExchange
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Lock
@@ -72,6 +73,7 @@ fun MoreScreen(
     onDynamicColorChanged: (Boolean) -> Unit,
     onDefaultCurrencyChanged: (String) -> Unit,
     onNavigateToBudgets: () -> Unit = {},
+    onNavigateToExchangeRates: () -> Unit = {},
     onBackClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     viewModel: MoreViewModel = hiltViewModel()
@@ -136,6 +138,41 @@ fun MoreScreen(
                         }
                     }
                     Button(onClick = onNavigateToBudgets) {
+                        Text("Open")
+                    }
+                }
+            }
+
+            // Offline Manual Exchange Rates (Secondary Destination)
+            WalletQCard {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Dimensions.spaceSmall)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.CurrencyExchange,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.secondary
+                        )
+                        Column {
+                            Text(
+                                text = "Exchange Rates",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = "Manage offline manual currency conversion rates",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Button(onClick = onNavigateToExchangeRates) {
                         Text("Open")
                     }
                 }

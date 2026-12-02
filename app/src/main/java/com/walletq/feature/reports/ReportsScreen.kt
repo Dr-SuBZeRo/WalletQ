@@ -87,6 +87,7 @@ import com.walletq.feature.reports.components.ProportionProgressBar
 @Composable
 fun ReportsScreen(
     onOpenDrawer: () -> Unit = {},
+    onNavigateToExchangeRates: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: ReportsViewModel = hiltViewModel()
 ) {
@@ -95,6 +96,7 @@ fun ReportsScreen(
     ReportsScreenContent(
         uiState = uiState,
         onOpenDrawer = onOpenDrawer,
+        onNavigateToExchangeRates = onNavigateToExchangeRates,
         onPresetSelected = viewModel::selectPreset,
         onCustomRangeSelected = viewModel::selectCustomRange,
         onCurrencySelected = viewModel::selectCurrency,
@@ -108,6 +110,7 @@ fun ReportsScreen(
 fun ReportsScreenContent(
     uiState: ReportsUiState,
     onOpenDrawer: () -> Unit = {},
+    onNavigateToExchangeRates: () -> Unit = {},
     onPresetSelected: (ReportingPeriodPreset) -> Unit = {},
     onCustomRangeSelected: (Long, Long) -> Unit = { _, _ -> },
     onCurrencySelected: (String) -> Unit = {},
@@ -327,7 +330,10 @@ fun ReportsScreenContent(
 
                             if (report.consolidatedSummary != null) {
                                 item(key = "consolidated_summary") {
-                                    ConsolidatedCurrencyCard(consolidated = report.consolidatedSummary)
+                                    ConsolidatedCurrencyCard(
+                                        consolidated = report.consolidatedSummary,
+                                        onManageRatesClick = onNavigateToExchangeRates
+                                    )
                                 }
                             }
 
@@ -517,21 +523,45 @@ private fun CashFlowSummaryCard(summary: CurrencyCashFlowSummary) {
 }
 
 @Composable
-private fun ConsolidatedCurrencyCard(consolidated: ConsolidatedReportSummary) {
+private fun ConsolidatedCurrencyCard(
+    consolidated: ConsolidatedReportSummary,
+    onManageRatesClick: () -> Unit
+) {
     val tokens = WalletQThemeTokens.colors
     WalletQCard {
-        Text(
-            text = "Consolidated (${consolidated.reportingCurrency.code})",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = tokens.primaryText
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Consolidated (${consolidated.reportingCurrency.code})",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = tokens.primaryText
+            )
+            TextButton(onClick = onManageRatesClick) {
+                Text("Manage Rates")
+            }
+        }
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = "Net: ${Money(consolidated.netCashFlowMinorUnits, consolidated.reportingCurrency).format()}",
             style = WalletQMonetaryTypography.medium,
             color = if (consolidated.netCashFlowMinorUnits >= 0L) IncomeGreen else ExpenseRed
         )
+        if (consolidated.appliedRates.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Rates used: ${
+                    consolidated.appliedRates.joinToString(" • ") { info ->
+                        "1 ${info.baseCurrencyCode} = ${info.rate.stripTrailingZeros().toPlainString()} ${info.targetCurrencyCode}"
+                    }
+                }",
+                style = MaterialTheme.typography.labelSmall,
+                color = tokens.secondaryText
+            )
+        }
         if (consolidated.conversionUnavailableCurrencies.isNotEmpty()) {
             Spacer(modifier = Modifier.height(4.dp))
             Text(

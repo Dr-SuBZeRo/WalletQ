@@ -3,8 +3,8 @@
 **Project:** WalletQ  
 **Developer:** SuBZeRo  
 **Methodology:** Incremental Clean Architecture  
-**Current Checkpoint:** Phase 4B.2 Complete (`v1.0.1` baseline)  
-**Next Milestone:** Phase 4B.3 (Manual / Offline Exchange-Rate Management UI) → Phase 5 (Encrypted Backup & Release Preparation)
+**Current Checkpoint:** Phase 4B Complete (4B.1 + 4B.2 + 4B.3, `v1.0.1` baseline)  
+**Next Milestone:** Phase 5 (Encrypted Local Backup & Release Preparation)
 
 ---
 
@@ -54,7 +54,7 @@
 
 ---
 
-## Phase 4B: Full Budget Dashboard & Insights — In Progress
+## Phase 4B: Full Budget Dashboard & Insights — Complete
 ### Phase 4B.1: Budget Correctness & Scope Hardening — Complete
 - [x] Profile-scoped `categoriesById` and `expenseCategories` filtering in `BudgetViewModel` (system + active-profile custom categories only).
 - [x] Authoritative `activeProfileIdFlow.first()` resolution on budget submit/archive/unarchive, automatic form sheet dismissal/reset on profile switch, and cross-profile `openEditBudgetSheet` / `addCategoryAllocation` guards.
@@ -66,8 +66,10 @@
 - [x] Configurable in-app alert thresholds (`50%` Informational, `75%` Warning, `90%` High Warning, `100%` Exhausted, `>100%` Exceeded) persisted in DataStore (`UserPreferences.budgetAlertConfig`).
 - [x] Native Compose `Canvas` 6-month comparison bar chart, clickable category rows opening `CategoryDrillDownSheet`, and `BudgetThresholdSheet` in `BudgetsScreen`.
 
-### Phase 4B.3: Offline Exchange-Rate Management UI — Next
-- [ ] Exchange-rate management UI for manual/offline FX rate entries.
+### Phase 4B.3: Offline / Manual Exchange Rate Management — Complete
+- [x] `ExchangeRateRepository` & `ExchangeRateRepositoryImpl` reusing `ExchangeRateEntity` (`exchange_rates`, Room v7 unchanged) and `ExchangeRateDao` (`getById`, `getEffectiveRate`, `deleteById`).
+- [x] `ExchangeRatesScreen`, `ExchangeRatesViewModel`, and `AddEditExchangeRateSheet` (add, edit, delete with confirmation, directional `1 BASE = RATE TARGET` validation, effective date picker, `Current`/`Historical`/`Scheduled` badges, accessible from Settings and Reports).
+- [x] Report consolidation integration (`FinancialReportEngine.computeConsolidatedSummary`, `AppliedExchangeRateInfo`, `ConsolidatedCurrencyCard` showing applied rates & missing-rate warnings).
 
 ---
 

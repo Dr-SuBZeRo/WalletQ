@@ -369,29 +369,49 @@ object FinancialReportEngine {
         var totalIncome = 0L
         var totalExpense = 0L
         val unavailable = mutableListOf<Currency>()
+        val appliedRates = mutableListOf<AppliedExchangeRateInfo>()
 
         for (summary in currencySummaries) {
             if (summary.currency.code == reportingCurrency.code) {
                 totalIncome = Math.addExact(totalIncome, summary.incomeMinorUnits)
                 totalExpense = Math.addExact(totalExpense, summary.expenseMinorUnits)
             } else {
-                val rate = exchangeRates
-                    .filter {
-                        it.baseCurrencyCode == summary.currency.code &&
-                            it.targetCurrencyCode == reportingCurrency.code &&
-                            it.timestampEpochMs <= asOfEpochMs
-                    }
-                    .maxByOrNull { it.timestampEpochMs }
+                val rate = ExchangeRate.selectEffectiveRate(
+                    rates = exchangeRates,
+                    baseCode = summary.currency.code,
+                    targetCode = reportingCurrency.code,
+                    asOfEpochMs = asOfEpochMs
+                )
 
                 if (rate == null) {
                     unavailable.add(summary.currency)
                 } else {
-                    val convertedInc = Money(summary.incomeMinorUnits, summary.currency)
-                        .convertTo(reportingCurrency, rate.rate)
-                    val convertedExp = Money(summary.expenseMinorUnits, summary.currency)
-                        .convertTo(reportingCurrency, rate.rate)
-                    totalIncome = Math.addExact(totalIncome, convertedInc.minorUnits)
-                    totalExpense = Math.addExact(totalExpense, convertedExp.minorUnits)
+                    val convertedInc = rate.convert(Money(summary.incomeMinorUnits, summary.currency), reportingCurrency)
+                    val convertedExp = rate.convert(Money(summary.expenseMinorUnits, summary.currency), reportingCurrency)
+                    if (convertedInc.isSuccess && convertedExp.isSuccess) {
+                        val nextIncome = runCatching {
+                            Math.addExact(totalIncome, convertedInc.getOrThrow().minorUnits)
+                        }
+                        val nextExpense = runCatching {
+                            Math.addExact(totalExpense, convertedExp.getOrThrow().minorUnits)
+                        }
+                        if (nextIncome.isSuccess && nextExpense.isSuccess) {
+                            totalIncome = nextIncome.getOrThrow()
+                            totalExpense = nextExpense.getOrThrow()
+                            appliedRates.add(
+                                AppliedExchangeRateInfo(
+                                    baseCurrencyCode = rate.baseCurrencyCode,
+                                    targetCurrencyCode = rate.targetCurrencyCode,
+                                    rate = rate.rate,
+                                    effectiveTimestampEpochMs = rate.timestampEpochMs
+                                )
+                            )
+                        } else {
+                            unavailable.add(summary.currency)
+                        }
+                    } else {
+                        unavailable.add(summary.currency)
+                    }
                 }
             }
         }
@@ -401,7 +421,8 @@ object FinancialReportEngine {
             totalIncomeMinorUnits = totalIncome,
             totalExpenseMinorUnits = totalExpense,
             netCashFlowMinorUnits = Math.subtractExact(totalIncome, totalExpense),
-            conversionUnavailableCurrencies = unavailable.sortedBy { it.code }
+            conversionUnavailableCurrencies = unavailable.sortedBy { it.code },
+            appliedRates = appliedRates.sortedBy { it.baseCurrencyCode }
         )
     }
 }

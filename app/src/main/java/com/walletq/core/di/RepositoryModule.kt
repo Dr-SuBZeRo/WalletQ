@@ -6,6 +6,8 @@ import com.walletq.core.database.repository.BudgetRepository
 import com.walletq.core.database.repository.BudgetRepositoryImpl
 import com.walletq.core.database.repository.CategoryRepository
 import com.walletq.core.database.repository.CategoryRepositoryImpl
+import com.walletq.core.database.repository.ExchangeRateRepository
+import com.walletq.core.database.repository.ExchangeRateRepositoryImpl
 import com.walletq.core.database.repository.ProfileRepository
 import com.walletq.core.database.repository.ProfileRepositoryImpl
 import com.walletq.core.database.repository.TransactionRepository
@@ -49,4 +51,10 @@ abstract class RepositoryModule {
     abstract fun bindProfileRepository(
         impl: ProfileRepositoryImpl
     ): ProfileRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindExchangeRateRepository(
+        impl: ExchangeRateRepositoryImpl
+    ): ExchangeRateRepository
 }

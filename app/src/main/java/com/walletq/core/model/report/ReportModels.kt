@@ -248,12 +248,20 @@ data class CurrencyPeriodComparison(
     val netCashFlow: MetricComparison
 )
 
+data class AppliedExchangeRateInfo(
+    val baseCurrencyCode: String,
+    val targetCurrencyCode: String,
+    val rate: java.math.BigDecimal,
+    val effectiveTimestampEpochMs: Long
+)
+
 data class ConsolidatedReportSummary(
     val reportingCurrency: Currency,
     val totalIncomeMinorUnits: Long,
     val totalExpenseMinorUnits: Long,
     val netCashFlowMinorUnits: Long,
-    val conversionUnavailableCurrencies: List<Currency>
+    val conversionUnavailableCurrencies: List<Currency>,
+    val appliedRates: List<AppliedExchangeRateInfo> = emptyList()
 )
 
 data class FinancialReportSnapshot(

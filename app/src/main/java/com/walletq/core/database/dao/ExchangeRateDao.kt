@@ -31,6 +31,26 @@ interface ExchangeRateDao {
     """)
     fun getRateHistoryFlow(baseCode: String, targetCode: String): Flow<List<ExchangeRateEntity>>
 
+    @Query("SELECT * FROM exchange_rates WHERE id = :id LIMIT 1")
+    suspend fun getById(id: String): ExchangeRateEntity?
+
+    @Query("""
+        SELECT * FROM exchange_rates 
+        WHERE baseCurrencyCode = :baseCode 
+          AND targetCurrencyCode = :targetCode
+          AND timestampEpochMs <= :asOfEpochMs
+        ORDER BY timestampEpochMs DESC 
+        LIMIT 1
+    """)
+    suspend fun getEffectiveRate(
+        baseCode: String,
+        targetCode: String,
+        asOfEpochMs: Long
+    ): ExchangeRateEntity?
+
+    @Query("DELETE FROM exchange_rates WHERE id = :id")
+    suspend fun deleteById(id: String)
+
     @Query("SELECT * FROM exchange_rates ORDER BY timestampEpochMs DESC")
     fun getAllRatesFlow(): Flow<List<ExchangeRateEntity>>
 }

@@ -146,3 +146,12 @@
 - [x] Add `BudgetAlertsSection`, `MultiMonthComparisonSection` (native `Canvas` 6-month chart + month breakdown), `CategoryDrillDownSheet`, and `BudgetThresholdSheet` in `feature/budgets/components/` and wire into `BudgetsScreen` / `BudgetViewModel`.
 - [x] Add `BudgetInsightsEngineTest` covering monthly comparisons, empty months, category drill-down, threshold boundaries, `>100%` exceeded, currency separation, reversed/transfer exclusions, and cross-profile isolation.
 - [x] Verify `testDebugUnitTest`, `testReleaseUnitTest`, `assembleDebug`, `lintDebug`, and `compileDebugAndroidTestKotlin` sequentially with `--no-daemon`.
+
+## Phase 4B.3: Offline / Manual Exchange Rate Management
+- [x] Extend `ExchangeRateDao` (`getById`, `getEffectiveRate`, `deleteById`) without modifying Room schema v7.
+- [x] Add `ExchangeRate.parseRateInput`, `ExchangeRate.selectEffectiveRate`, and `ExchangeRate.convert` (reusing `Money.convertTo` with `BigDecimal` + `RoundingMode.HALF_EVEN` and overflow protection).
+- [x] Implement `ExchangeRateRepository` & `ExchangeRateRepositoryImpl` bound in `RepositoryModule`.
+- [x] Implement `ExchangeRatesViewModel`, `ExchangeRatesUiState`, `ExchangeRatesScreen`, and `AddEditExchangeRateSheet` (wired via `ROUTE_EXCHANGE_RATES` from both `MoreScreen` and `ReportsScreen`).
+- [x] Enhance `ConsolidatedReportSummary` (`AppliedExchangeRateInfo`) and `ConsolidatedCurrencyCard` to display applied conversion rates and missing-rate warnings.
+- [x] Add `ExchangeRateRepositoryTest`, `ExchangeRatesViewModelTest`, and `FinancialReportConversionTest`.
+- [x] Verify `testDebugUnitTest`, `testReleaseUnitTest`, `assembleDebug`, `lintDebug`, and `compileDebugAndroidTestKotlin` sequentially with `--no-daemon`.
