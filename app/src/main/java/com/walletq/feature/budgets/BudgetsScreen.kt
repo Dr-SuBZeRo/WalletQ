@@ -356,7 +356,12 @@ private fun BudgetCard(
         if (summary.categorySummaries.isNotEmpty()) {
             Spacer(modifier = Modifier.height(Dimensions.spaceSmall))
             summary.categorySummaries.forEach { catSum ->
-                val catName = categoriesById[catSum.categoryId]?.name ?: catSum.categoryId
+                val category = categoriesById[catSum.categoryId]
+                val catName = when {
+                    category == null -> "Unavailable category"
+                    category.isArchived -> "${category.name} (Archived)"
+                    else -> category.name
+                }
                 val catSpent = Money(catSum.actualSpendingMinorUnits, budget.currency).format()
                 val catAlloc = Money(catSum.allocatedMinorUnits, budget.currency).format()
                 Text(

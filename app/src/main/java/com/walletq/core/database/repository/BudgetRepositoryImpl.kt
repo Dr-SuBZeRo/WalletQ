@@ -75,7 +75,8 @@ class BudgetRepositoryImpl @Inject constructor(
 
             val normalized = validateAndNormalizeBudget(
                 budget.copy(createdAtEpochMs = existing.createdAtEpochMs),
-                requesterProfileId
+                requesterProfileId,
+                preservedCategoryIds = existing.categoryAllocations.map { it.categoryId }.toSet()
             )
             budgetDao.updateBudget(normalized.toEntity())
             budgetDao.deleteAllocationsForBudget(normalized.id)
@@ -123,7 +124,8 @@ class BudgetRepositoryImpl @Inject constructor(
 
     private suspend fun validateAndNormalizeBudget(
         budget: Budget,
-        requesterProfileId: String
+        requesterProfileId: String,
+        preservedCategoryIds: Set<String> = emptySet()
     ): Budget {
         val trimmedName = budget.name.trim()
         require(trimmedName.isNotEmpty()) { "Budget name cannot be blank." }
@@ -157,6 +159,11 @@ class BudgetRepositoryImpl @Inject constructor(
                 ?: throw IllegalArgumentException("Category '${alloc.categoryId}' does not exist.")
             require(category.transactionType == TransactionType.EXPENSE) {
                 "Only EXPENSE categories can be allocated in a budget. '${category.name}' is ${category.transactionType}."
+            }
+            if (alloc.categoryId !in preservedCategoryIds) {
+                require(!category.isArchived) {
+                    "Archived category '${category.name}' cannot be added to a budget."
+                }
             }
             if (!category.isSystemCategory) {
                 require(category.profileId == budget.profileId) {

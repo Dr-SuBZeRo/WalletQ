@@ -132,3 +132,10 @@
 - [x] Complete full-stack Profile Isolation Audit (`docs/PROFILE_ISOLATION_AUDIT.md`), fixing `TransactionViewModel` active-profile & category scoping, stale `activeProfileId` fallback across all feature ViewModels, `ReportsViewModel` custom category scoping, and `ProfileRepositoryImpl.deleteProfile` archived-account & active-profile fallback guards.
 - [x] Upgrade debug-only Demo Data Mode to 3 independent 6-month INR profiles (`Alex Personal`, `Sarah Personal`, `SS Medical`) with individual/all load, reset, remove, and switch controls, plus strengthened `DebugDemoDataManagerTest` & `ReleaseDemoProtectionTest`.
 - [x] Configure release Gradle signing (`app/build.gradle.kts`, `.gitignore`, `docs/RELEASE_SIGNING.md`, `CHANGELOG.md`, `.github/workflows/release.yml`) with explicit failure when signing credentials are absent.
+
+## Phase 4B.1: Budget Correctness & Scope Hardening
+- [x] Scope `BudgetViewModel.uiState.categoriesById` to system + active-profile categories and pre-filter transactions by `ownerProfileId`.
+- [x] Dismiss/reset open `AddEditBudgetSheet` form state on active-profile switch, resolve `activeProfileIdFlow.first()` on submit/archive/unarchive, and reject cross-profile `openEditBudgetSheet` / `addCategoryAllocation`.
+- [x] Reject newly added archived categories in `BudgetRepositoryImpl.validateAndNormalizeBudget` while preserving existing historical archived allocations on update, and replace raw UUID category fallbacks with `"Unavailable category"` / `"(Archived)"` in `AddEditBudgetSheet` and `BudgetsScreen`.
+- [x] Add `BudgetProfileIsolationTest` covering `Alex Personal`, `Sarah Personal`, and `SS Medical` (category-picker filtering, stale active-profile recovery, profile switching, cross-profile rejection, historical archived category preservation, and `POSTED EXPENSE`-only calculation eligibility).
+- [x] Verify `testDebugUnitTest`, `testReleaseUnitTest`, `assembleDebug`, `lintDebug`, and `compileDebugAndroidTestKotlin` sequentially with `--no-daemon`.

@@ -3,8 +3,8 @@
 **Project:** WalletQ  
 **Developer:** SuBZeRo  
 **Methodology:** Incremental Clean Architecture  
-**Current Checkpoint:** Phase B5 Complete (`c2a6fc2` / Docs Checkpoint)  
-**Next Milestone:** Phase 4B (Budget Dashboard & Insights) → Phase 5 (Encrypted Backup & Release Preparation)
+**Current Checkpoint:** Phase 4B.1 Complete (`v1.0.1` baseline)  
+**Next Milestone:** Phase 4B.2 (Budget Dashboard & Insights + Manual/Offline FX UI) → Phase 5 (Encrypted Backup & Release Preparation)
 
 ---
 
@@ -54,7 +54,14 @@
 
 ---
 
-## Phase 4B: Full Budget Dashboard & Insights — Next
+## Phase 4B: Full Budget Dashboard & Insights — In Progress
+### Phase 4B.1: Budget Correctness & Scope Hardening — Complete
+- [x] Profile-scoped `categoriesById` and `expenseCategories` filtering in `BudgetViewModel` (system + active-profile custom categories only).
+- [x] Authoritative `activeProfileIdFlow.first()` resolution on budget submit/archive/unarchive, automatic form sheet dismissal/reset on profile switch, and cross-profile `openEditBudgetSheet` / `addCategoryAllocation` guards.
+- [x] Archived-category guard on new budget allocations (`BudgetRepositoryImpl`) while preserving existing historical archived allocations on update, plus safe `"Unavailable category"` / `"(Archived)"` fallback labels in `AddEditBudgetSheet` and `BudgetsScreen`.
+- [x] Strict 3-profile isolation & calculation test suite (`BudgetProfileIsolationTest`: `Alex Personal`, `Sarah Personal`, `SS Medical`).
+
+### Phase 4B.2+: Remaining Budget Dashboard & Offline FX UI — Next
 - [ ] Dedicated interactive Budget Dashboard polish (multi-month comparison, category drill-down, budget alerts/thresholds).
 - [ ] Exchange-rate management UI for manual/offline FX rate entries.
 

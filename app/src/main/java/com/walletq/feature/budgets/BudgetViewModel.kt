@@ -26,6 +26,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -63,6 +66,15 @@ class BudgetViewModel @Inject constructor(
             ?: profiles.find { it.isDefault }
             ?: profiles.firstOrNull()
         active?.id ?: "default-personal"
+    }.distinctUntilChanged()
+
+    init {
+        viewModelScope.launch {
+            activeProfileIdFlow.drop(1).collect {
+                _isFormSheetOpen.value = false
+                _formState.value = BudgetFormState()
+            }
+        }
     }
 
     private val accessibleBudgetsFlow: Flow<List<Budget>> =
@@ -102,17 +114,24 @@ class BudgetViewModel @Inject constructor(
         _streamError
     ) { data, filter, isSheetOpen, snackbar, streamError ->
         val filteredBudgets = data.budgets.filter { budget ->
-            filter.showArchived || !budget.isArchived
+            budget.profileId == data.activeProfileId &&
+                (filter.showArchived || !budget.isArchived)
+        }
+
+        val scopedTransactions = data.transactions.filter { tx ->
+            tx.ownerProfileId == data.activeProfileId
         }
 
         val summaries = filteredBudgets.map { budget ->
-            BudgetCalculationEngine.calculateBudgetSpending(budget, data.transactions)
+            BudgetCalculationEngine.calculateBudgetSpending(budget, scopedTransactions)
         }
 
-        val expenseCategories = data.categories.filter {
-            it.transactionType == TransactionType.EXPENSE &&
-                !it.isArchived &&
-                (it.profileId == null || it.profileId == data.activeProfileId)
+        val scopedCategories = data.categories.filter {
+            it.isSystemCategory || it.profileId == data.activeProfileId
+        }
+
+        val expenseCategories = scopedCategories.filter {
+            it.transactionType == TransactionType.EXPENSE && !it.isArchived
         }
 
         BudgetsUiState(
@@ -120,7 +139,7 @@ class BudgetViewModel @Inject constructor(
             errorMessage = streamError,
             budgetSummaries = summaries,
             expenseCategories = expenseCategories,
-            categoriesById = data.categories.associateBy { it.id },
+            categoriesById = scopedCategories.associateBy { it.id },
             activeProfileId = data.activeProfileId,
             defaultCurrencyCode = data.defaultCurrencyCode,
             filterState = filter,
@@ -155,6 +174,10 @@ class BudgetViewModel @Inject constructor(
     }
 
     fun openEditBudgetSheet(budget: Budget) {
+        if (budget.profileId != uiState.value.activeProfileId) {
+            _snackbarMessage.value = "Cannot edit a budget from another profile."
+            return
+        }
         val ym = Instant.ofEpochMilli(budget.startDateEpochMs)
             .atZone(ZoneId.systemDefault())
             .let { YearMonth.of(it.year, it.month) }
@@ -206,6 +229,13 @@ class BudgetViewModel @Inject constructor(
     }
 
     fun addCategoryAllocation(categoryId: String) {
+        val allowedCategory = uiState.value.expenseCategories.find { it.id == categoryId }
+        if (allowedCategory == null) {
+            _formState.update {
+                it.copy(validationError = "Selected category is unavailable for the active profile.")
+            }
+            return
+        }
         _formState.update { current ->
             if (current.categoryAllocations.any { it.categoryId == categoryId }) {
                 return@update current.copy(validationError = "Category is already allocated in this budget.")
@@ -295,26 +325,24 @@ class BudgetViewModel @Inject constructor(
         }
 
         val (startMs, endMs) = BudgetCalculationEngine.monthBoundaries(form.yearMonth)
-        val profileId = uiState.value.activeProfileId
-        val now = System.currentTimeMillis()
-
-        val budget = Budget(
-            id = budgetId,
-            name = trimmedName,
-            period = BudgetPeriod.MONTHLY,
-            startDateEpochMs = startMs,
-            endDateEpochMs = endMs,
-            currency = currency,
-            allocatedAmountMinorUnits = totalMoney.minorUnits,
-            profileId = profileId,
-            isArchived = false,
-            createdAtEpochMs = now,
-            updatedAtEpochMs = now,
-            categoryAllocations = parsedAllocations
-        )
-
         _formState.update { it.copy(isSubmitting = true, validationError = null) }
         viewModelScope.launch {
+            val profileId = activeProfileIdFlow.first()
+            val now = System.currentTimeMillis()
+            val budget = Budget(
+                id = budgetId,
+                name = trimmedName,
+                period = BudgetPeriod.MONTHLY,
+                startDateEpochMs = startMs,
+                endDateEpochMs = endMs,
+                currency = currency,
+                allocatedAmountMinorUnits = totalMoney.minorUnits,
+                profileId = profileId,
+                isArchived = false,
+                createdAtEpochMs = now,
+                updatedAtEpochMs = now,
+                categoryAllocations = parsedAllocations
+            )
             val result = if (form.isEditing) {
                 budgetRepository.updateBudget(budget, profileId)
             } else {
@@ -336,8 +364,8 @@ class BudgetViewModel @Inject constructor(
     }
 
     fun archiveBudget(budgetId: String) {
-        val profileId = uiState.value.activeProfileId
         viewModelScope.launch {
+            val profileId = activeProfileIdFlow.first()
             budgetRepository.archiveBudget(budgetId, profileId)
                 .onSuccess { _snackbarMessage.value = "Budget archived." }
                 .onFailure { _snackbarMessage.value = it.message ?: "Failed to archive budget." }
@@ -345,8 +373,8 @@ class BudgetViewModel @Inject constructor(
     }
 
     fun unarchiveBudget(budgetId: String) {
-        val profileId = uiState.value.activeProfileId
         viewModelScope.launch {
+            val profileId = activeProfileIdFlow.first()
             budgetRepository.unarchiveBudget(budgetId, profileId)
                 .onSuccess { _snackbarMessage.value = "Budget restored." }
                 .onFailure { _snackbarMessage.value = it.message ?: "Failed to restore budget." }

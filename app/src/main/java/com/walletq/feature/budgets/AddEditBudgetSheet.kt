@@ -181,7 +181,12 @@ fun AddEditBudgetSheet(
                 }
 
                 formState.categoryAllocations.forEach { draft ->
-                    val catName = categoriesById[draft.categoryId]?.name ?: draft.categoryId
+                    val category = categoriesById[draft.categoryId]
+                    val catName = when {
+                        category == null -> "Unavailable category"
+                        category.isArchived -> "${category.name} (Archived)"
+                        else -> category.name
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
