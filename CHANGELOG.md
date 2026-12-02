@@ -2,6 +2,20 @@
 
 All notable changes to **WalletQ** are documented in this file.
 
+## [1.0.2] — 2026-12-02
+
+Phase 4B completion release (`versionCode = 3`, `versionName = "1.0.2"`): budget correctness & profile isolation hardening, interactive budget dashboard insights, and offline manual exchange-rate management.
+
+### What's New
+- **Budget Correctness & Profile Isolation (Phase 4B.1):** Scoped `categoriesById` and `expenseCategories` strictly to system + active-profile categories, added authoritative `activeProfileIdFlow.first()` resolution on budget mutations, auto-dismissed open budget forms on profile switch, and preserved historical archived-category allocations on update while blocking new archived allocations.
+- **Interactive Budget Dashboard & Insights (Phase 4B.2):** Added `BudgetInsightsEngine`, a 6-month single-currency comparison card with a native Compose `Canvas` chart (`Current`, `Completed`, and `No budget` months), category-level spending drill-down (`CategoryDrillDownSheet`), and deduplicated in-app budget alerts with DataStore-persisted configurable thresholds (`50%`, `75%`, `90%`, `100%`, and `>100%` Exceeded).
+- **Offline Manual Exchange-Rate Management (Phase 4B.3):** Added `ExchangeRateRepository`, `ExchangeRatesScreen`, and `AddEditExchangeRateSheet` (accessible from Settings and Reports) supporting directional `1 BASE = RATE TARGET` entries (`INR`, `USD`, `EUR`, `GBP`, `AED`, `JPY`), effective-date selection, `Current` / `Historical` / `Scheduled` badges, edit/delete confirmation, and consolidated multi-currency report display (`AppliedExchangeRateInfo` & missing-rate warnings).
+
+### Privacy & Reliability
+- Financial data remains stored locally in Room (`walletq.db`, schema v7); no ads, subscriptions, or mandatory accounts.
+- No automatic exchange-rate downloads or background network activity.
+- Historical transactions and account balances are never rewritten when exchange rates change.
+
 ## [1.0.1] — 2026-12-01
 
 UI polish, app identity, settings reorganization, and release improvements (`versionCode = 2`, `versionName = "1.0.1"`).

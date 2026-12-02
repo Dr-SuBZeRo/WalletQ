@@ -3,7 +3,7 @@
 **Project:** WalletQ  
 **Developer:** SuBZeRo  
 **Methodology:** Incremental Clean Architecture  
-**Current Checkpoint:** Phase 4B Complete (4B.1 + 4B.2 + 4B.3, `v1.0.1` baseline)  
+**Current Checkpoint:** Phase 4B Complete (4B.1 + 4B.2 + 4B.3, `v1.0.2` release)  
 **Next Milestone:** Phase 5 (Encrypted Local Backup & Release Preparation)
 
 ---
