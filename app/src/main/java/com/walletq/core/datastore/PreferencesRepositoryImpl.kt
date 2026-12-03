@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.walletq.core.backup.BackupRestoreCoordinator
 import com.walletq.core.model.BudgetAlertConfig
 import com.walletq.core.model.Currency
 import com.walletq.core.model.ThemeMode
@@ -20,8 +21,11 @@ import javax.inject.Singleton
 
 @Singleton
 class PreferencesRepositoryImpl @Inject constructor(
-    private val dataStore: DataStore<Preferences>
+    private val dataStore: DataStore<Preferences>,
+    private val coordinator: BackupRestoreCoordinator
 ) : PreferencesRepository {
+
+    constructor(dataStore: DataStore<Preferences>) : this(dataStore, BackupRestoreCoordinator())
 
     private object PreferencesKeys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
@@ -73,46 +77,58 @@ class PreferencesRepositoryImpl @Inject constructor(
         }
 
     override suspend fun setThemeMode(themeMode: ThemeMode) {
-        dataStore.edit { preferences ->
-            preferences[PreferencesKeys.THEME_MODE] = themeMode.name
+        coordinator.withWriteAccess {
+            dataStore.edit { preferences ->
+                preferences[PreferencesKeys.THEME_MODE] = themeMode.name
+            }
         }
     }
 
     override suspend fun setDynamicColor(enabled: Boolean) {
-        dataStore.edit { preferences ->
-            preferences[PreferencesKeys.DYNAMIC_COLOR] = enabled
+        coordinator.withWriteAccess {
+            dataStore.edit { preferences ->
+                preferences[PreferencesKeys.DYNAMIC_COLOR] = enabled
+            }
         }
     }
 
     override suspend fun setDefaultCurrency(currencyCode: String) {
-        dataStore.edit { preferences ->
-            preferences[PreferencesKeys.DEFAULT_CURRENCY] = currencyCode.uppercase()
+        coordinator.withWriteAccess {
+            dataStore.edit { preferences ->
+                preferences[PreferencesKeys.DEFAULT_CURRENCY] = currencyCode.uppercase()
+            }
         }
     }
 
     override suspend fun setActiveProfileId(profileId: String?) {
-        dataStore.edit { preferences ->
-            if (profileId != null) {
-                preferences[PreferencesKeys.ACTIVE_PROFILE_ID] = profileId
-            } else {
-                preferences.remove(PreferencesKeys.ACTIVE_PROFILE_ID)
+        coordinator.withWriteAccess {
+            dataStore.edit { preferences ->
+                if (profileId != null) {
+                    preferences[PreferencesKeys.ACTIVE_PROFILE_ID] = profileId
+                } else {
+                    preferences.remove(PreferencesKeys.ACTIVE_PROFILE_ID)
+                }
             }
         }
     }
 
     override suspend fun setOnboardingCompleted(completed: Boolean) {
-        dataStore.edit { preferences ->
-            preferences[PreferencesKeys.ONBOARDING_COMPLETED] = completed
+        coordinator.withWriteAccess {
+            dataStore.edit { preferences ->
+                preferences[PreferencesKeys.ONBOARDING_COMPLETED] = completed
+            }
         }
     }
 
     override suspend fun setBudgetAlertConfig(config: BudgetAlertConfig) {
         if (!config.isValid()) return
-        dataStore.edit { preferences ->
-            preferences[PreferencesKeys.BUDGET_ALERT_INFO] = config.infoThresholdPercent
-            preferences[PreferencesKeys.BUDGET_ALERT_WARNING] = config.warningThresholdPercent
-            preferences[PreferencesKeys.BUDGET_ALERT_HIGH] = config.highWarningThresholdPercent
-            preferences[PreferencesKeys.BUDGET_ALERT_EXHAUSTED] = config.exhaustedThresholdPercent
+        coordinator.withWriteAccess {
+            dataStore.edit { preferences ->
+                preferences[PreferencesKeys.BUDGET_ALERT_INFO] = config.infoThresholdPercent
+                preferences[PreferencesKeys.BUDGET_ALERT_WARNING] = config.warningThresholdPercent
+                preferences[PreferencesKeys.BUDGET_ALERT_HIGH] = config.highWarningThresholdPercent
+                preferences[PreferencesKeys.BUDGET_ALERT_EXHAUSTED] = config.exhaustedThresholdPercent
+            }
         }
     }
 }

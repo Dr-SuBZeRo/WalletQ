@@ -2,6 +2,14 @@
 
 All notable changes to **WalletQ** are documented in this file.
 
+## [Unreleased] — Phase 5B.1
+
+### Added
+- **Encrypted Complete Application Backup Export (Phase 5B.1):**
+  - Added `BackupScreen`, `BackupViewModel`, and `BackupUiState` accessible from Settings (`MoreScreen` -> **Encrypted Backup**), using Android Storage Access Framework (`ACTION_CREATE_DOCUMENT`) and password/confirmation validation.
+  - Added `BackupCryptoEngine` (`AES/GCM/NoPadding` 256-bit + `PBKDF2WithHmacSHA256`, 52-byte `WALLETQ\x01` AAD header, chunked `Cipher.update()` + `Cipher.doFinal()`), `WqPkgContainer` (`WQPKG\x01` binary framing for `walletq_v7.db` + `preferences_v1.json`), `BackupRestoreCoordinator`, and `CompleteBackupExporter` (API 30+ `VACUUM INTO` and API 26–29 WAL checkpoint + `close()` + integrity-verified snapshot with controlled restart prompt).
+  - Added `BackupCryptoAndContainerTest` covering round-trip encryption/decryption, wrong passwords, tampered headers/ciphertexts, invalid headers, size limits, malformed containers, and `BackupRestoreCoordinator` write-lock enforcement.
+
 ## [1.0.2] — 2026-12-02
 
 Phase 4B completion release (`versionCode = 3`, `versionName = "1.0.2"`): budget correctness & profile isolation hardening, interactive budget dashboard insights, and offline manual exchange-rate management.

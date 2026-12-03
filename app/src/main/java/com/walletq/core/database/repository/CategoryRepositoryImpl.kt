@@ -1,5 +1,6 @@
 package com.walletq.core.database.repository
 
+import com.walletq.core.backup.BackupRestoreCoordinator
 import com.walletq.core.database.dao.CategoryDao
 import com.walletq.core.database.dao.TransactionDao
 import com.walletq.core.database.mapper.toDomain
@@ -14,8 +15,14 @@ import javax.inject.Singleton
 @Singleton
 class CategoryRepositoryImpl @Inject constructor(
     private val categoryDao: CategoryDao,
-    private val transactionDao: TransactionDao
+    private val transactionDao: TransactionDao,
+    private val coordinator: BackupRestoreCoordinator
 ) : CategoryRepository {
+
+    constructor(
+        categoryDao: CategoryDao,
+        transactionDao: TransactionDao
+    ) : this(categoryDao, transactionDao, BackupRestoreCoordinator())
 
     override fun getCategories(): Flow<List<Category>> {
         return categoryDao.observeAll().map { list -> list.map { it.toDomain() } }
@@ -38,53 +45,63 @@ class CategoryRepositoryImpl @Inject constructor(
     }
 
     override suspend fun createCategory(category: Category): Result<Unit> = runCatching {
-        require(category.name.isNotBlank()) { "Category name cannot be blank." }
-        if (category.isSystemCategory) {
-            require(category.profileId == null) {
-                "System category must not specify a profileId."
+        coordinator.withWriteAccess {
+            require(category.name.isNotBlank()) { "Category name cannot be blank." }
+            if (category.isSystemCategory) {
+                require(category.profileId == null) {
+                    "System category must not specify a profileId."
+                }
+            } else {
+                require(category.profileId != null) {
+                    "Custom category must belong to a profile."
+                }
             }
-        } else {
-            require(category.profileId != null) {
-                "Custom category must belong to a profile."
-            }
+            categoryDao.insert(category.toEntity())
         }
-        categoryDao.insert(category.toEntity())
     }
 
     override suspend fun updateCategory(category: Category): Result<Unit> = runCatching {
-        require(category.name.isNotBlank()) { "Category name cannot be blank." }
-        val existing = categoryDao.getById(category.id)
-            ?: throw IllegalArgumentException("Category '${category.id}' does not exist.")
-        if (existing.isSystemCategory) {
-            require(category.isSystemCategory) { "Cannot change system status of a system category." }
+        coordinator.withWriteAccess {
+            require(category.name.isNotBlank()) { "Category name cannot be blank." }
+            val existing = categoryDao.getById(category.id)
+                ?: throw IllegalArgumentException("Category '${category.id}' does not exist.")
+            if (existing.isSystemCategory) {
+                require(category.isSystemCategory) { "Cannot change system status of a system category." }
+            }
+            categoryDao.update(category.toEntity())
         }
-        categoryDao.update(category.toEntity())
     }
 
     override suspend fun archiveCategory(id: String): Result<Unit> = runCatching {
-        val existing = categoryDao.getById(id)
-            ?: throw IllegalArgumentException("Category '$id' does not exist.")
-        categoryDao.setArchived(existing.id, true)
+        coordinator.withWriteAccess {
+            val existing = categoryDao.getById(id)
+                ?: throw IllegalArgumentException("Category '$id' does not exist.")
+            categoryDao.setArchived(existing.id, true)
+        }
     }
 
     override suspend fun unarchiveCategory(id: String): Result<Unit> = runCatching {
-        val existing = categoryDao.getById(id)
-            ?: throw IllegalArgumentException("Category '$id' does not exist.")
-        categoryDao.setArchived(existing.id, false)
+        coordinator.withWriteAccess {
+            val existing = categoryDao.getById(id)
+                ?: throw IllegalArgumentException("Category '$id' does not exist.")
+            categoryDao.setArchived(existing.id, false)
+        }
     }
 
     override suspend fun deleteCategory(id: String): Result<Unit> = runCatching {
-        val existing = categoryDao.getById(id)
-            ?: throw IllegalArgumentException("Category '$id' does not exist.")
-        if (existing.isSystemCategory) {
-            throw IllegalStateException("System categories cannot be deleted.")
+        coordinator.withWriteAccess {
+            val existing = categoryDao.getById(id)
+                ?: throw IllegalArgumentException("Category '$id' does not exist.")
+            if (existing.isSystemCategory) {
+                throw IllegalStateException("System categories cannot be deleted.")
+            }
+            val usageCount = transactionDao.countTransactionsUsingCategory(id)
+            if (usageCount > 0) {
+                throw IllegalStateException(
+                    "Cannot delete category '${existing.name}' because it is referenced by $usageCount posted transaction(s). Archive it instead."
+                )
+            }
+            categoryDao.delete(existing)
         }
-        val usageCount = transactionDao.countTransactionsUsingCategory(id)
-        if (usageCount > 0) {
-            throw IllegalStateException(
-                "Cannot delete category '${existing.name}' because it is referenced by $usageCount posted transaction(s). Archive it instead."
-            )
-        }
-        categoryDao.delete(existing)
     }
 }

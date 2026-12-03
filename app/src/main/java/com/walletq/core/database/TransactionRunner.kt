@@ -1,6 +1,7 @@
 package com.walletq.core.database
 
 import androidx.room.withTransaction
+import com.walletq.core.backup.BackupRestoreCoordinator
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -15,9 +16,12 @@ interface TransactionRunner {
 
 @Singleton
 class RoomTransactionRunner @Inject constructor(
-    private val database: WalletQDatabase
+    private val database: WalletQDatabase,
+    private val coordinator: BackupRestoreCoordinator
 ) : TransactionRunner {
     override suspend operator fun <T> invoke(block: suspend () -> T): T {
-        return database.withTransaction { block() }
+        return coordinator.withWriteAccess {
+            database.withTransaction { block() }
+        }
     }
 }

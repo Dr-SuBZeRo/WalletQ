@@ -73,7 +73,9 @@
 
 ---
 
-## Phase 5: Encrypted Local Backup & Release Preparation — Planned
-- [ ] AES-GCM encrypted local file export and import via Android Storage Access Framework (SAF).
+## Phase 5: Encrypted Local Backup & Release Preparation — In Progress
+- [x] Phase 5A: Backup, WAL snapshot, bounded-memory decryption, recoverable full-restore journal, and conflict-resolution architecture (`docs/PHASE_5A_BACKUP_ARCHITECTURE.md`).
+- [x] Phase 5B.1: Complete Application Backup Export (`BackupCryptoEngine`, `WqPkgContainer`, `BackupRestoreCoordinator`, `CompleteBackupExporter`, `BackupScreen`, SAF `ACTION_CREATE_DOCUMENT`).
+- [ ] Phase 5B.2+: Complete Application Restore & Profile Export/Import with conflict resolution (`Merge`, `Override`, `Rename`).
 - [ ] ProGuard / R8 optimization (`isMinifyEnabled = true`) and APK shrinking validation.
-- [ ] Release signing and open-source distribution.
+- [x] Release signing and open-source distribution (`v1.0.0`, `v1.0.1`, `v1.0.2`).

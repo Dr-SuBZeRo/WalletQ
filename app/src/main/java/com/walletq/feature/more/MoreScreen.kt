@@ -74,6 +74,7 @@ fun MoreScreen(
     onDefaultCurrencyChanged: (String) -> Unit,
     onNavigateToBudgets: () -> Unit = {},
     onNavigateToExchangeRates: () -> Unit = {},
+    onNavigateToBackup: () -> Unit = {},
     onBackClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     viewModel: MoreViewModel = hiltViewModel()
@@ -174,6 +175,41 @@ fun MoreScreen(
                     }
                     Button(onClick = onNavigateToExchangeRates) {
                         Text("Open")
+                    }
+                }
+            }
+
+            // Encrypted Local Backup (Phase 5B.1)
+            WalletQCard {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Dimensions.spaceSmall)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Lock,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Column {
+                            Text(
+                                text = "Encrypted Backup",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = "Export an offline AES-256-GCM backup of your data",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Button(onClick = onNavigateToBackup) {
+                        Text("Export")
                     }
                 }
             }

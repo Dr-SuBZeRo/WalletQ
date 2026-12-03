@@ -11,6 +11,7 @@ import com.walletq.core.model.ThemeMode
 import com.walletq.core.model.UserPreferences
 import com.walletq.feature.accounts.AccountsScreen
 import com.walletq.feature.activity.ActivityScreen
+import com.walletq.feature.backup.BackupScreen
 import com.walletq.feature.budgets.BudgetsScreen
 import com.walletq.feature.currency.ExchangeRatesScreen
 import com.walletq.feature.home.HomeScreen
@@ -19,6 +20,7 @@ import com.walletq.feature.profiles.ProfilesScreen
 import com.walletq.feature.reports.ReportsScreen
 
 const val ROUTE_BUDGETS = "budgets"
+const val ROUTE_BACKUP = "backup"
 const val ROUTE_EXCHANGE_RATES = "exchange_rates"
 const val ROUTE_PROFILES = "profiles"
 const val ROUTE_SETTINGS = "settings"
@@ -90,11 +92,15 @@ fun WalletQNavHost(
                 onDefaultCurrencyChanged = onDefaultCurrencyChanged,
                 onNavigateToBudgets = { navController.navigate(ROUTE_BUDGETS) },
                 onNavigateToExchangeRates = { navController.navigate(ROUTE_EXCHANGE_RATES) },
+                onNavigateToBackup = { navController.navigate(ROUTE_BACKUP) },
                 onBackClick = { navController.popBackStack() }
             )
         }
         composable(ROUTE_BUDGETS) {
             BudgetsScreen(onBackClick = { navController.popBackStack() })
+        }
+        composable(ROUTE_BACKUP) {
+            BackupScreen(onBackClick = { navController.popBackStack() })
         }
         composable(ROUTE_EXCHANGE_RATES) {
             ExchangeRatesScreen(onBackClick = { navController.popBackStack() })

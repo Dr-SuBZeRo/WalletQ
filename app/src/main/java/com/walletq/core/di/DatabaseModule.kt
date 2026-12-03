@@ -75,6 +75,9 @@ object DatabaseModule {
 
     @Provides
     @Singleton
-    fun provideTransactionRunner(database: WalletQDatabase): com.walletq.core.database.TransactionRunner =
-        com.walletq.core.database.RoomTransactionRunner(database)
+    fun provideTransactionRunner(
+        database: WalletQDatabase,
+        coordinator: com.walletq.core.backup.BackupRestoreCoordinator
+    ): com.walletq.core.database.TransactionRunner =
+        com.walletq.core.database.RoomTransactionRunner(database, coordinator)
 }
