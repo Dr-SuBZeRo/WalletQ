@@ -109,10 +109,6 @@ WalletQ is built around local data ownership:
 
 Read the [Privacy and Data Ownership Policy](docs/PRIVACY.md).
 
-## Screenshots
-
-Screenshots will be added here as the public screenshot set is prepared. Current UI and release information are available in the repository and release assets.
-
 ## Technology
 
 | Component | Technology |
