@@ -3,7 +3,7 @@ message: "If you use WalletQ in research or other work, please cite this softwar
 title: "WalletQ"
 type: software
 authors:
-  - family-names: "SuBZeRo"
+  - name: "SuBZeRo"
 version: "1.0.3"
 date-released: "2026-12-06"
 url: "https://github.com/Dr-SuBZeRo/WalletQ"
