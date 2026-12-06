@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "If you use WalletQ in research or other work, please cite this software."
+title: "WalletQ"
+type: software
+authors:
+  - name: "SuBZeRo"
+version: "1.0.3"
+date-released: "2026-12-06"
+url: "https://github.com/Dr-SuBZeRo/WalletQ"
+repository-code: "https://github.com/Dr-SuBZeRo/WalletQ"
+license: "Apache-2.0"
+abstract: "WalletQ is a free and open-source Android personal finance application with independent financial profiles, account and transaction management, budgets, reports, multi-currency support, and encrypted local application backup and restore."
+keywords:
+  - Android
+  - personal finance
+  - expense tracking
+  - budgeting
+  - Kotlin
+  - privacy
+  - offline-first

@@ -4,8 +4,10 @@
 **Developer:** SuBZeRo  
 **Package:** `com.walletq`  
 **License:** Apache License 2.0  
-**Current Phase:** Phase B5 — Financial Reports, Analytics & Debug-Only Demo Data  
-**Database Schema Version:** 6  
+**Current Phase:** Phase 5B.2 — Encrypted Complete Application Backup & Restore  
+**Database Schema Version:** 7  
+
+> **Current implementation snapshot (WalletQ v1.0.3):** Independent Personal, Business and Custom profiles; Room schema v7; budget dashboard and offline manual exchange-rate management; complete AES-256-GCM encrypted application backup and recoverable restore are implemented. Single-profile backup/import with Merge, Override and Rename remains in development. See [ROADMAP.md](ROADMAP.md) for milestone status.
 
 ---
 

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: WalletQ releases
+    url: https://github.com/Dr-SuBZeRo/WalletQ/releases
+    about: Download the latest stable WalletQ release.
+  - name: Contribution guidelines
+    url: https://github.com/Dr-SuBZeRo/WalletQ/blob/main/CONTRIBUTING.md
+    about: Read how to contribute code, tests and documentation.
