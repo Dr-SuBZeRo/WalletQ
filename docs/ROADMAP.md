@@ -3,8 +3,8 @@
 **Project:** WalletQ  
 **Developer:** SuBZeRo  
 **Methodology:** Incremental Clean Architecture  
-**Current Checkpoint:** Phase 4B Complete (4B.1 + 4B.2 + 4B.3, `v1.0.2` release)  
-**Next Milestone:** Phase 5 (Encrypted Local Backup & Release Preparation)
+**Current Checkpoint:** Phase 5B.2 Complete (`v1.0.3` release — Encrypted Complete Application Backup & Restore)  
+**Next Milestone:** Phase 5B.3 (Single-Profile Export/Import with Conflict Resolution)
 
 ---
 
@@ -76,6 +76,7 @@
 ## Phase 5: Encrypted Local Backup & Release Preparation — In Progress
 - [x] Phase 5A: Backup, WAL snapshot, bounded-memory decryption, recoverable full-restore journal, and conflict-resolution architecture (`docs/PHASE_5A_BACKUP_ARCHITECTURE.md`).
 - [x] Phase 5B.1: Complete Application Backup Export (`BackupCryptoEngine`, `WqPkgContainer`, `BackupRestoreCoordinator`, `CompleteBackupExporter`, `BackupScreen`, SAF `ACTION_CREATE_DOCUMENT`).
-- [ ] Phase 5B.2+: Complete Application Restore & Profile Export/Import with conflict resolution (`Merge`, `Override`, `Rename`).
+- [x] Phase 5B.2: Complete Application Restore & Startup Recovery (`CompleteBackupRestorer`, `SqliteBackupValidator`, `RestoreJournal`, `RestoreRecoveryCoordinator`, `WalletQApplication` pre-Hilt recovery, friendly authentication errors).
+- [ ] Phase 5B.3: Profile Export/Import with conflict resolution (`Merge`, `Override`, `Rename`).
 - [ ] ProGuard / R8 optimization (`isMinifyEnabled = true`) and APK shrinking validation.
-- [x] Release signing and open-source distribution (`v1.0.0`, `v1.0.1`, `v1.0.2`).
+- [x] Release signing and open-source distribution (`v1.0.0`, `v1.0.1`, `v1.0.2`, `v1.0.3`).

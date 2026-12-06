@@ -2,13 +2,23 @@
 
 All notable changes to **WalletQ** are documented in this file.
 
-## [Unreleased] — Phase 5B.1
+## [1.0.3] — 2026-12-06
+
+Encrypted complete application backup & restore release (`versionCode = 4`, `versionName = "1.0.3"`).
 
 ### Added
 - **Encrypted Complete Application Backup Export (Phase 5B.1):**
-  - Added `BackupScreen`, `BackupViewModel`, and `BackupUiState` accessible from Settings (`MoreScreen` -> **Encrypted Backup**), using Android Storage Access Framework (`ACTION_CREATE_DOCUMENT`) and password/confirmation validation.
-  - Added `BackupCryptoEngine` (`AES/GCM/NoPadding` 256-bit + `PBKDF2WithHmacSHA256`, 52-byte `WALLETQ\x01` AAD header, chunked `Cipher.update()` + `Cipher.doFinal()`), `WqPkgContainer` (`WQPKG\x01` binary framing for `walletq_v7.db` + `preferences_v1.json`), `BackupRestoreCoordinator`, and `CompleteBackupExporter` (API 30+ `VACUUM INTO` and API 26–29 WAL checkpoint + `close()` + integrity-verified snapshot with controlled restart prompt).
-  - Added `BackupCryptoAndContainerTest` covering round-trip encryption/decryption, wrong passwords, tampered headers/ciphertexts, invalid headers, size limits, malformed containers, and `BackupRestoreCoordinator` write-lock enforcement.
+  - Added `BackupScreen`, `BackupViewModel`, and `BackupUiState` accessible from Settings (`MoreScreen` -> **Backup & Restore**), using Android Storage Access Framework (`ACTION_CREATE_DOCUMENT`) and password/confirmation validation.
+  - Added `BackupCryptoEngine` (`AES/GCM/NoPadding` 256-bit + `PBKDF2WithHmacSHA256`, 52-byte `WALLETQ\x01` AAD header, chunked `Cipher.update()` + `Cipher.doFinal()`), `WqPkgContainer` (`WQPKG\x01` binary framing for `walletq_v7.db` + `preferences_v1.json`), `BackupRestoreCoordinator`, and `CompleteBackupExporter`.
+- **Encrypted Complete Application Restore & Startup Recovery (Phase 5B.2):**
+  - Added `CompleteBackupRestorer`, `SqliteBackupValidator`, `RestoreJournal` / `RestoreJournalStore`, and `RestoreRecoveryCoordinator` executed in `WalletQApplication.onCreate()` before Hilt initialization.
+  - Added two-step SAF `OpenDocument` verification, friendly `BackupAuthenticationException` handling for wrong passwords/corrupted ciphertext, destructive confirmation dialog, and recoverable rollback of both SQLite database and DataStore preferences.
+
+### Changed
+- **Backup & Restore Settings & About Cleanup:**
+  - Updated the Settings & About backup card to **Backup & Restore** with a vertical full-width button layout, and removed the redundant Privacy Guarantees card from the UI while keeping all privacy protections intact.
+- **Maintenance & Dependency Optimization:**
+  - Removed unused `androidx.work:work-runtime-ktx`, `androidx.room:room-testing`, and `androidx.test.espresso:espresso-core` dependencies from the Gradle build.
 
 ## [1.0.2] — 2026-12-02
 

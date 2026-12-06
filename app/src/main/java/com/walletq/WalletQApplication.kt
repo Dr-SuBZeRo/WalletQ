@@ -1,6 +1,7 @@
 package com.walletq
 
 import android.app.Application
+import com.walletq.core.backup.RestoreRecoveryCoordinator
 import dagger.hilt.android.HiltAndroidApp
 import java.io.File
 
@@ -8,6 +9,7 @@ import java.io.File
 class WalletQApplication : Application() {
 
     override fun onCreate() {
+        RestoreRecoveryCoordinator.recoverIfNeeded(this)
         cleanupBackupStagingBeforeInit()
         super.onCreate()
     }

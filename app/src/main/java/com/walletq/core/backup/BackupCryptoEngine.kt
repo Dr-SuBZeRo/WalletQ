@@ -8,7 +8,10 @@ import java.io.FileOutputStream
 import java.io.InputStream
 import java.io.OutputStream
 import java.nio.ByteBuffer
+import java.security.GeneralSecurityException
 import java.security.SecureRandom
+import javax.crypto.AEADBadTagException
+import javax.crypto.BadPaddingException
 import javax.crypto.Cipher
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
@@ -24,6 +27,16 @@ data class BackupHeader(
     val iv: ByteArray,
     val plaintextSizeBytes: Long
 )
+
+class BackupAuthenticationException(
+    message: String = FRIENDLY_AUTH_ERROR_MESSAGE,
+    cause: Throwable? = null
+) : Exception(message, cause) {
+    companion object {
+        const val FRIENDLY_AUTH_ERROR_MESSAGE =
+            "Incorrect password or damaged backup file. Please check your password and try again."
+    }
+}
 
 /**
  * Standard Android JCA AES-256-GCM + PBKDF2-HMAC-SHA256 encryption engine.
@@ -294,6 +307,27 @@ object BackupCryptoEngine {
             SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
         } finally {
             spec.clearPassword()
+        }
+    }
+
+    /**
+     * Returns true when [throwable] (or any cause in its chain) represents an AES-GCM
+     * authentication failure, accounting for provider-specific GeneralSecurityException wrappers.
+     */
+    fun isAuthenticationFailure(throwable: Throwable): Boolean {
+        return generateSequence(throwable) { it.cause }.any { cause ->
+            when (cause) {
+                is AEADBadTagException,
+                is BadPaddingException -> true
+                is GeneralSecurityException -> {
+                    val msg = cause.message?.lowercase().orEmpty()
+                    msg.contains("bad_decrypt") ||
+                        msg.contains("tag mismatch") ||
+                        msg.contains("mac check") ||
+                        msg.contains("authentication")
+                }
+                else -> false
+            }
         }
     }
 }

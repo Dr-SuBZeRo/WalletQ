@@ -131,4 +131,24 @@ class PreferencesRepositoryImpl @Inject constructor(
             }
         }
     }
+
+    override suspend fun applyRestoredPreferences(preferences: UserPreferences) {
+        dataStore.edit { prefs ->
+            prefs[PreferencesKeys.DEFAULT_CURRENCY] = preferences.defaultCurrencyCode.uppercase()
+            val profileId = preferences.activeProfileId
+            if (!profileId.isNullOrBlank()) {
+                prefs[PreferencesKeys.ACTIVE_PROFILE_ID] = profileId
+            } else {
+                prefs.remove(PreferencesKeys.ACTIVE_PROFILE_ID)
+            }
+            prefs[PreferencesKeys.ONBOARDING_COMPLETED] = preferences.onboardingCompleted
+            val config = preferences.budgetAlertConfig
+            if (config.isValid()) {
+                prefs[PreferencesKeys.BUDGET_ALERT_INFO] = config.infoThresholdPercent
+                prefs[PreferencesKeys.BUDGET_ALERT_WARNING] = config.warningThresholdPercent
+                prefs[PreferencesKeys.BUDGET_ALERT_HIGH] = config.highWarningThresholdPercent
+                prefs[PreferencesKeys.BUDGET_ALERT_EXHAUSTED] = config.exhaustedThresholdPercent
+            }
+        }
+    }
 }

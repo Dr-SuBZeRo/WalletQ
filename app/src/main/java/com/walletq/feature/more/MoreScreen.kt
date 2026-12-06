@@ -29,7 +29,6 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Paid
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Savings
-import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -179,38 +178,34 @@ fun MoreScreen(
                 }
             }
 
-            // Encrypted Local Backup (Phase 5B.1)
+            // Backup & Restore
             WalletQCard {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Dimensions.spaceSmall)
                 ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(Dimensions.spaceSmall)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Lock,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                        Column {
-                            Text(
-                                text = "Encrypted Backup",
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                            Text(
-                                text = "Export an offline AES-256-GCM backup of your data",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    Button(onClick = onNavigateToBackup) {
-                        Text("Export")
-                    }
+                    Icon(
+                        imageVector = Icons.Outlined.Lock,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = "Backup & Restore",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                }
+                Spacer(modifier = Modifier.height(Dimensions.spaceSmall))
+                Text(
+                    text = "Create encrypted backups and restore your WalletQ data locally.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(Dimensions.spaceMedium))
+                Button(
+                    onClick = onNavigateToBackup,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Backup & Restore")
                 }
             }
 
@@ -336,32 +331,6 @@ fun MoreScreen(
                         )
                     }
                 }
-            }
-
-            // Privacy Guarantees Card
-            WalletQCard {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Dimensions.spaceSmall)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Shield,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                    Text(
-                        text = "Privacy Guarantees",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-                Spacer(modifier = Modifier.height(Dimensions.spaceSmall))
-                PrivacyRow(
-                    title = "Manual Update Check Only",
-                    desc = "Internet permission is used only when you tap Check for updates; no background network calls."
-                )
-                PrivacyRow(title = "No Advertisements or Tracking", desc = "Zero telemetry, analytics, or monetization SDKs.")
-                PrivacyRow(title = "Local Device Storage", desc = "Your financial database stays strictly on your device.")
             }
 
             DemoDataDeveloperSection()
@@ -580,34 +549,5 @@ private fun AboutLinkRow(
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(18.dp)
         )
-    }
-}
-
-@Composable
-private fun PrivacyRow(title: String, desc: String) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            imageVector = Icons.Outlined.Lock,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.secondary,
-            modifier = Modifier.padding(end = Dimensions.spaceSmall)
-        )
-        Column {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = desc,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
     }
 }

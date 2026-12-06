@@ -14,4 +14,5 @@ interface PreferencesRepository {
     suspend fun setActiveProfileId(profileId: String?)
     suspend fun setOnboardingCompleted(completed: Boolean)
     suspend fun setBudgetAlertConfig(config: BudgetAlertConfig) {}
+    suspend fun applyRestoredPreferences(preferences: UserPreferences) {}
 }
