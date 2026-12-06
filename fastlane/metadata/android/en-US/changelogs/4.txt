@@ -1,0 +1,5 @@
+WalletQ v1.0.3
+- Added encrypted complete application backup and restore.
+- Added backup validation and recoverable restore handling.
+- Improved Backup & Restore settings experience.
+- Updated project maintenance and dependency configuration.
