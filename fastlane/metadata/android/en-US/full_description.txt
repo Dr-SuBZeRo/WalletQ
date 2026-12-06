@@ -1,0 +1,43 @@
+WalletQ is a free and open-source personal finance app for Android. Track accounts, income, expenses, transfers and monthly budgets across independent financial profiles.
+
+PERSONAL FINANCE
+• Record income and expenses.
+• Manage cash, bank, savings, credit-card and other accounts.
+• Track account transfers and review financial activity.
+• View account balances and financial summaries.
+
+INDEPENDENT PROFILES
+• Organise finances into Personal, Business or Custom profiles.
+• Keep accounts, transactions, categories, budgets and reports isolated.
+• Switch between independent financial workspaces.
+
+BUDGETS AND REPORTS
+• Create monthly budgets and category allocations.
+• Review spending, remaining budget and overspending.
+• Explore cash flow, category breakdowns and period comparisons.
+
+MULTI-CURRENCY
+• Supports INR, USD, EUR, GBP, AED and JPY.
+• Keep each account in its own currency.
+• Manage exchange rates manually.
+• Preserve historical applied conversion information.
+
+PRIVACY AND OFFLINE-FIRST DESIGN
+• No mandatory registration or bank connection.
+• No advertisements, analytics SDKs or tracking SDKs.
+• Core financial workflows work locally without internet access.
+• Financial records stay in app-private storage.
+• Optional update checks are user-initiated.
+
+ENCRYPTED BACKUP AND RESTORE
+• Export a complete application backup to a location you choose.
+• Protect backups with password-based AES-256-GCM authenticated encryption.
+• Verify backups before restoring application data.
+• You control your backup files and password. A forgotten backup password cannot be recovered.
+
+WalletQ is actively developed. Check the project roadmap for features that are still in progress.
+
+Source code, releases and documentation:
+https://github.com/Dr-SuBZeRo/WalletQ
+
+Licensed under Apache License 2.0.
