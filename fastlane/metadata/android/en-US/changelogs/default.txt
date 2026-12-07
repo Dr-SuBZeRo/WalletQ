@@ -1,0 +1,7 @@
+WalletQ 1.0.3
+
+• Improved encrypted backup and restore experience.
+• Added complete application backup verification and recovery safeguards.
+• Improved settings and backup navigation UI.
+• Updated dependencies and internal maintenance.
+• Bug fixes and stability improvements.
