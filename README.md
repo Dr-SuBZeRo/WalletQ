@@ -25,7 +25,7 @@
 
 
   <p>
-    <img src="Image%20asset/walletq-promo-banner-dark-navy.png" alt="WalletQ personal finance app promotional banner" width="100%">
+    <img src="Image%20asset/walletq-promo-banner-dark-navy.png" alt="WalletQ personal finance app promotional banner" width="900">
   </p>
 
   <p>
@@ -105,7 +105,7 @@ For release history and future versions, visit **[GitHub Releases](https://githu
 WalletQ brings personal and business money management into one private, offline-first workspace.
 
 <div align="center">
-  <img src="Image%20asset/walletq-app-showcase-multipanel.png" alt="WalletQ Android app screens showing onboarding, dashboard, activity, accounts and financial reports" width="100%">
+  <img src="Image%20asset/walletq-app-showcase-multipanel.png" alt="WalletQ Android app screens showing onboarding, dashboard, activity, accounts and financial reports" width="900">
   <br>
   <sub>WalletQ app overview — onboarding, dashboard, transaction activity, accounts and financial reports.</sub>
 </div>
@@ -113,17 +113,17 @@ WalletQ brings personal and business money management into one private, offline-
 ### Explore WalletQ
 
 <div align="center">
-  <img src="Image%20asset/walletq-feature-collage.png" alt="WalletQ feature overview collage" width="100%">
+  <img src="Image%20asset/walletq-feature-collage.png" alt="WalletQ feature overview collage" width="850">
   <br>
   <sub>Feature overview</sub>
 </div>
 
 <div align="center">
-  <img src="Image%20asset/walletq-feature-graphic-01.png" alt="WalletQ feature graphic 1" width="100%">
+  <img src="Image%20asset/walletq-feature-graphic-01.png" alt="WalletQ feature highlight: accounts and transactions" width="32%">
   <br>
-  <img src="Image%20asset/walletq-feature-graphic-02.png" alt="WalletQ feature graphic 2" width="100%">
+  <img src="Image%20asset/walletq-feature-graphic-02.png" alt="WalletQ feature highlight: budgeting and insights" width="32%">
   <br>
-  <img src="Image%20asset/walletq-feature-graphic-03.png" alt="WalletQ feature graphic 3" width="100%">
+  <img src="Image%20asset/walletq-feature-graphic-03.png" alt="WalletQ feature highlight: privacy and encrypted backup" width="32%">
   <br>
   <sub>WalletQ feature highlights</sub>
 </div>
