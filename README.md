@@ -23,6 +23,11 @@
     <a href="https://www.apache.org/licenses/LICENSE-2.0"><img src="https://img.shields.io/badge/license-Apache--2.0-blue?style=flat-square" alt="Apache License 2.0"></a>
   </p>
 
+
+  <p>
+    <img src="Image%20asset/walletq-promo-banner-dark-navy.png" alt="WalletQ personal finance app promotional banner" width="100%">
+  </p>
+
   <p>
     <a href="https://github.com/Dr-SuBZeRo/WalletQ/releases/latest">Download WalletQ</a> ·
     <a href="#features">Features</a> ·
@@ -94,6 +99,34 @@ For release history and future versions, visit **[GitHub Releases](https://githu
 - Keep backups under your control; WalletQ cannot recover a forgotten backup password.
 
 **In development:** single-profile backup and import with Merge, Override and Rename conflict resolution. See the [roadmap](docs/ROADMAP.md) for current status.
+
+## App screenshots & feature showcase
+
+WalletQ brings personal and business money management into one private, offline-first workspace.
+
+<div align="center">
+  <img src="Image%20asset/walletq-app-showcase-multipanel.png" alt="WalletQ Android app screens showing onboarding, dashboard, activity, accounts and financial reports" width="100%">
+  <br>
+  <sub>WalletQ app overview — onboarding, dashboard, transaction activity, accounts and financial reports.</sub>
+</div>
+
+### Explore WalletQ
+
+<div align="center">
+  <img src="Image%20asset/walletq-feature-collage.png" alt="WalletQ feature overview collage" width="100%">
+  <br>
+  <sub>Feature overview</sub>
+</div>
+
+<div align="center">
+  <img src="Image%20asset/walletq-feature-graphic-01.png" alt="WalletQ feature graphic 1" width="100%">
+  <br>
+  <img src="Image%20asset/walletq-feature-graphic-02.png" alt="WalletQ feature graphic 2" width="100%">
+  <br>
+  <img src="Image%20asset/walletq-feature-graphic-03.png" alt="WalletQ feature graphic 3" width="100%">
+  <br>
+  <sub>WalletQ feature highlights</sub>
+</div>
 
 ## Privacy & data ownership
 
