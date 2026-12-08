@@ -215,6 +215,8 @@ class DebugDemoDataManagerTest {
         override suspend fun deleteAccountsForProfile(profileId: String) {
             accountDao.accounts.value = accountDao.accounts.value.filterValues { it.profileId != profileId }
         }
+        override suspend fun clearParentCategoriesForProfile(profileId: String) {}
+        override suspend fun deleteCustomCategoriesForProfile(profileId: String) {}
     }
 
     private class InMemoryExchangeRateDao : ExchangeRateDao {

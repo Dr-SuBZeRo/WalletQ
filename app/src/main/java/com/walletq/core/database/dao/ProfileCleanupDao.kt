@@ -24,4 +24,10 @@ interface ProfileCleanupDao {
 
     @Query("DELETE FROM accounts WHERE profileId = :profileId")
     suspend fun deleteAccountsForProfile(profileId: String)
+
+    @Query("UPDATE categories SET parentCategoryId = NULL WHERE profileId = :profileId")
+    suspend fun clearParentCategoriesForProfile(profileId: String)
+
+    @Query("DELETE FROM categories WHERE profileId = :profileId AND isSystemCategory = 0")
+    suspend fun deleteCustomCategoriesForProfile(profileId: String)
 }

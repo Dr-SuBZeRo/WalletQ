@@ -74,6 +74,10 @@ object DatabaseModule {
         database.profileCleanupDao()
 
     @Provides
+    fun provideProfileBackupDao(database: WalletQDatabase): com.walletq.core.database.dao.ProfileBackupDao =
+        database.profileBackupDao()
+
+    @Provides
     @Singleton
     fun provideTransactionRunner(
         database: WalletQDatabase,
