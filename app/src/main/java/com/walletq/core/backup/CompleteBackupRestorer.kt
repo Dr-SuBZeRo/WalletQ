@@ -101,49 +101,8 @@ class CompleteBackupRestorer @Inject constructor(
                 "The selected file is not a Complete Application Backup."
             }
 
-            currentCoroutineContext().ensureActive()
-            onProgress(0.65f, "Extracting and verifying backup container…")
-            val prefsDto = WqPkgContainer.readAndValidateCompleteContainer(
-                containerFile = decryptedContainerFile,
-                outDbFile = candidateDbFile
-            )
-
-            currentCoroutineContext().ensureActive()
-            onProgress(0.82f, "Validating SQLite schema and foreign keys…")
-            val dbSummary = SqliteBackupValidator.validateCandidateDatabase(candidateDbFile)
-            val resolvedActiveProfileId = SqliteBackupValidator.resolveAndValidateActiveProfile(
-                prefs = prefsDto,
-                dbSummary = dbSummary
-            )
-
-            val now = System.currentTimeMillis()
-            val alertConfig = prefsDto.toBudgetAlertConfig()
-            val journal = RestoreJournal(
-                state = RestoreJournalState.PREPARED,
-                expectedDefaultCurrencyCode = prefsDto.defaultCurrencyCode.uppercase(),
-                expectedActiveProfileId = resolvedActiveProfileId,
-                expectedAlertInfoPercent = alertConfig.infoThresholdPercent,
-                expectedAlertWarningPercent = alertConfig.warningThresholdPercent,
-                expectedAlertHighWarningPercent = alertConfig.highWarningThresholdPercent,
-                expectedAlertExhaustedPercent = alertConfig.exhaustedThresholdPercent,
-                expectedOnboardingCompleted = prefsDto.onboardingCompleted,
-                createdAtEpochMs = now,
-                updatedAtEpochMs = now
-            )
-            RestoreJournalStore.write(journalFile, journal)
-
             onProgress(1f, "Backup verified and ready to restore.")
-            Result.success(
-                PreparedRestoreSummary(
-                    exportedAtEpochMs = prefsDto.exportedAtEpochMs,
-                    defaultCurrencyCode = prefsDto.defaultCurrencyCode.uppercase(),
-                    resolvedActiveProfileId = resolvedActiveProfileId,
-                    profileCount = dbSummary.profileCount,
-                    accountCount = dbSummary.accountCount,
-                    transactionCount = dbSummary.transactionCount,
-                    budgetCount = dbSummary.budgetCount
-                )
-            )
+            Result.success(prepareFromAuthenticatedContainer(decryptedContainerFile, onProgress))
         } catch (ce: CancellationException) {
             stagingDir.deleteRecursively()
             throw ce
@@ -153,6 +112,61 @@ class CompleteBackupRestorer @Inject constructor(
         } finally {
             decryptedContainerFile.delete()
         }
+    }
+
+    internal suspend fun prepareFromAuthenticatedContainer(
+        decryptedContainerFile: File,
+        onProgress: (Float, String) -> Unit
+    ): PreparedRestoreSummary {
+        val stagingDir = stagingDir()
+        if (stagingDir.exists()) {
+            stagingDir.deleteRecursively()
+        }
+        stagingDir.mkdirs()
+        val candidateDbFile = File(stagingDir, RestoreRecoveryCoordinator.CANDIDATE_DB_NAME)
+        val journalFile = File(stagingDir, RestoreJournalStore.JOURNAL_FILE_NAME)
+
+        currentCoroutineContext().ensureActive()
+        onProgress(0.65f, "Extracting and verifying backup container…")
+        val prefsDto = WqPkgContainer.readAndValidateCompleteContainer(
+            containerFile = decryptedContainerFile,
+            outDbFile = candidateDbFile
+        )
+
+        currentCoroutineContext().ensureActive()
+        onProgress(0.82f, "Validating SQLite schema and foreign keys…")
+        val dbSummary = SqliteBackupValidator.validateCandidateDatabase(candidateDbFile)
+        val resolvedActiveProfileId = SqliteBackupValidator.resolveAndValidateActiveProfile(
+            prefs = prefsDto,
+            dbSummary = dbSummary
+        )
+
+        val now = System.currentTimeMillis()
+        val alertConfig = prefsDto.toBudgetAlertConfig()
+        val journal = RestoreJournal(
+            state = RestoreJournalState.PREPARED,
+            expectedDefaultCurrencyCode = prefsDto.defaultCurrencyCode.uppercase(),
+            expectedActiveProfileId = resolvedActiveProfileId,
+            expectedAlertInfoPercent = alertConfig.infoThresholdPercent,
+            expectedAlertWarningPercent = alertConfig.warningThresholdPercent,
+            expectedAlertHighWarningPercent = alertConfig.highWarningThresholdPercent,
+            expectedAlertExhaustedPercent = alertConfig.exhaustedThresholdPercent,
+            expectedOnboardingCompleted = prefsDto.onboardingCompleted,
+            createdAtEpochMs = now,
+            updatedAtEpochMs = now
+        )
+        RestoreJournalStore.write(journalFile, journal)
+
+        onProgress(1f, "Backup verified and ready to restore.")
+        return PreparedRestoreSummary(
+            exportedAtEpochMs = prefsDto.exportedAtEpochMs,
+            defaultCurrencyCode = prefsDto.defaultCurrencyCode.uppercase(),
+            resolvedActiveProfileId = resolvedActiveProfileId,
+            profileCount = dbSummary.profileCount,
+            accountCount = dbSummary.accountCount,
+            transactionCount = dbSummary.transactionCount,
+            budgetCount = dbSummary.budgetCount
+        )
     }
 
     suspend fun installPreparedRestore(

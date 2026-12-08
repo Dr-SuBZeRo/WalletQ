@@ -626,9 +626,9 @@ class SingleProfileBackupAndImportTest {
     @Test
     fun backupUiState_doesNotPreselectOverride_andGuardsConfirm() {
         val state = BackupUiState(
-            preparedProfileImport = prepareFromPayload(buildRichProfilePayload())
+            profileRestorePreview = prepareFromPayload(buildRichProfilePayload())
         )
-        assertNull(state.selectedImportStrategy)
+        assertNull(state.selectedProfileImportStrategy)
         assertFalse(state.canConfirmProfileImport)
     }
 }

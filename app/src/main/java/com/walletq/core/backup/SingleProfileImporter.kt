@@ -123,25 +123,7 @@ class SingleProfileImporter @Inject constructor(
                 "The selected file is a Complete Application Backup, not a Single-Profile Backup."
             }
 
-            currentCoroutineContext().ensureActive()
-            onProgress(0.70f, "Validating profile payload and ledger integrity…")
-            val payloadBytes = decryptedJsonFile.readBytes()
-            val payload = ProfileBackupPayload.fromJsonBytes(payloadBytes)
-            val validated = ProfileBackupValidator.validatePayload(payload)
-
-            onProgress(0.90f, "Checking device currencies and system categories…")
-            val dependencyProblems = checkDeviceDependencies(validated)
-
-            onProgress(1f, "Profile backup verified.")
-            Result.success(
-                PreparedProfileImport(
-                    validatedPayload = validated,
-                    sourceProfile = payload.profile,
-                    exportedAtEpochMs = validated.exportedAtEpochMs,
-                    currencyCodes = validated.currencies.map { it.code }.sorted(),
-                    dependencyProblems = dependencyProblems
-                )
-            )
+            Result.success(prepareFromAuthenticatedJson(decryptedJsonFile, onProgress))
         } catch (ce: CancellationException) {
             throw ce
         } catch (t: Throwable) {
@@ -149,6 +131,29 @@ class SingleProfileImporter @Inject constructor(
         } finally {
             decryptedJsonFile.delete()
         }
+    }
+
+    internal suspend fun prepareFromAuthenticatedJson(
+        decryptedJsonFile: File,
+        onProgress: (Float, String) -> Unit
+    ): PreparedProfileImport {
+        currentCoroutineContext().ensureActive()
+        onProgress(0.70f, "Validating profile payload and ledger integrity…")
+        val payloadBytes = decryptedJsonFile.readBytes()
+        val payload = ProfileBackupPayload.fromJsonBytes(payloadBytes)
+        val validated = ProfileBackupValidator.validatePayload(payload)
+
+        onProgress(0.90f, "Checking device currencies and system categories…")
+        val dependencyProblems = checkDeviceDependencies(validated)
+
+        onProgress(1f, "Profile backup verified.")
+        return PreparedProfileImport(
+            validatedPayload = validated,
+            sourceProfile = payload.profile,
+            exportedAtEpochMs = validated.exportedAtEpochMs,
+            currencyCodes = validated.currencies.map { it.code }.sorted(),
+            dependencyProblems = dependencyProblems
+        )
     }
 
     internal suspend fun checkDeviceDependencies(validated: ValidatedProfilePayload): List<String> {
@@ -498,6 +503,8 @@ class SingleProfileImporter @Inject constructor(
             conflicts.add("Enter a non-blank profile name for Rename.")
         } else if (trimmedName.length > ProfileBackupPayload.MAX_FIELD_LENGTH) {
             conflicts.add("Profile name exceeds maximum allowed length.")
+        } else if (backupDao.getAllProfilesOnce().any { it.name.trim().equals(trimmedName, ignoreCase = true) }) {
+            conflicts.add("A profile named '$trimmedName' already exists. Enter a distinct name.")
         }
 
         val existingRatesById = backupDao.getAllRatesOnce().associateBy { it.id }

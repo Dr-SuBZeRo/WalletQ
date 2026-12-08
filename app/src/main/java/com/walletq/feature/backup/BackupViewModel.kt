@@ -6,12 +6,15 @@ import androidx.lifecycle.viewModelScope
 import com.walletq.core.backup.BackupAuthenticationException
 import com.walletq.core.backup.BackupCryptoEngine
 import com.walletq.core.backup.BackupExportException
-import com.walletq.core.backup.CompleteBackupExporter
+import com.walletq.core.backup.BackupType
 import com.walletq.core.backup.CompleteBackupRestorer
+import com.walletq.core.backup.DetectedBackupType
 import com.walletq.core.backup.ProfileImportStrategy
 import com.walletq.core.backup.RestoreRecoveryCoordinator
-import com.walletq.core.backup.SingleProfileExporter
 import com.walletq.core.backup.SingleProfileImporter
+import com.walletq.core.backup.UnifiedBackupRouter
+import com.walletq.core.backup.UnifiedExportResult
+import com.walletq.core.backup.VerifiedBackupPayload
 import com.walletq.core.database.repository.ProfileRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -19,16 +22,14 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltViewModel
 class BackupViewModel @Inject constructor(
-    private val exporter: CompleteBackupExporter,
-    private val restorer: CompleteBackupRestorer,
-    private val singleProfileExporter: SingleProfileExporter,
+    private val router: UnifiedBackupRouter,
+    private val completeRestorer: CompleteBackupRestorer,
     private val singleProfileImporter: SingleProfileImporter,
     private val profileRepository: ProfileRepository
 ) : ViewModel() {
@@ -39,44 +40,52 @@ class BackupViewModel @Inject constructor(
     val uiState: StateFlow<BackupUiState> = _uiState.asStateFlow()
 
     private var activeExportJob: Job? = null
-    private var activeRestoreJob: Job? = null
-    private var activeProfileExportJob: Job? = null
-    private var activeProfileImportJob: Job? = null
-    private var selectedRestoreUri: Uri? = null
-    private var selectedProfileImportUri: Uri? = null
+    private var activeVerifyJob: Job? = null
+    private var selectedBackupUri: Uri? = null
 
     init {
         viewModelScope.launch {
-            combine(
-                profileRepository.observeAllProfiles(),
-                profileRepository.observeActiveProfile()
-            ) { profiles, active ->
-                profiles to active
-            }.collect { (profiles, active) ->
+            profileRepository.observeAllProfiles().collect { profiles ->
                 _uiState.update { state ->
-                    val currentExportId = state.selectedExportProfileId
-                        ?.takeIf { id -> profiles.any { it.id == id } }
-                        ?: active?.id
-                        ?: profiles.firstOrNull()?.id
-                    val currentTargetId = state.selectedTargetProfileId
+                    val updatedBackupType = when (val current = state.selectedBackupType) {
+                        BackupType.CompleteApplication -> BackupType.CompleteApplication
+                        is BackupType.SingleProfile -> {
+                            profiles.firstOrNull { it.id == current.profileId }
+                                ?.let { BackupType.SingleProfile(it.id, it.name) }
+                                ?: BackupType.CompleteApplication
+                        }
+                    }
+                    val validTargetId = state.selectedTargetProfileId
                         ?.takeIf { id -> profiles.any { it.id == id } }
                     state.copy(
                         availableProfiles = profiles,
-                        selectedExportProfileId = currentExportId,
-                        selectedTargetProfileId = currentTargetId
+                        selectedBackupType = updatedBackupType,
+                        selectedTargetProfileId = validTargetId
                     )
                 }
             }
         }
     }
 
-    // --- Complete Application Backup Export ---
+    // --- Unified Backup Card ---
+
+    fun selectBackupType(type: BackupType) {
+        if (_uiState.value.isBusy || _uiState.value.requiresAppRestart) return
+        _uiState.update {
+            it.copy(
+                selectedBackupType = type,
+                exportValidationError = null,
+                exportErrorMessage = null,
+                exportSuccessMessage = null
+            )
+        }
+    }
 
     fun onPasswordChanged(value: String) {
         _uiState.update {
             it.copy(
                 password = value,
-                validationError = null,
+                exportValidationError = null,
                 exportErrorMessage = null,
                 exportSuccessMessage = null
             )
@@ -87,43 +96,44 @@ class BackupViewModel @Inject constructor(
         _uiState.update {
             it.copy(
                 confirmPassword = value,
-                validationError = null,
+                exportValidationError = null,
                 exportErrorMessage = null,
                 exportSuccessMessage = null
             )
         }
     }
 
-    fun validateBeforeLaunch(): Boolean {
+    fun validateExportBeforeLaunch(): Boolean {
         val state = _uiState.value
         if (state.password.length < BackupCryptoEngine.MIN_PASSPHRASE_LENGTH) {
             _uiState.update {
-                it.copy(validationError = "Password must be at least ${BackupCryptoEngine.MIN_PASSPHRASE_LENGTH} characters.")
+                it.copy(exportValidationError = "Password must be at least ${BackupCryptoEngine.MIN_PASSPHRASE_LENGTH} characters.")
             }
             return false
         }
         if (state.password.none { !it.isWhitespace() }) {
-            _uiState.update { it.copy(validationError = "Password cannot be blank.") }
+            _uiState.update { it.copy(exportValidationError = "Password cannot be blank.") }
             return false
         }
         if (state.password != state.confirmPassword) {
-            _uiState.update { it.copy(validationError = "Passwords do not match.") }
+            _uiState.update { it.copy(exportValidationError = "Passwords do not match.") }
             return false
         }
         return true
     }
 
     fun startExport(destinationUri: Uri) {
-        if (!validateBeforeLaunch()) return
-        if (_uiState.value.isBusy) return
+        if (!validateExportBeforeLaunch()) return
+        val state = _uiState.value
+        if (state.isBusy || state.requiresAppRestart) return
 
-        val passphraseChars = _uiState.value.password.toCharArray()
+        val passphraseChars = state.password.toCharArray()
         _uiState.update {
             it.copy(
                 isExporting = true,
-                progress = 0f,
-                statusMessage = "Preparing backup…",
-                validationError = null,
+                exportProgress = 0f,
+                exportStatusMessage = "Preparing backup…",
+                exportValidationError = null,
                 exportErrorMessage = null,
                 exportSuccessMessage = null
             )
@@ -131,25 +141,32 @@ class BackupViewModel @Inject constructor(
 
         activeExportJob = viewModelScope.launch {
             try {
-                val result = exporter.exportEncryptedBackup(
+                val result = router.exportBackup(
+                    backupType = state.selectedBackupType,
                     destinationUri = destinationUri,
                     passphrase = passphraseChars,
                     onProgress = { progress, message ->
                         _uiState.update {
-                            it.copy(progress = progress, statusMessage = message)
+                            it.copy(exportProgress = progress, exportStatusMessage = message)
                         }
                     }
                 )
                 result.onSuccess { exportResult ->
+                    val message = when (exportResult) {
+                        is UnifiedExportResult.CompleteApp ->
+                            "Complete backup saved (${formatByteSize(exportResult.bytesWritten)})."
+                        is UnifiedExportResult.SingleProfile ->
+                            "Profile '${exportResult.result.profileName}' saved (${exportResult.result.accountCount} accounts, ${exportResult.result.transactionCount} transactions, ${formatByteSize(exportResult.bytesWritten)})."
+                    }
                     _uiState.update {
                         it.copy(
                             isExporting = false,
-                            progress = 1f,
-                            statusMessage = null,
+                            exportProgress = 1f,
+                            exportStatusMessage = null,
                             password = "",
                             confirmPassword = "",
-                            exportSuccessMessage = "Encrypted backup saved (${formatByteSize(exportResult.bytesWritten)}).",
-                            requiresAppRestart = exportResult.requiresAppRestart
+                            exportSuccessMessage = message,
+                            requiresAppRestart = it.requiresAppRestart || exportResult.requiresAppRestart
                         )
                     }
                 }.onFailure { error ->
@@ -157,8 +174,8 @@ class BackupViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             isExporting = false,
-                            progress = 0f,
-                            statusMessage = null,
+                            exportProgress = 0f,
+                            exportStatusMessage = null,
                             exportErrorMessage = error.message ?: "Backup export failed.",
                             requiresAppRestart = it.requiresAppRestart || needsRestart
                         )
@@ -168,8 +185,8 @@ class BackupViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         isExporting = false,
-                        progress = 0f,
-                        statusMessage = null,
+                        exportProgress = 0f,
+                        exportStatusMessage = null,
                         exportErrorMessage = "Backup export cancelled."
                     )
                 }
@@ -184,20 +201,33 @@ class BackupViewModel @Inject constructor(
         activeExportJob = null
     }
 
-    // --- Complete Application Restore ---
+    // --- Unified Restore Card ---
 
-    fun selectRestoreFile(uri: Uri, displayName: String?) {
+    fun selectBackupFile(uri: Uri, displayName: String?) {
         if (_uiState.value.isBusy || _uiState.value.requiresAppRestart) return
-        selectedRestoreUri = uri
-        _uiState.update {
-            it.copy(
-                hasSelectedRestoreFile = true,
-                selectedRestoreFileName = displayName?.takeIf { name -> name.isNotBlank() } ?: "Selected .wqbak file",
-                preparedRestoreSummary = null,
-                restoreErrorMessage = null,
-                restoreSuccessMessage = null,
-                showRestoreConfirmDialog = false
-            )
+        selectedBackupUri = uri
+        val resolvedName = displayName?.takeIf { it.isNotBlank() } ?: "Selected .wqbak file"
+
+        viewModelScope.launch {
+            completeRestorer.cancelPreparedRestore()
+            _uiState.update {
+                it.copy(
+                    selectedBackupFile = SelectedBackupFile(resolvedName),
+                    verificationState = BackupVerificationState.IDLE,
+                    detectedBackupType = null,
+                    completeRestorePreview = null,
+                    profileRestorePreview = null,
+                    selectedProfileImportStrategy = null,
+                    selectedTargetProfileId = null,
+                    renameNewProfileName = "",
+                    strategyPlanSummary = null,
+                    showConfirmDialog = false,
+                    restoreProgress = 0f,
+                    restoreStatusMessage = null,
+                    restoreError = null,
+                    restoreSuccess = null
+                )
+            }
         }
     }
 
@@ -205,39 +235,48 @@ class BackupViewModel @Inject constructor(
         _uiState.update {
             it.copy(
                 restorePassword = value,
-                restoreErrorMessage = null
+                restoreError = null,
+                verificationState = if (it.verificationState == BackupVerificationState.FAILED) {
+                    BackupVerificationState.IDLE
+                } else {
+                    it.verificationState
+                }
             )
         }
     }
 
-    fun prepareRestore() {
-        val uri = selectedRestoreUri
+    fun verifyAndPrepareBackup() {
+        val uri = selectedBackupUri
         if (uri == null) {
-            _uiState.update { it.copy(restoreErrorMessage = "Please select a .wqbak backup file first.") }
+            _uiState.update { it.copy(restoreError = "Please select a .wqbak backup file first.") }
             return
         }
         val state = _uiState.value
         if (state.isBusy || state.requiresAppRestart) return
         if (state.restorePassword.isEmpty()) {
-            _uiState.update { it.copy(restoreErrorMessage = "Please enter the backup password.") }
+            _uiState.update { it.copy(restoreError = "Please enter the backup password.") }
             return
         }
 
         val passphraseChars = state.restorePassword.toCharArray()
         _uiState.update {
             it.copy(
-                isPreparingRestore = true,
+                verificationState = BackupVerificationState.VERIFYING,
                 restoreProgress = 0f,
-                restoreStatusMessage = "Preparing restore…",
-                restoreErrorMessage = null,
-                restoreSuccessMessage = null,
-                preparedRestoreSummary = null
+                restoreStatusMessage = "Verifying backup…",
+                restoreError = null,
+                restoreSuccess = null,
+                detectedBackupType = null,
+                completeRestorePreview = null,
+                profileRestorePreview = null,
+                selectedProfileImportStrategy = null,
+                strategyPlanSummary = null
             )
         }
 
-        activeRestoreJob = viewModelScope.launch {
+        activeVerifyJob = viewModelScope.launch {
             try {
-                val result = restorer.prepareRestore(
+                val result = router.verifyAndPrepareBackup(
                     sourceUri = uri,
                     passphrase = passphraseChars,
                     onProgress = { progress, message ->
@@ -246,15 +285,42 @@ class BackupViewModel @Inject constructor(
                         }
                     }
                 )
-                result.onSuccess { summary ->
-                    _uiState.update {
-                        it.copy(
-                            isPreparingRestore = false,
-                            restoreProgress = 1f,
-                            restoreStatusMessage = null,
-                            restorePassword = "",
-                            preparedRestoreSummary = summary
-                        )
+                result.onSuccess { verified ->
+                    when (verified) {
+                        is VerifiedBackupPayload.CompleteApp -> {
+                            _uiState.update {
+                                it.copy(
+                                    verificationState = BackupVerificationState.VERIFIED,
+                                    detectedBackupType = DetectedBackupType.COMPLETE_APPLICATION,
+                                    completeRestorePreview = verified.summary,
+                                    profileRestorePreview = null,
+                                    restorePassword = "",
+                                    restoreProgress = 1f,
+                                    restoreStatusMessage = null
+                                )
+                            }
+                        }
+                        is VerifiedBackupPayload.SingleProfile -> {
+                            val defaultNewName = suggestDistinctProfileName(
+                                baseName = verified.prepared.sourceProfile.name,
+                                existingNames = _uiState.value.availableProfiles.map { p -> p.name }
+                            )
+                            _uiState.update {
+                                it.copy(
+                                    verificationState = BackupVerificationState.VERIFIED,
+                                    detectedBackupType = DetectedBackupType.SINGLE_PROFILE,
+                                    completeRestorePreview = null,
+                                    profileRestorePreview = verified.prepared,
+                                    selectedProfileImportStrategy = null,
+                                    selectedTargetProfileId = null,
+                                    renameNewProfileName = defaultNewName,
+                                    strategyPlanSummary = null,
+                                    restorePassword = "",
+                                    restoreProgress = 1f,
+                                    restoreStatusMessage = null
+                                )
+                            }
+                        }
                     }
                 }.onFailure { error ->
                     val isAuthFailure = error is BackupAuthenticationException ||
@@ -266,21 +332,21 @@ class BackupViewModel @Inject constructor(
                     }
                     _uiState.update {
                         it.copy(
-                            isPreparingRestore = false,
+                            verificationState = BackupVerificationState.FAILED,
                             restoreProgress = 0f,
                             restoreStatusMessage = null,
                             restorePassword = if (isAuthFailure) "" else it.restorePassword,
-                            restoreErrorMessage = friendlyMessage
+                            restoreError = friendlyMessage
                         )
                     }
                 }
             } catch (_: CancellationException) {
                 _uiState.update {
                     it.copy(
-                        isPreparingRestore = false,
+                        verificationState = BackupVerificationState.IDLE,
                         restoreProgress = 0f,
                         restoreStatusMessage = null,
-                        restoreErrorMessage = "Backup verification cancelled."
+                        restoreError = "Backup verification cancelled."
                     )
                 }
             } finally {
@@ -289,348 +355,46 @@ class BackupViewModel @Inject constructor(
         }
     }
 
-    fun requestInstallConfirmation() {
+    fun selectProfileImportStrategy(strategy: ProfileImportStrategy) {
         val state = _uiState.value
-        if (state.preparedRestoreSummary != null && !state.isBusy && !state.requiresAppRestart) {
-            _uiState.update { it.copy(showRestoreConfirmDialog = true) }
-        }
-    }
-
-    fun dismissInstallConfirmation() {
-        _uiState.update { it.copy(showRestoreConfirmDialog = false) }
-    }
-
-    fun confirmAndInstallRestore() {
-        val state = _uiState.value
-        if (state.preparedRestoreSummary == null || state.isBusy || state.requiresAppRestart) return
-
+        if (state.isBusy || state.profileRestorePreview == null) return
         _uiState.update {
             it.copy(
-                showRestoreConfirmDialog = false,
-                isInstallingRestore = true,
-                restoreProgress = 0.1f,
-                restoreStatusMessage = "Installing verified backup…",
-                restoreErrorMessage = null
+                selectedProfileImportStrategy = strategy,
+                restoreError = null
             )
         }
-
-        viewModelScope.launch {
-            val result = restorer.installPreparedRestore { progress, message ->
-                _uiState.update {
-                    it.copy(restoreProgress = progress, restoreStatusMessage = message)
-                }
-            }
-            result.onSuccess { installResult ->
-                _uiState.update {
-                    it.copy(
-                        isInstallingRestore = false,
-                        restoreProgress = 1f,
-                        restoreStatusMessage = null,
-                        preparedRestoreSummary = null,
-                        requiresAppRestart = installResult.requiresAppRestart,
-                        restoreSuccessMessage = "Restore verified (${installResult.profileCount} profiles, ${installResult.transactionCount} transactions). Restart WalletQ to finish."
-                    )
-                }
-            }.onFailure { error ->
-                _uiState.update {
-                    it.copy(
-                        isInstallingRestore = false,
-                        restoreProgress = 0f,
-                        restoreStatusMessage = null,
-                        preparedRestoreSummary = null,
-                        requiresAppRestart = true,
-                        restoreErrorMessage = error.message ?: "Restore failed and was rolled back."
-                    )
-                }
-            }
-        }
-    }
-
-    fun cancelRestore() {
-        activeRestoreJob?.cancel()
-        activeRestoreJob = null
-        viewModelScope.launch {
-            restorer.cancelPreparedRestore()
-            _uiState.update {
-                it.copy(
-                    isPreparingRestore = false,
-                    restoreProgress = 0f,
-                    restoreStatusMessage = null,
-                    preparedRestoreSummary = null,
-                    showRestoreConfirmDialog = false
-                )
-            }
-        }
-    }
-
-    // --- Single-Profile Backup Export (Phase 5B.3) ---
-
-    fun selectExportProfile(profileId: String) {
-        if (_uiState.value.isBusy) return
-        _uiState.update {
-            it.copy(
-                selectedExportProfileId = profileId,
-                profileExportValidationError = null,
-                profileExportErrorMessage = null,
-                profileExportSuccessMessage = null
-            )
-        }
-    }
-
-    fun onProfileExportPasswordChanged(value: String) {
-        _uiState.update {
-            it.copy(
-                profileExportPassword = value,
-                profileExportValidationError = null,
-                profileExportErrorMessage = null,
-                profileExportSuccessMessage = null
-            )
-        }
-    }
-
-    fun onProfileExportConfirmPasswordChanged(value: String) {
-        _uiState.update {
-            it.copy(
-                profileExportConfirmPassword = value,
-                profileExportValidationError = null,
-                profileExportErrorMessage = null,
-                profileExportSuccessMessage = null
-            )
-        }
-    }
-
-    fun validateProfileExportBeforeLaunch(): Boolean {
-        val state = _uiState.value
-        if (state.selectedExportProfileId.isNullOrBlank()) {
-            _uiState.update { it.copy(profileExportValidationError = "Please select a profile to export.") }
-            return false
-        }
-        if (state.profileExportPassword.length < BackupCryptoEngine.MIN_PASSPHRASE_LENGTH) {
-            _uiState.update {
-                it.copy(profileExportValidationError = "Password must be at least ${BackupCryptoEngine.MIN_PASSPHRASE_LENGTH} characters.")
-            }
-            return false
-        }
-        if (state.profileExportPassword.none { !it.isWhitespace() }) {
-            _uiState.update { it.copy(profileExportValidationError = "Password cannot be blank.") }
-            return false
-        }
-        if (state.profileExportPassword != state.profileExportConfirmPassword) {
-            _uiState.update { it.copy(profileExportValidationError = "Passwords do not match.") }
-            return false
-        }
-        return true
-    }
-
-    fun startProfileExport(destinationUri: Uri) {
-        if (!validateProfileExportBeforeLaunch()) return
-        val state = _uiState.value
-        val profileId = state.selectedExportProfileId ?: return
-        if (state.isBusy || state.requiresAppRestart) return
-
-        val passphraseChars = state.profileExportPassword.toCharArray()
-        _uiState.update {
-            it.copy(
-                isExportingProfile = true,
-                profileExportProgress = 0f,
-                profileExportStatusMessage = "Preparing profile backup…",
-                profileExportValidationError = null,
-                profileExportErrorMessage = null,
-                profileExportSuccessMessage = null
-            )
-        }
-
-        activeProfileExportJob = viewModelScope.launch {
-            try {
-                val result = singleProfileExporter.exportProfileBackup(
-                    profileId = profileId,
-                    destinationUri = destinationUri,
-                    passphrase = passphraseChars,
-                    onProgress = { progress, message ->
-                        _uiState.update {
-                            it.copy(profileExportProgress = progress, profileExportStatusMessage = message)
-                        }
-                    }
-                )
-                result.onSuccess { exportResult ->
-                    _uiState.update {
-                        it.copy(
-                            isExportingProfile = false,
-                            profileExportProgress = 1f,
-                            profileExportStatusMessage = null,
-                            profileExportPassword = "",
-                            profileExportConfirmPassword = "",
-                            profileExportSuccessMessage = "Profile '${exportResult.profileName}' saved (${exportResult.accountCount} accounts, ${exportResult.transactionCount} transactions, ${formatByteSize(exportResult.bytesWritten)})."
-                        )
-                    }
-                }.onFailure { error ->
-                    _uiState.update {
-                        it.copy(
-                            isExportingProfile = false,
-                            profileExportProgress = 0f,
-                            profileExportStatusMessage = null,
-                            profileExportErrorMessage = error.message ?: "Profile export failed."
-                        )
-                    }
-                }
-            } catch (_: CancellationException) {
-                _uiState.update {
-                    it.copy(
-                        isExportingProfile = false,
-                        profileExportProgress = 0f,
-                        profileExportStatusMessage = null,
-                        profileExportErrorMessage = "Profile export cancelled."
-                    )
-                }
-            } finally {
-                passphraseChars.fill('\u0000')
-            }
-        }
-    }
-
-    fun cancelProfileExport() {
-        activeProfileExportJob?.cancel()
-        activeProfileExportJob = null
-    }
-
-    // --- Single-Profile Backup Import & Conflict Resolution (Phase 5B.3) ---
-
-    fun selectProfileImportFile(uri: Uri, displayName: String?) {
-        if (_uiState.value.isBusy || _uiState.value.requiresAppRestart) return
-        selectedProfileImportUri = uri
-        _uiState.update {
-            it.copy(
-                hasSelectedProfileImportFile = true,
-                selectedProfileImportFileName = displayName?.takeIf { name -> name.isNotBlank() } ?: "Selected profile .wqbak",
-                preparedProfileImport = null,
-                selectedImportStrategy = null,
-                strategyPlanSummary = null,
-                showProfileImportConfirmDialog = false,
-                profileImportErrorMessage = null,
-                profileImportSuccessMessage = null
-            )
-        }
-    }
-
-    fun onProfileImportPasswordChanged(value: String) {
-        _uiState.update {
-            it.copy(
-                profileImportPassword = value,
-                profileImportErrorMessage = null
-            )
-        }
-    }
-
-    fun prepareProfileImport() {
-        val uri = selectedProfileImportUri
-        if (uri == null) {
-            _uiState.update { it.copy(profileImportErrorMessage = "Please select a profile .wqbak file first.") }
-            return
-        }
-        val state = _uiState.value
-        if (state.isBusy || state.requiresAppRestart) return
-        if (state.profileImportPassword.isEmpty()) {
-            _uiState.update { it.copy(profileImportErrorMessage = "Please enter the profile backup password.") }
-            return
-        }
-
-        val passphraseChars = state.profileImportPassword.toCharArray()
-        _uiState.update {
-            it.copy(
-                isPreparingProfileImport = true,
-                profileImportProgress = 0f,
-                profileImportStatusMessage = "Verifying profile backup…",
-                profileImportErrorMessage = null,
-                profileImportSuccessMessage = null,
-                preparedProfileImport = null,
-                selectedImportStrategy = null,
-                strategyPlanSummary = null
-            )
-        }
-
-        activeProfileImportJob = viewModelScope.launch {
-            try {
-                val result = singleProfileImporter.prepareProfileImport(
-                    sourceUri = uri,
-                    passphrase = passphraseChars,
-                    onProgress = { progress, message ->
-                        _uiState.update {
-                            it.copy(profileImportProgress = progress, profileImportStatusMessage = message)
-                        }
-                    }
-                )
-                result.onSuccess { prepared ->
-                    _uiState.update {
-                        it.copy(
-                            isPreparingProfileImport = false,
-                            profileImportProgress = 1f,
-                            profileImportStatusMessage = null,
-                            profileImportPassword = "",
-                            preparedProfileImport = prepared,
-                            selectedImportStrategy = null,
-                            selectedTargetProfileId = null,
-                            renameNewProfileName = "${prepared.sourceProfile.name} (Imported)",
-                            strategyPlanSummary = null
-                        )
-                    }
-                }.onFailure { error ->
-                    val isAuthFailure = error is BackupAuthenticationException ||
-                        BackupCryptoEngine.isAuthenticationFailure(error)
-                    val friendlyMessage = if (isAuthFailure) {
-                        BackupAuthenticationException.FRIENDLY_AUTH_ERROR_MESSAGE
-                    } else {
-                        error.message ?: "Unable to verify profile backup."
-                    }
-                    _uiState.update {
-                        it.copy(
-                            isPreparingProfileImport = false,
-                            profileImportProgress = 0f,
-                            profileImportStatusMessage = null,
-                            profileImportPassword = if (isAuthFailure) "" else it.profileImportPassword,
-                            profileImportErrorMessage = friendlyMessage
-                        )
-                    }
-                }
-            } catch (_: CancellationException) {
-                _uiState.update {
-                    it.copy(
-                        isPreparingProfileImport = false,
-                        profileImportProgress = 0f,
-                        profileImportStatusMessage = null,
-                        profileImportErrorMessage = "Profile verification cancelled."
-                    )
-                }
-            } finally {
-                passphraseChars.fill('\u0000')
-            }
-        }
-    }
-
-    fun selectImportStrategy(strategy: ProfileImportStrategy) {
-        val state = _uiState.value
-        if (state.isBusy || state.preparedProfileImport == null) return
-        _uiState.update { it.copy(selectedImportStrategy = strategy, profileImportErrorMessage = null) }
         recomputeStrategyPlan()
     }
 
-    fun selectTargetProfileForImport(profileId: String) {
+    fun selectTargetProfile(profileId: String) {
         val state = _uiState.value
-        if (state.isBusy || state.preparedProfileImport == null) return
-        _uiState.update { it.copy(selectedTargetProfileId = profileId, profileImportErrorMessage = null) }
+        if (state.isBusy || state.profileRestorePreview == null) return
+        _uiState.update {
+            it.copy(
+                selectedTargetProfileId = profileId,
+                restoreError = null
+            )
+        }
         recomputeStrategyPlan()
     }
 
     fun onRenameNewProfileNameChanged(name: String) {
         val state = _uiState.value
-        if (state.isBusy || state.preparedProfileImport == null) return
-        _uiState.update { it.copy(renameNewProfileName = name, profileImportErrorMessage = null) }
+        if (state.isBusy || state.profileRestorePreview == null) return
+        _uiState.update {
+            it.copy(
+                renameNewProfileName = name,
+                restoreError = null
+            )
+        }
         recomputeStrategyPlan()
     }
 
     private fun recomputeStrategyPlan() {
         val state = _uiState.value
-        val prepared = state.preparedProfileImport ?: return
-        val strategy = state.selectedImportStrategy ?: return
+        val prepared = state.profileRestorePreview ?: return
+        val strategy = state.selectedProfileImportStrategy ?: return
         viewModelScope.launch {
             val summary = singleProfileImporter.analyzeStrategy(
                 prepared = prepared,
@@ -639,7 +403,7 @@ class BackupViewModel @Inject constructor(
                 newProfileName = state.renameNewProfileName
             )
             _uiState.update { current ->
-                if (current.selectedImportStrategy == strategy) {
+                if (current.selectedProfileImportStrategy == strategy) {
                     current.copy(strategyPlanSummary = summary)
                 } else {
                     current
@@ -648,32 +412,92 @@ class BackupViewModel @Inject constructor(
         }
     }
 
-    fun requestProfileImportConfirmation() {
-        if (_uiState.value.canConfirmProfileImport) {
-            _uiState.update { it.copy(showProfileImportConfirmDialog = true) }
+    fun requestRestoreConfirmation() {
+        val state = _uiState.value
+        if (state.isBusy || state.requiresAppRestart) return
+        val ready = when (state.detectedBackupType) {
+            DetectedBackupType.COMPLETE_APPLICATION -> state.completeRestorePreview != null
+            DetectedBackupType.SINGLE_PROFILE -> state.canConfirmProfileImport
+            null -> false
+        }
+        if (ready) {
+            _uiState.update { it.copy(showConfirmDialog = true) }
         }
     }
 
-    fun dismissProfileImportConfirmation() {
-        _uiState.update { it.copy(showProfileImportConfirmDialog = false) }
+    fun dismissRestoreConfirmation() {
+        _uiState.update { it.copy(showConfirmDialog = false) }
     }
 
-    fun confirmAndExecuteProfileImport() {
+    fun confirmAndExecuteRestore() {
         val state = _uiState.value
-        val prepared = state.preparedProfileImport ?: return
-        val strategy = state.selectedImportStrategy ?: return
+        if (state.isBusy || state.requiresAppRestart) return
+        when (state.detectedBackupType) {
+            DetectedBackupType.COMPLETE_APPLICATION -> executeCompleteRestore()
+            DetectedBackupType.SINGLE_PROFILE -> executeProfileImport(state)
+            null -> Unit
+        }
+    }
+
+    private fun executeCompleteRestore() {
+        _uiState.update {
+            it.copy(
+                showConfirmDialog = false,
+                isRestoring = true,
+                restoreProgress = 0.1f,
+                restoreStatusMessage = "Installing verified complete backup…",
+                restoreError = null
+            )
+        }
+        viewModelScope.launch {
+            val result = completeRestorer.installPreparedRestore { progress, message ->
+                _uiState.update {
+                    it.copy(restoreProgress = progress, restoreStatusMessage = message)
+                }
+            }
+            result.onSuccess { installResult ->
+                _uiState.update {
+                    it.copy(
+                        isRestoring = false,
+                        restoreProgress = 1f,
+                        restoreStatusMessage = null,
+                        verificationState = BackupVerificationState.IDLE,
+                        detectedBackupType = null,
+                        completeRestorePreview = null,
+                        requiresAppRestart = installResult.requiresAppRestart,
+                        restoreSuccess = "Restore verified (${installResult.profileCount} profiles, ${installResult.transactionCount} transactions). Restart WalletQ to finish."
+                    )
+                }
+            }.onFailure { error ->
+                _uiState.update {
+                    it.copy(
+                        isRestoring = false,
+                        restoreProgress = 0f,
+                        restoreStatusMessage = null,
+                        verificationState = BackupVerificationState.FAILED,
+                        completeRestorePreview = null,
+                        requiresAppRestart = true,
+                        restoreError = error.message ?: "Restore failed and was rolled back."
+                    )
+                }
+            }
+        }
+    }
+
+    private fun executeProfileImport(state: BackupUiState) {
+        val prepared = state.profileRestorePreview ?: return
+        val strategy = state.selectedProfileImportStrategy ?: return
         if (!state.canConfirmProfileImport) return
 
         _uiState.update {
             it.copy(
-                showProfileImportConfirmDialog = false,
-                isExecutingProfileImport = true,
-                profileImportProgress = 0.1f,
-                profileImportStatusMessage = "Importing profile data…",
-                profileImportErrorMessage = null
+                showConfirmDialog = false,
+                isRestoring = true,
+                restoreProgress = 0.1f,
+                restoreStatusMessage = "Importing profile data…",
+                restoreError = null
             )
         }
-
         viewModelScope.launch {
             val result = singleProfileImporter.executeImport(
                 prepared = prepared,
@@ -682,7 +506,7 @@ class BackupViewModel @Inject constructor(
                 newProfileName = state.renameNewProfileName,
                 onProgress = { progress, message ->
                     _uiState.update {
-                        it.copy(profileImportProgress = progress, profileImportStatusMessage = message)
+                        it.copy(restoreProgress = progress, restoreStatusMessage = message)
                     }
                 }
             )
@@ -693,46 +517,68 @@ class BackupViewModel @Inject constructor(
                     ProfileImportStrategy.OVERRIDE ->
                         "Replaced '${importResult.targetProfileName}': ${importResult.replacedCount} previous records replaced with ${importResult.insertedCount} imported records."
                     ProfileImportStrategy.RENAME ->
-                        "Imported new independent profile '${importResult.targetProfileName}' (${importResult.insertedCount} records)."
+                        "Created new independent profile '${importResult.targetProfileName}' (${importResult.insertedCount} records)."
                 }
                 _uiState.update {
                     it.copy(
-                        isExecutingProfileImport = false,
-                        profileImportProgress = 1f,
-                        profileImportStatusMessage = null,
-                        preparedProfileImport = null,
-                        selectedImportStrategy = null,
+                        isRestoring = false,
+                        restoreProgress = 1f,
+                        restoreStatusMessage = null,
+                        verificationState = BackupVerificationState.IDLE,
+                        detectedBackupType = null,
+                        profileRestorePreview = null,
+                        selectedProfileImportStrategy = null,
+                        selectedTargetProfileId = null,
                         strategyPlanSummary = null,
-                        profileImportSuccessMessage = summaryMsg
+                        restoreSuccess = summaryMsg
                     )
                 }
             }.onFailure { error ->
                 _uiState.update {
                     it.copy(
-                        isExecutingProfileImport = false,
-                        profileImportProgress = 0f,
-                        profileImportStatusMessage = null,
-                        profileImportErrorMessage = error.message ?: "Profile import failed. No changes were applied."
+                        isRestoring = false,
+                        restoreProgress = 0f,
+                        restoreStatusMessage = null,
+                        restoreError = error.message ?: "Profile import failed. No changes were applied."
                     )
                 }
             }
         }
     }
 
-    fun discardPreparedProfileImport() {
-        activeProfileImportJob?.cancel()
-        activeProfileImportJob = null
-        _uiState.update {
-            it.copy(
-                isPreparingProfileImport = false,
-                profileImportProgress = 0f,
-                profileImportStatusMessage = null,
-                preparedProfileImport = null,
-                selectedImportStrategy = null,
-                strategyPlanSummary = null,
-                showProfileImportConfirmDialog = false
-            )
+    fun discardStagedRestore() {
+        activeVerifyJob?.cancel()
+        activeVerifyJob = null
+        viewModelScope.launch {
+            completeRestorer.cancelPreparedRestore()
+            _uiState.update {
+                it.copy(
+                    verificationState = BackupVerificationState.IDLE,
+                    detectedBackupType = null,
+                    completeRestorePreview = null,
+                    profileRestorePreview = null,
+                    selectedProfileImportStrategy = null,
+                    selectedTargetProfileId = null,
+                    renameNewProfileName = "",
+                    strategyPlanSummary = null,
+                    showConfirmDialog = false,
+                    restoreProgress = 0f,
+                    restoreStatusMessage = null
+                )
+            }
         }
+    }
+
+    private fun suggestDistinctProfileName(baseName: String, existingNames: List<String>): String {
+        val normalizedExisting = existingNames.map { it.trim().lowercase() }.toSet()
+        if (baseName.trim().lowercase() !in normalizedExisting) return baseName
+        val imported = "$baseName (Imported)"
+        if (imported.trim().lowercase() !in normalizedExisting) return imported
+        var suffix = 2
+        while ("$baseName ($suffix)".trim().lowercase() in normalizedExisting) {
+            suffix++
+        }
+        return "$baseName ($suffix)"
     }
 
     private fun formatByteSize(bytes: Long): String {

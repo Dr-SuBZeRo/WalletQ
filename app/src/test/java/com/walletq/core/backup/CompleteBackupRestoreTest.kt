@@ -1,6 +1,8 @@
 package com.walletq.core.backup
 
 import com.walletq.feature.backup.BackupUiState
+import com.walletq.feature.backup.BackupVerificationState
+import com.walletq.feature.backup.SelectedBackupFile
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -331,14 +333,20 @@ class CompleteBackupRestoreTest {
         val initial = BackupUiState()
         assertFalse(initial.canPrepareRestore)
 
-        val selected = initial.copy(hasSelectedRestoreFile = true, restorePassword = "secret")
+        val selected = initial.copy(
+            selectedBackupFile = SelectedBackupFile("backup.wqbak"),
+            restorePassword = "secret"
+        )
         assertTrue(selected.canPrepareRestore)
 
-        val busy = selected.copy(isPreparingRestore = true)
+        val busy = selected.copy(verificationState = BackupVerificationState.VERIFYING)
         assertFalse(busy.canPrepareRestore)
         assertFalse(busy.canStartExport)
 
-        val prepared = selected.copy(preparedRestoreSummary = PreparedRestoreSummary(1L, "USD", "p1", 1, 1, 1, 0))
+        val prepared = selected.copy(
+            verificationState = BackupVerificationState.VERIFIED,
+            completeRestorePreview = PreparedRestoreSummary(1L, "USD", "p1", 1, 1, 1, 0)
+        )
         assertFalse(prepared.canPrepareRestore)
 
         val restartRequired = selected.copy(requiresAppRestart = true)
