@@ -631,4 +631,56 @@ class SingleProfileBackupAndImportTest {
         assertNull(state.selectedProfileImportStrategy)
         assertFalse(state.canConfirmProfileImport)
     }
+
+    @Test
+    fun sourceProfileIdCollision_andCrossProfileOwnershipConflicts_areCategorizedAndBounded() = runTest {
+        // Simulate existing "Alex Personal" with deterministic ID "demo-alex-personal"
+        // and another target profile "Sarah Personal" ("demo-sarah-personal")
+        store.profiles["demo-alex-personal"] = ProfileEntity(
+            id = "demo-alex-personal",
+            name = "Alex Personal",
+            type = ProfileType.PERSONAL,
+            isDefault = true,
+            createdAtEpochMs = 100L,
+            defaultCurrencyCode = "USD"
+        )
+        store.profiles["demo-sarah-personal"] = ProfileEntity(
+            id = "demo-sarah-personal",
+            name = "Sarah Personal",
+            type = ProfileType.PERSONAL,
+            isDefault = false,
+            createdAtEpochMs = 200L,
+            defaultCurrencyCode = "USD"
+        )
+        // Seed records under demo-alex-personal (whose backup was renamed "Alex pari")
+        val alexPayload = buildRichProfilePayload("demo-alex-personal").let { p ->
+            p.copy(profile = p.profile.copy(name = "Alex pari"))
+        }
+        val prepared = prepareFromPayload(alexPayload)
+        importer.executeImport(prepared, ProfileImportStrategy.OVERRIDE, "demo-alex-personal", null) { _, _ -> }
+
+        // Restore "Alex Personal" name on existing profile while backup is "Alex pari"
+        store.profiles["demo-alex-personal"] = store.profiles.getValue("demo-alex-personal").copy(name = "Alex Personal")
+
+        // Attempting to Merge OR Override "Alex pari" (id=demo-alex-personal) into "Sarah Personal"
+        // must detect both SOURCE_PROFILE_COLLISION and OWNERSHIP_CONFLICT, bounded cleanly
+        val mergePlan = importer.analyzeStrategy(prepared, ProfileImportStrategy.MERGE, "demo-sarah-personal", null)
+        assertFalse(mergePlan.canConfirm)
+        assertTrue(mergePlan.blockingCategories.any { it.category == DiagnosticCategory.SOURCE_PROFILE_COLLISION && it.count == 1 })
+        val ownershipMerge = mergePlan.blockingCategories.first { it.category == DiagnosticCategory.OWNERSHIP_CONFLICT }
+        assertTrue(ownershipMerge.count > 5)
+        assertEquals(5, ownershipMerge.sampleDetails.size)
+        assertEquals(ownershipMerge.count - 5, ownershipMerge.omittedCount)
+
+        val overridePlan = importer.analyzeStrategy(prepared, ProfileImportStrategy.OVERRIDE, "demo-sarah-personal", null)
+        assertFalse(overridePlan.canConfirm)
+        assertTrue(overridePlan.blockingCategories.any { it.category == DiagnosticCategory.SOURCE_PROFILE_COLLISION && it.count == 1 })
+        assertTrue(overridePlan.blockingCategories.any { it.category == DiagnosticCategory.OWNERSHIP_CONFLICT })
+
+        // Targeting the actual matching profile "demo-alex-personal" works cleanly for both Merge and Override
+        val validMerge = importer.analyzeStrategy(prepared, ProfileImportStrategy.MERGE, "demo-alex-personal", null)
+        assertTrue(validMerge.canConfirm)
+        assertEquals(0, validMerge.recordsToInsert)
+        assertTrue(validMerge.recordsToSkip > 0)
+    }
 }

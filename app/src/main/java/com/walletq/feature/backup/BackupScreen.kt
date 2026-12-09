@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -41,6 +42,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -303,7 +305,8 @@ fun BackupScreenContent(
                     )
                     ExposedDropdownMenu(
                         expanded = backupTypeMenuExpanded,
-                        onDismissRequest = { backupTypeMenuExpanded = false }
+                        onDismissRequest = { backupTypeMenuExpanded = false },
+                        modifier = Modifier.heightIn(max = 240.dp)
                     ) {
                         DropdownMenuItem(
                             text = { Text("Complete Application") },
@@ -692,6 +695,7 @@ fun BackupScreenContent(
                                 }
 
                                 uiState.strategyPlanSummary?.let { plan ->
+                                    var showTechnicalDetails by remember(plan) { mutableStateOf(false) }
                                     Spacer(modifier = Modifier.height(Dimensions.spaceSmall))
                                     Text(
                                         text = buildString {
@@ -699,11 +703,11 @@ fun BackupScreenContent(
                                             if (plan.recordsToSkip > 0) append(" • Skip identical: ${plan.recordsToSkip}")
                                             if (plan.recordsToReplace > 0) append(" • Replace: ${plan.recordsToReplace}")
                                             if (plan.newIdsToGenerate > 0) append(" • New IDs: ${plan.newIdsToGenerate}")
-                                            if (plan.conflicts.isNotEmpty()) append(" • Issues: ${plan.conflicts.size}")
+                                            if (plan.totalBlockingIssues > 0) append(" • Blocking issues: ${plan.totalBlockingIssues}")
                                         },
                                         style = MaterialTheme.typography.bodySmall,
                                         fontWeight = FontWeight.Medium,
-                                        color = if (plan.conflicts.isEmpty()) tokens.primaryText else MaterialTheme.colorScheme.error
+                                        color = if (plan.blockingCategories.isEmpty()) tokens.primaryText else MaterialTheme.colorScheme.error
                                     )
                                     plan.metadataDifferences.forEach { diff ->
                                         Text(
@@ -712,12 +716,48 @@ fun BackupScreenContent(
                                             color = tokens.secondaryText
                                         )
                                     }
-                                    plan.conflicts.forEach { conflict ->
-                                        Text(
-                                            text = "• $conflict",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.error
-                                        )
+                                    if (plan.blockingCategories.isNotEmpty()) {
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        plan.blockingCategories.forEach { catSummary ->
+                                            Text(
+                                                text = "• ${catSummary.category.label}: ${catSummary.count}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = FontWeight.Medium,
+                                                color = MaterialTheme.colorScheme.error
+                                            )
+                                        }
+                                        TextButton(
+                                            onClick = { showTechnicalDetails = !showTechnicalDetails }
+                                        ) {
+                                            Text(
+                                                if (showTechnicalDetails) "Hide Technical Details"
+                                                else "Show Technical Details"
+                                            )
+                                        }
+                                        if (showTechnicalDetails) {
+                                            plan.blockingCategories.forEach { catSummary ->
+                                                Text(
+                                                    text = "${catSummary.category.label} (${catSummary.count}):",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.error
+                                                )
+                                                catSummary.sampleDetails.forEach { detail ->
+                                                    Text(
+                                                        text = "  - $detail",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = tokens.secondaryText
+                                                    )
+                                                }
+                                                if (catSummary.omittedCount > 0) {
+                                                    Text(
+                                                        text = "  + ${catSummary.omittedCount} more ${catSummary.category.label.lowercase()} not shown.",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.error
+                                                    )
+                                                }
+                                            }
+                                        }
                                     }
                                 }
 
@@ -823,7 +863,8 @@ private fun TargetProfileDropdown(
         )
         ExposedDropdownMenu(
             expanded = expanded,
-            onDismissRequest = { expanded = false }
+            onDismissRequest = { expanded = false },
+            modifier = Modifier.heightIn(max = 240.dp)
         ) {
             profiles.forEach { profile ->
                 DropdownMenuItem(
