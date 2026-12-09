@@ -74,7 +74,14 @@ data class StrategyPlanSummary(
     val newIdsToGenerate: Int,
     val conflicts: List<String>,
     val metadataDifferences: List<String>,
-    val blockingCategories: List<DiagnosticCategorySummary> = emptyList()
+    val blockingCategories: List<DiagnosticCategorySummary> = emptyList(),
+    val matchedCount: Int = 0,
+    val remappedCount: Int = 0,
+    val categoryDecisions: List<CategoryMappingDecision> = emptyList(),
+    val sourceProfileName: String? = null,
+    val sourceProfileType: String? = null,
+    val targetProfileName: String? = null,
+    val targetProfileType: String? = null
 ) {
     val totalBlockingIssues: Int get() = blockingCategories.sumOf { it.count }
 }
@@ -106,7 +113,7 @@ class SingleProfileImporter @Inject constructor(
 
         try {
             require(passphrase.isNotEmpty()) { "Backup password cannot be empty." }
-            onProgress(0.05f, "Inspecting profile backup file…")
+            onProgress(0.05f, "Inspecting profile backup fileâ€¦")
 
             val knownFileSize = queryOpenableSize(sourceUri)
             if (knownFileSize != null) {
@@ -124,7 +131,7 @@ class SingleProfileImporter @Inject constructor(
             }
 
             currentCoroutineContext().ensureActive()
-            onProgress(0.15f, "Decrypting profile backup…")
+            onProgress(0.15f, "Decrypting profile backupâ€¦")
 
             val header = context.contentResolver.openInputStream(sourceUri)?.use { inputStream ->
                 BackupCryptoEngine.decryptToStagingFile(
@@ -133,7 +140,7 @@ class SingleProfileImporter @Inject constructor(
                     outputStagingFile = decryptedJsonFile,
                     passphrase = passphrase,
                     onProgress = { fraction ->
-                        onProgress(0.15f + (fraction * 0.45f), "Decrypting profile backup…")
+                        onProgress(0.15f + (fraction * 0.45f), "Decrypting profile backupâ€¦")
                     }
                 )
             } ?: throw IllegalStateException("Unable to open the selected backup file.")
@@ -157,12 +164,12 @@ class SingleProfileImporter @Inject constructor(
         onProgress: (Float, String) -> Unit
     ): PreparedProfileImport {
         currentCoroutineContext().ensureActive()
-        onProgress(0.70f, "Validating profile payload and ledger integrity…")
+        onProgress(0.70f, "Validating profile payload and ledger integrityâ€¦")
         val payloadBytes = decryptedJsonFile.readBytes()
         val payload = ProfileBackupPayload.fromJsonBytes(payloadBytes)
         val validated = ProfileBackupValidator.validatePayload(payload)
 
-        onProgress(0.90f, "Checking device currencies and system categories…")
+        onProgress(0.90f, "Checking device currencies and system categoriesâ€¦")
         val dependencyProblems = checkDeviceDependencies(validated)
 
         onProgress(1f, "Profile backup verified.")
@@ -203,458 +210,88 @@ class SingleProfileImporter @Inject constructor(
         prepared: PreparedProfileImport,
         strategy: ProfileImportStrategy,
         targetProfileId: String?,
-        newProfileName: String?
+        newProfileName: String?,
+        explicitCategoryMappings: Map<String, String> = emptyMap()
     ): StrategyPlanSummary = withContext(Dispatchers.IO) {
         val validated = prepared.validatedPayload
         val baseProblems = prepared.dependencyProblems
 
         when (strategy) {
-            ProfileImportStrategy.MERGE -> analyzeMerge(validated, baseProblems, targetProfileId)
-            ProfileImportStrategy.OVERRIDE -> analyzeOverride(validated, baseProblems, targetProfileId)
+            ProfileImportStrategy.MERGE -> buildTargetPlan(
+                strategy = ProfileImportStrategy.MERGE,
+                validated = validated,
+                baseProblems = baseProblems,
+                targetProfileId = targetProfileId,
+                explicitCategoryMappings = explicitCategoryMappings
+            )?.summary ?: missingTargetSummary(ProfileImportStrategy.MERGE, validated, targetProfileId, baseProblems)
+
+            ProfileImportStrategy.OVERRIDE -> buildTargetPlan(
+                strategy = ProfileImportStrategy.OVERRIDE,
+                validated = validated,
+                baseProblems = baseProblems,
+                targetProfileId = targetProfileId,
+                explicitCategoryMappings = explicitCategoryMappings
+            )?.summary ?: missingTargetSummary(ProfileImportStrategy.OVERRIDE, validated, targetProfileId, baseProblems)
+
             ProfileImportStrategy.RENAME -> analyzeRename(validated, baseProblems, newProfileName)
         }
     }
 
-    private class DiagnosticCollector(
-        private val maxSamplesPerCategory: Int = MAX_DIAGNOSTIC_SAMPLES
-    ) {
-        private val counts = linkedMapOf<DiagnosticCategory, Int>()
-        private val samples = linkedMapOf<DiagnosticCategory, MutableList<String>>()
-
-        fun add(category: DiagnosticCategory, message: String) {
-            counts[category] = (counts[category] ?: 0) + 1
-            val list = samples.getOrPut(category) { mutableListOf() }
-            if (list.size < maxSamplesPerCategory) {
-                list.add(message)
-            }
-        }
-
-        fun addDependencies(problems: List<String>) {
-            for (p in problems) {
-                add(DiagnosticCategory.MISSING_DEPENDENCY, p)
-            }
-        }
-
-        fun summaries(): List<DiagnosticCategorySummary> {
-            return DiagnosticCategory.entries.mapNotNull { cat ->
-                val count = counts[cat] ?: 0
-                if (count == 0) null
-                else DiagnosticCategorySummary(
-                    category = cat,
-                    count = count,
-                    sampleDetails = samples[cat].orEmpty().toList()
-                )
-            }
-        }
-
-        fun conciseMessages(): List<String> {
-            return summaries().map { summary ->
-                val firstSample = summary.sampleDetails.firstOrNull().orEmpty()
-                if (summary.count == 1 && firstSample.isNotBlank()) {
-                    firstSample
-                } else {
-                    "${summary.category.label}: ${summary.count} issue(s) (e.g. $firstSample)"
-                }
-            }
-        }
-
-        fun isEmpty(): Boolean = counts.isEmpty()
-    }
-
-    private suspend fun analyzeMerge(
+    private fun missingTargetSummary(
+        strategy: ProfileImportStrategy,
         validated: ValidatedProfilePayload,
-        baseProblems: List<String>,
-        targetProfileId: String?
+        targetProfileId: String?,
+        baseProblems: List<String>
     ): StrategyPlanSummary {
-        val diagnostics = DiagnosticCollector().apply { addDependencies(baseProblems) }
-        val metadataDifferences = mutableListOf<String>()
-
-        if (targetProfileId.isNullOrBlank()) {
-            diagnostics.add(DiagnosticCategory.FINANCIAL_VALIDATION, "Select an existing target profile for Merge.")
-            val summaries = diagnostics.summaries()
-            return StrategyPlanSummary(
-                strategy = ProfileImportStrategy.MERGE,
-                canConfirm = false,
-                recordsToInsert = 0,
-                recordsToSkip = 0,
-                recordsToReplace = 0,
-                newIdsToGenerate = 0,
-                conflicts = diagnostics.conciseMessages(),
-                metadataDifferences = emptyList(),
-                blockingCategories = summaries
+        val diagnostics = DiagnosticCollector().apply {
+            addDependencies(baseProblems)
+            add(
+                DiagnosticCategory.FINANCIAL_VALIDATION,
+                if (targetProfileId.isNullOrBlank()) {
+                    "Select an existing target profile."
+                } else {
+                    "Target profile '$targetProfileId' does not exist."
+                }
             )
         }
-
-        val targetProfile = backupDao.getProfileById(targetProfileId)
-        if (targetProfile == null) {
-            diagnostics.add(DiagnosticCategory.FINANCIAL_VALIDATION, "Target profile '$targetProfileId' does not exist.")
-            val summaries = diagnostics.summaries()
-            return StrategyPlanSummary(
-                strategy = ProfileImportStrategy.MERGE,
-                canConfirm = false,
-                recordsToInsert = 0,
-                recordsToSkip = 0,
-                recordsToReplace = 0,
-                newIdsToGenerate = 0,
-                conflicts = diagnostics.conciseMessages(),
-                metadataDifferences = emptyList(),
-                blockingCategories = summaries
-            )
-        }
-
-        val incomingProfile = validated.profile
-        if (incomingProfile.id != targetProfileId) {
-            val existingSourceOwner = backupDao.getProfileById(incomingProfile.id)
-            if (existingSourceOwner != null) {
-                diagnostics.add(
-                    DiagnosticCategory.SOURCE_PROFILE_COLLISION,
-                    "Backup source profile '${incomingProfile.name}' (${incomingProfile.id}) matches existing profile '${existingSourceOwner.name}'. Select '${existingSourceOwner.name}' as target or choose Create New Profile."
-                )
-            }
-        }
-
-        if (targetProfile.name != incomingProfile.name) {
-            metadataDifferences.add("Name differs: target '${targetProfile.name}' vs backup '${incomingProfile.name}' (target kept).")
-        }
-        if (targetProfile.type != incomingProfile.type) {
-            metadataDifferences.add("Type differs: target ${targetProfile.type} vs backup ${incomingProfile.type} (target kept).")
-        }
-        if (targetProfile.defaultCurrencyCode != incomingProfile.defaultCurrencyCode) {
-            metadataDifferences.add("Default currency differs: target ${targetProfile.defaultCurrencyCode} vs backup ${incomingProfile.defaultCurrencyCode} (target kept).")
-        }
-
-        val existingRatesById = backupDao.getAllRatesOnce().associateBy { it.id }
-        val existingRatesByTuple = existingRatesById.values.associateBy {
-            Triple(it.baseCurrencyCode, it.targetCurrencyCode, it.timestampEpochMs)
-        }
-        val existingCatsById = backupDao.getAllCategoriesOnce().associateBy { it.id }
-        val existingAccountsById = backupDao.getAllAccountsOnce().associateBy { it.id }
-        val existingTxsById = backupDao.getAllTransactionsOnce().associateBy { it.id }
-        val existingEntriesById = backupDao.getAllLedgerEntriesOnce().associateBy { it.id }
-        val existingBudgetsById = backupDao.getAllBudgetsOnce().associateBy { it.id }
-        val existingAllocsById = backupDao.getAllAllocationsOnce().associateBy { it.id }
-        val existingAllocsByPair = existingAllocsById.values.associateBy { it.budgetId to it.categoryId }
-
-        var toInsert = 0
-        var toSkip = 0
-
-        for (rate in validated.exchangeRates) {
-            val byId = existingRatesById[rate.id]
-            if (byId != null) {
-                if (byId == rate) {
-                    toSkip++
-                } else {
-                    diagnostics.add(
-                        DiagnosticCategory.RECORD_CONFLICT,
-                        "Exchange rate '${rate.id}' (${rate.baseCurrencyCode}->${rate.targetCurrencyCode}) conflicts with existing rate '${byId.rate}'."
-                    )
-                }
-            } else {
-                val byTuple = existingRatesByTuple[Triple(rate.baseCurrencyCode, rate.targetCurrencyCode, rate.timestampEpochMs)]
-                if (byTuple != null && byTuple.rate != rate.rate) {
-                    diagnostics.add(
-                        DiagnosticCategory.RECORD_CONFLICT,
-                        "Exchange rate for ${rate.baseCurrencyCode}->${rate.targetCurrencyCode} at ${rate.timestampEpochMs} conflicts with existing rate '${byTuple.rate}'."
-                    )
-                } else if (byTuple != null) {
-                    toSkip++
-                } else {
-                    toInsert++
-                }
-            }
-        }
-
-        for (cat in validated.customCategoriesOrdered) {
-            val normalized = cat.copy(profileId = targetProfileId)
-            val existing = existingCatsById[cat.id]
-            when {
-                existing == null -> toInsert++
-                existing.profileId != targetProfileId ->
-                    diagnostics.add(
-                        DiagnosticCategory.OWNERSHIP_CONFLICT,
-                        "Category '${cat.name}' (${cat.id}) belongs to profile '${existing.profileId ?: "system"}'."
-                    )
-                existing == normalized -> toSkip++
-                else -> diagnostics.add(
-                    DiagnosticCategory.RECORD_CONFLICT,
-                    "Category '${cat.name}' (${cat.id}) differs from existing category '${existing.name}'."
-                )
-            }
-        }
-
-        for (account in validated.accounts) {
-            val existing = existingAccountsById[account.id]
-            when {
-                existing == null -> toInsert++
-                existing.profileId != targetProfileId ->
-                    diagnostics.add(
-                        DiagnosticCategory.OWNERSHIP_CONFLICT,
-                        "Account '${account.name}' (${account.id}) belongs to profile '${existing.profileId}'."
-                    )
-                accountsEqualForMerge(existing, account.copy(profileId = targetProfileId)) -> toSkip++
-                else -> diagnostics.add(
-                    DiagnosticCategory.RECORD_CONFLICT,
-                    "Account '${account.name}' (${account.id}) has conflicting immutable or metadata fields."
-                )
-            }
-        }
-
-        for (tx in validated.transactionsOrdered) {
-            val normalized = tx.copy(profileId = targetProfileId)
-            val existing = existingTxsById[tx.id]
-            when {
-                existing == null -> toInsert++
-                existing.profileId != targetProfileId ->
-                    diagnostics.add(
-                        DiagnosticCategory.OWNERSHIP_CONFLICT,
-                        "Transaction '${tx.description}' (${tx.id}) belongs to profile '${existing.profileId}'."
-                    )
-                existing == normalized -> toSkip++
-                else -> diagnostics.add(
-                    DiagnosticCategory.RECORD_CONFLICT,
-                    "Transaction '${tx.description}' (${tx.id}) has conflicting financial or metadata fields."
-                )
-            }
-        }
-
-        for (entry in validated.ledgerEntries) {
-            val existing = existingEntriesById[entry.id]
-            val ownerAccountProfileId = existing?.let { existingAccountsById[it.accountId]?.profileId }
-            when {
-                existing == null -> toInsert++
-                ownerAccountProfileId != null && ownerAccountProfileId != targetProfileId ->
-                    diagnostics.add(
-                        DiagnosticCategory.OWNERSHIP_CONFLICT,
-                        "Ledger entry '${entry.id}' belongs to profile '$ownerAccountProfileId'."
-                    )
-                existing == entry -> toSkip++
-                else -> diagnostics.add(
-                    DiagnosticCategory.RECORD_CONFLICT,
-                    "Ledger entry '${entry.id}' conflicts with an existing ledger entry."
-                )
-            }
-        }
-
-        for (budget in validated.budgets) {
-            val normalized = budget.copy(profileId = targetProfileId)
-            val existing = existingBudgetsById[budget.id]
-            when {
-                existing == null -> toInsert++
-                existing.profileId != targetProfileId ->
-                    diagnostics.add(
-                        DiagnosticCategory.OWNERSHIP_CONFLICT,
-                        "Budget '${budget.name}' (${budget.id}) belongs to profile '${existing.profileId}'."
-                    )
-                existing == normalized -> toSkip++
-                else -> diagnostics.add(
-                    DiagnosticCategory.RECORD_CONFLICT,
-                    "Budget '${budget.name}' (${budget.id}) has conflicting fields."
-                )
-            }
-        }
-
-        for (alloc in validated.budgetCategoryAllocations) {
-            val existing = existingAllocsById[alloc.id]
-            val existingPair = existingAllocsByPair[alloc.budgetId to alloc.categoryId]
-            val existingBudgetOwner = existing?.let { existingBudgetsById[it.budgetId]?.profileId }
-            when {
-                existing == null && existingPair == null -> toInsert++
-                existingBudgetOwner != null && existingBudgetOwner != targetProfileId ->
-                    diagnostics.add(
-                        DiagnosticCategory.OWNERSHIP_CONFLICT,
-                        "Budget allocation '${alloc.id}' belongs to profile '$existingBudgetOwner'."
-                    )
-                existing == alloc -> toSkip++
-                existing != null -> diagnostics.add(
-                    DiagnosticCategory.RECORD_CONFLICT,
-                    "Budget allocation '${alloc.id}' conflicts with existing allocation."
-                )
-                else -> diagnostics.add(
-                    DiagnosticCategory.RECORD_CONFLICT,
-                    "Budget '${alloc.budgetId}' already has a different allocation for category '${alloc.categoryId}'."
-                )
-            }
-        }
-
-        val summaries = diagnostics.summaries()
         return StrategyPlanSummary(
-            strategy = ProfileImportStrategy.MERGE,
-            canConfirm = diagnostics.isEmpty(),
-            recordsToInsert = toInsert,
-            recordsToSkip = toSkip,
+            strategy = strategy,
+            canConfirm = false,
+            recordsToInsert = 0,
+            recordsToSkip = 0,
             recordsToReplace = 0,
             newIdsToGenerate = 0,
             conflicts = diagnostics.conciseMessages(),
-            metadataDifferences = metadataDifferences,
-            blockingCategories = summaries
+            metadataDifferences = emptyList(),
+            blockingCategories = diagnostics.summaries(),
+            sourceProfileName = validated.profile.name,
+            sourceProfileType = validated.profile.type.name
         )
     }
 
-    private suspend fun analyzeOverride(
+    private suspend fun buildTargetPlan(
+        strategy: ProfileImportStrategy,
         validated: ValidatedProfilePayload,
         baseProblems: List<String>,
-        targetProfileId: String?
-    ): StrategyPlanSummary {
-        val diagnostics = DiagnosticCollector().apply { addDependencies(baseProblems) }
-        if (targetProfileId.isNullOrBlank()) {
-            diagnostics.add(DiagnosticCategory.FINANCIAL_VALIDATION, "Select an existing target profile to replace.")
-            val summaries = diagnostics.summaries()
-            return StrategyPlanSummary(
-                strategy = ProfileImportStrategy.OVERRIDE,
-                canConfirm = false,
-                recordsToInsert = 0,
-                recordsToSkip = 0,
-                recordsToReplace = 0,
-                newIdsToGenerate = 0,
-                conflicts = diagnostics.conciseMessages(),
-                metadataDifferences = emptyList(),
-                blockingCategories = summaries
-            )
-        }
-
-        val targetProfile = backupDao.getProfileById(targetProfileId)
-        if (targetProfile == null) {
-            diagnostics.add(DiagnosticCategory.FINANCIAL_VALIDATION, "Target profile '$targetProfileId' does not exist.")
-            val summaries = diagnostics.summaries()
-            return StrategyPlanSummary(
-                strategy = ProfileImportStrategy.OVERRIDE,
-                canConfirm = false,
-                recordsToInsert = 0,
-                recordsToSkip = 0,
-                recordsToReplace = 0,
-                newIdsToGenerate = 0,
-                conflicts = diagnostics.conciseMessages(),
-                metadataDifferences = emptyList(),
-                blockingCategories = summaries
-            )
-        }
-
-        // 1. Source-profile identity collision check
-        if (validated.profile.id != targetProfileId) {
-            val existingSourceOwner = backupDao.getProfileById(validated.profile.id)
-            if (existingSourceOwner != null) {
-                diagnostics.add(
-                    DiagnosticCategory.SOURCE_PROFILE_COLLISION,
-                    "Source profile '${validated.profile.name}' (${validated.profile.id}) already exists as '${existingSourceOwner.name}'. Select '${existingSourceOwner.name}' as target or choose Create New Profile."
-                )
-            }
-        }
-
-        // 2. Global PK collision checks against unrelated profiles
-        val existingCats = backupDao.getAllCategoriesOnce().associateBy { it.id }
-        val existingAccounts = backupDao.getAllAccountsOnce().associateBy { it.id }
-        val existingTxs = backupDao.getAllTransactionsOnce().associateBy { it.id }
-        val existingEntries = backupDao.getAllLedgerEntriesOnce().associateBy { it.id }
-        val existingBudgets = backupDao.getAllBudgetsOnce().associateBy { it.id }
-        val existingAllocs = backupDao.getAllAllocationsOnce().associateBy { it.id }
-
-        val targetAccountIds = existingAccounts.values.filter { it.profileId == targetProfileId }.mapTo(mutableSetOf()) { it.id }
-        val targetBudgetIds = existingBudgets.values.filter { it.profileId == targetProfileId }.mapTo(mutableSetOf()) { it.id }
-
-        for (cat in validated.customCategoriesOrdered) {
-            val ex = existingCats[cat.id]
-            if (ex != null && ex.profileId != targetProfileId) {
-                diagnostics.add(
-                    DiagnosticCategory.OWNERSHIP_CONFLICT,
-                    "Category '${cat.name}' (${cat.id}) collides with profile '${ex.profileId ?: "system"}'."
-                )
-            }
-        }
-        for (acc in validated.accounts) {
-            val ex = existingAccounts[acc.id]
-            if (ex != null && ex.profileId != targetProfileId) {
-                diagnostics.add(
-                    DiagnosticCategory.OWNERSHIP_CONFLICT,
-                    "Account '${acc.name}' (${acc.id}) collides with profile '${ex.profileId}'."
-                )
-            }
-        }
-        for (tx in validated.transactionsOrdered) {
-            val ex = existingTxs[tx.id]
-            if (ex != null && ex.profileId != targetProfileId) {
-                diagnostics.add(
-                    DiagnosticCategory.OWNERSHIP_CONFLICT,
-                    "Transaction '${tx.description}' (${tx.id}) collides with profile '${ex.profileId}'."
-                )
-            }
-        }
-        for (entry in validated.ledgerEntries) {
-            val ex = existingEntries[entry.id]
-            if (ex != null && ex.accountId !in targetAccountIds) {
-                diagnostics.add(
-                    DiagnosticCategory.OWNERSHIP_CONFLICT,
-                    "Ledger entry '${entry.id}' collides with account '${ex.accountId}'."
-                )
-            }
-        }
-        for (budget in validated.budgets) {
-            val ex = existingBudgets[budget.id]
-            if (ex != null && ex.profileId != targetProfileId) {
-                diagnostics.add(
-                    DiagnosticCategory.OWNERSHIP_CONFLICT,
-                    "Budget '${budget.name}' (${budget.id}) collides with profile '${ex.profileId}'."
-                )
-            }
-        }
-        for (alloc in validated.budgetCategoryAllocations) {
-            val ex = existingAllocs[alloc.id]
-            if (ex != null && ex.budgetId !in targetBudgetIds) {
-                diagnostics.add(
-                    DiagnosticCategory.OWNERSHIP_CONFLICT,
-                    "Budget allocation '${alloc.id}' collides with budget '${ex.budgetId}'."
-                )
-            }
-        }
-
-        val existingRatesById = backupDao.getAllRatesOnce().associateBy { it.id }
-        val existingRatesByTuple = existingRatesById.values.associateBy {
-            Triple(it.baseCurrencyCode, it.targetCurrencyCode, it.timestampEpochMs)
-        }
-        var ratesToInsert = 0
-        for (rate in validated.exchangeRates) {
-            val byId = existingRatesById[rate.id]
-            val byTuple = existingRatesByTuple[Triple(rate.baseCurrencyCode, rate.targetCurrencyCode, rate.timestampEpochMs)]
-            if (byId != null && byId != rate) {
-                diagnostics.add(
-                    DiagnosticCategory.RECORD_CONFLICT,
-                    "Exchange rate '${rate.id}' conflicts with existing rate '${byId.rate}'."
-                )
-            } else if (byId == null && byTuple != null && byTuple.rate != rate.rate) {
-                diagnostics.add(
-                    DiagnosticCategory.RECORD_CONFLICT,
-                    "Exchange rate for ${rate.baseCurrencyCode}->${rate.targetCurrencyCode} at ${rate.timestampEpochMs} conflicts with existing rate."
-                )
-            } else if (byId == null && byTuple == null) {
-                ratesToInsert++
-            }
-        }
-
-        val replaceCount = existingCats.values.count { it.profileId == targetProfileId && !it.isSystemCategory } +
-            targetAccountIds.size +
-            existingTxs.values.count { it.profileId == targetProfileId } +
-            existingEntries.values.count { it.accountId in targetAccountIds } +
-            targetBudgetIds.size +
-            existingAllocs.values.count { it.budgetId in targetBudgetIds }
-
-        val insertCount = validated.customCategoriesOrdered.size +
-            validated.accounts.size +
-            validated.transactionsOrdered.size +
-            validated.ledgerEntries.size +
-            validated.budgets.size +
-            validated.budgetCategoryAllocations.size +
-            ratesToInsert
-
-        val summaries = diagnostics.summaries()
-        return StrategyPlanSummary(
-            strategy = ProfileImportStrategy.OVERRIDE,
-            canConfirm = diagnostics.isEmpty(),
-            recordsToInsert = insertCount,
-            recordsToSkip = 0,
-            recordsToReplace = replaceCount,
-            newIdsToGenerate = 0,
-            conflicts = diagnostics.conciseMessages(),
-            metadataDifferences = emptyList(),
-            blockingCategories = summaries
+        targetProfileId: String?,
+        explicitCategoryMappings: Map<String, String> = emptyMap()
+    ): TargetProfileImportPlan? {
+        if (targetProfileId.isNullOrBlank()) return null
+        val targetProfile = backupDao.getProfileById(targetProfileId) ?: return null
+        return ProfileImportPlanner.buildTargetPlan(
+            strategy = strategy,
+            validated = validated,
+            baseProblems = baseProblems,
+            targetProfile = targetProfile,
+            allProfilesById = backupDao.getAllProfilesOnce().associateBy { it.id },
+            existingRatesById = backupDao.getAllRatesOnce().associateBy { it.id },
+            existingCatsById = backupDao.getAllCategoriesOnce().associateBy { it.id },
+            existingAccountsById = backupDao.getAllAccountsOnce().associateBy { it.id },
+            existingTxsById = backupDao.getAllTransactionsOnce().associateBy { it.id },
+            existingEntriesById = backupDao.getAllLedgerEntriesOnce().associateBy { it.id },
+            existingBudgetsById = backupDao.getAllBudgetsOnce().associateBy { it.id },
+            existingAllocsById = backupDao.getAllAllocationsOnce().associateBy { it.id },
+            explicitCategoryMappings = explicitCategoryMappings
         )
     }
 
@@ -713,14 +350,15 @@ class SingleProfileImporter @Inject constructor(
         strategy: ProfileImportStrategy,
         targetProfileId: String?,
         newProfileName: String?,
+        explicitCategoryMappings: Map<String, String> = emptyMap(),
         onProgress: (Float, String) -> Unit
     ): Result<ProfileImportResult> = withContext(Dispatchers.IO) {
         try {
-            onProgress(0.15f, "Starting transactional profile import…")
+            onProgress(0.15f, "Starting transactional profile importâ€¦")
             val result = transactionRunner {
                 when (strategy) {
-                    ProfileImportStrategy.MERGE -> executeMerge(prepared, targetProfileId, onProgress)
-                    ProfileImportStrategy.OVERRIDE -> executeOverride(prepared, targetProfileId, onProgress)
+                    ProfileImportStrategy.MERGE -> executeMerge(prepared, targetProfileId, explicitCategoryMappings, onProgress)
+                    ProfileImportStrategy.OVERRIDE -> executeOverride(prepared, targetProfileId, explicitCategoryMappings, onProgress)
                     ProfileImportStrategy.RENAME -> executeRename(prepared, newProfileName, onProgress)
                 }
             }
@@ -736,83 +374,34 @@ class SingleProfileImporter @Inject constructor(
     private suspend fun executeMerge(
         prepared: PreparedProfileImport,
         targetProfileId: String?,
+        explicitCategoryMappings: Map<String, String>,
         onProgress: (Float, String) -> Unit
     ): ProfileImportResult {
-        val summary = analyzeMerge(prepared.validatedPayload, checkDeviceDependencies(prepared.validatedPayload), targetProfileId)
-        require(summary.canConfirm) {
-            summary.conflicts.firstOrNull() ?: "Merge validation failed."
-        }
-        val resolvedTargetId = requireNotNull(targetProfileId)
-        val targetProfile = requireNotNull(backupDao.getProfileById(resolvedTargetId))
-        val validated = prepared.validatedPayload
+        val plan = buildTargetPlan(
+            strategy = ProfileImportStrategy.MERGE,
+            validated = prepared.validatedPayload,
+            baseProblems = checkDeviceDependencies(prepared.validatedPayload),
+            targetProfileId = targetProfileId,
+            explicitCategoryMappings = explicitCategoryMappings
+        ) ?: throw IllegalArgumentException("Target profile '$targetProfileId' does not exist.")
 
-        onProgress(0.35f, "Merging missing records…")
+        require(plan.summary.canConfirm) {
+            plan.summary.conflicts.firstOrNull() ?: "Merge validation failed."
+        }
+        val resolvedTargetId = plan.targetProfile.id
 
-        val existingRatesById = backupDao.getAllRatesOnce().associateBy { it.id }
-        val existingRatesByTuple = existingRatesById.values.associateBy {
-            Triple(it.baseCurrencyCode, it.targetCurrencyCode, it.timestampEpochMs)
-        }
-        val ratesToInsert = validated.exchangeRates.filter { rate ->
-            existingRatesById[rate.id] == null &&
-                existingRatesByTuple[Triple(rate.baseCurrencyCode, rate.targetCurrencyCode, rate.timestampEpochMs)] == null
-        }
-        if (ratesToInsert.isNotEmpty()) {
-            backupDao.insertRates(ratesToInsert)
-        }
+        onProgress(0.35f, "Merging mapped & missing recordsâ€¦")
+        insertPlannedRecords(plan)
 
-        val existingCatIds = backupDao.getAllCategoriesOnce().mapTo(mutableSetOf()) { it.id }
-        val catsToInsert = validated.customCategoriesOrdered
-            .filter { it.id !in existingCatIds }
-            .map { it.copy(profileId = resolvedTargetId) }
-        for (cat in catsToInsert) {
-            backupDao.insertCategory(cat)
-        }
-
-        val existingAccountIds = backupDao.getAllAccountsOnce().mapTo(mutableSetOf()) { it.id }
-        val accountsToInsert = validated.accounts
-            .filter { it.id !in existingAccountIds }
-            .map { it.copy(profileId = resolvedTargetId) }
-        for (account in accountsToInsert) {
-            backupDao.insertAccount(account)
-        }
-
-        val existingTxIds = backupDao.getAllTransactionsOnce().mapTo(mutableSetOf()) { it.id }
-        val txsToInsert = validated.transactionsOrdered
-            .filter { it.id !in existingTxIds }
-            .map { it.copy(profileId = resolvedTargetId) }
-        if (txsToInsert.isNotEmpty()) {
-            backupDao.insertTransactions(txsToInsert)
-        }
-
-        val existingEntryIds = backupDao.getAllLedgerEntriesOnce().mapTo(mutableSetOf()) { it.id }
-        val entriesToInsert = validated.ledgerEntries.filter { it.id !in existingEntryIds }
-        if (entriesToInsert.isNotEmpty()) {
-            backupDao.insertLedgerEntries(entriesToInsert)
-        }
-
-        val existingBudgetIds = backupDao.getAllBudgetsOnce().mapTo(mutableSetOf()) { it.id }
-        val budgetsToInsert = validated.budgets
-            .filter { it.id !in existingBudgetIds }
-            .map { it.copy(profileId = resolvedTargetId) }
-        for (budget in budgetsToInsert) {
-            backupDao.insertBudget(budget)
-        }
-
-        val existingAllocIds = backupDao.getAllAllocationsOnce().mapTo(mutableSetOf()) { it.id }
-        val allocsToInsert = validated.budgetCategoryAllocations.filter { it.id !in existingAllocIds }
-        if (allocsToInsert.isNotEmpty()) {
-            backupDao.insertAllocations(allocsToInsert)
-        }
-
-        onProgress(0.80f, "Reconciling account balances…")
+        onProgress(0.80f, "Reconciling account balancesâ€¦")
         recomputeAndVerifyProfileBalances(resolvedTargetId)
 
         return ProfileImportResult(
             strategy = ProfileImportStrategy.MERGE,
             targetProfileId = resolvedTargetId,
-            targetProfileName = targetProfile.name,
-            insertedCount = summary.recordsToInsert,
-            skippedCount = summary.recordsToSkip,
+            targetProfileName = plan.targetProfile.name,
+            insertedCount = plan.summary.recordsToInsert,
+            skippedCount = plan.summary.recordsToSkip,
             replacedCount = 0
         )
     }
@@ -820,18 +409,24 @@ class SingleProfileImporter @Inject constructor(
     private suspend fun executeOverride(
         prepared: PreparedProfileImport,
         targetProfileId: String?,
+        explicitCategoryMappings: Map<String, String>,
         onProgress: (Float, String) -> Unit
     ): ProfileImportResult {
-        val summary = analyzeOverride(prepared.validatedPayload, checkDeviceDependencies(prepared.validatedPayload), targetProfileId)
-        require(summary.canConfirm) {
-            summary.conflicts.firstOrNull() ?: "Override validation failed."
-        }
-        val resolvedTargetId = requireNotNull(targetProfileId)
-        val existingTarget = requireNotNull(backupDao.getProfileById(resolvedTargetId))
-        val validated = prepared.validatedPayload
-        val now = System.currentTimeMillis()
+        val plan = buildTargetPlan(
+            strategy = ProfileImportStrategy.OVERRIDE,
+            validated = prepared.validatedPayload,
+            baseProblems = checkDeviceDependencies(prepared.validatedPayload),
+            targetProfileId = targetProfileId,
+            explicitCategoryMappings = explicitCategoryMappings
+        ) ?: throw IllegalArgumentException("Target profile '$targetProfileId' does not exist.")
 
-        onProgress(0.35f, "Removing previous target profile data…")
+        require(plan.summary.canConfirm) {
+            plan.summary.conflicts.firstOrNull() ?: "Override validation failed."
+        }
+        val resolvedTargetId = plan.targetProfile.id
+        val updatedProfile = requireNotNull(plan.updatedTargetProfileForOverride)
+
+        onProgress(0.35f, "Removing previous target profile dataâ€¦")
         profileCleanupDao.deleteLedgerEntriesForProfile(resolvedTargetId)
         profileCleanupDao.clearTransactionAuditLinksForProfile(resolvedTargetId)
         profileCleanupDao.deleteTransactionsForProfile(resolvedTargetId)
@@ -840,59 +435,45 @@ class SingleProfileImporter @Inject constructor(
         profileCleanupDao.clearParentCategoriesForProfile(resolvedTargetId)
         profileCleanupDao.deleteCustomCategoriesForProfile(resolvedTargetId)
 
-        onProgress(0.55f, "Installing imported profile data…")
-        val updatedProfile = existingTarget.copy(
-            name = validated.profile.name,
-            type = validated.profile.type,
-            customTypeLabel = validated.profile.customTypeLabel,
-            description = validated.profile.description,
-            defaultCurrencyCode = validated.profile.defaultCurrencyCode,
-            updatedAtEpochMs = now
-        )
+        onProgress(0.55f, "Installing imported profile dataâ€¦")
         backupDao.updateProfile(updatedProfile)
+        insertPlannedRecords(plan)
 
-        val existingRatesById = backupDao.getAllRatesOnce().associateBy { it.id }
-        val existingRatesByTuple = existingRatesById.values.associateBy {
-            Triple(it.baseCurrencyCode, it.targetCurrencyCode, it.timestampEpochMs)
-        }
-        val ratesToInsert = validated.exchangeRates.filter { rate ->
-            existingRatesById[rate.id] == null &&
-                existingRatesByTuple[Triple(rate.baseCurrencyCode, rate.targetCurrencyCode, rate.timestampEpochMs)] == null
-        }
-        if (ratesToInsert.isNotEmpty()) {
-            backupDao.insertRates(ratesToInsert)
-        }
-
-        for (cat in validated.customCategoriesOrdered) {
-            backupDao.insertCategory(cat.copy(profileId = resolvedTargetId))
-        }
-        for (account in validated.accounts) {
-            backupDao.insertAccount(account.copy(profileId = resolvedTargetId))
-        }
-        if (validated.transactionsOrdered.isNotEmpty()) {
-            backupDao.insertTransactions(validated.transactionsOrdered.map { it.copy(profileId = resolvedTargetId) })
-        }
-        if (validated.ledgerEntries.isNotEmpty()) {
-            backupDao.insertLedgerEntries(validated.ledgerEntries)
-        }
-        for (budget in validated.budgets) {
-            backupDao.insertBudget(budget.copy(profileId = resolvedTargetId))
-        }
-        if (validated.budgetCategoryAllocations.isNotEmpty()) {
-            backupDao.insertAllocations(validated.budgetCategoryAllocations)
-        }
-
-        onProgress(0.85f, "Verifying ledger reconciliation…")
+        onProgress(0.85f, "Verifying ledger reconciliationâ€¦")
         recomputeAndVerifyProfileBalances(resolvedTargetId)
 
         return ProfileImportResult(
             strategy = ProfileImportStrategy.OVERRIDE,
             targetProfileId = resolvedTargetId,
             targetProfileName = updatedProfile.name,
-            insertedCount = summary.recordsToInsert,
+            insertedCount = plan.summary.recordsToInsert,
             skippedCount = 0,
-            replacedCount = summary.recordsToReplace
+            replacedCount = plan.recordsToReplaceCount
         )
+    }
+
+    private suspend fun insertPlannedRecords(plan: TargetProfileImportPlan) {
+        if (plan.ratesToInsert.isNotEmpty()) {
+            backupDao.insertRates(plan.ratesToInsert)
+        }
+        for (cat in plan.categoriesToInsert) {
+            backupDao.insertCategory(cat)
+        }
+        for (account in plan.accountsToInsert) {
+            backupDao.insertAccount(account)
+        }
+        if (plan.transactionsToInsert.isNotEmpty()) {
+            backupDao.insertTransactions(plan.transactionsToInsert)
+        }
+        if (plan.ledgerEntriesToInsert.isNotEmpty()) {
+            backupDao.insertLedgerEntries(plan.ledgerEntriesToInsert)
+        }
+        for (budget in plan.budgetsToInsert) {
+            backupDao.insertBudget(budget)
+        }
+        if (plan.allocationsToInsert.isNotEmpty()) {
+            backupDao.insertAllocations(plan.allocationsToInsert)
+        }
     }
 
     private suspend fun executeRename(
@@ -909,7 +490,7 @@ class SingleProfileImporter @Inject constructor(
         val now = System.currentTimeMillis()
         val newProfileId = UUID.randomUUID().toString()
 
-        onProgress(0.35f, "Remapping identifiers for new profile…")
+        onProgress(0.35f, "Remapping identifiers for new profileâ€¦")
 
         val categoryIdMap = validated.customCategoriesOrdered.associate { it.id to UUID.randomUUID().toString() }
         val accountIdMap = validated.accounts.associate { it.id to UUID.randomUUID().toString() }
@@ -952,7 +533,7 @@ class SingleProfileImporter @Inject constructor(
             backupDao.insertRates(ratesToInsert)
         }
 
-        onProgress(0.55f, "Inserting remapped profile records…")
+        onProgress(0.55f, "Inserting remapped profile recordsâ€¦")
         for (cat in validated.customCategoriesOrdered) {
             val newCatId = requireNotNull(categoryIdMap[cat.id])
             val remappedParentId = cat.parentCategoryId?.let { categoryIdMap[it] ?: it }
@@ -1030,7 +611,7 @@ class SingleProfileImporter @Inject constructor(
             backupDao.insertAllocations(remappedAllocs)
         }
 
-        onProgress(0.85f, "Verifying new profile reconciliation…")
+        onProgress(0.85f, "Verifying new profile reconciliationâ€¦")
         recomputeAndVerifyProfileBalances(newProfileId)
 
         return ProfileImportResult(
@@ -1071,21 +652,6 @@ class SingleProfileImporter @Inject constructor(
         }
     }
 
-    internal fun accountsEqualForMerge(existing: AccountEntity, incoming: AccountEntity): Boolean {
-        return existing.id == incoming.id &&
-            existing.profileId == incoming.profileId &&
-            existing.name == incoming.name &&
-            existing.type == incoming.type &&
-            existing.currencyCode == incoming.currencyCode &&
-            existing.initialBalanceMinorUnits == incoming.initialBalanceMinorUnits &&
-            existing.isArchived == incoming.isArchived &&
-            existing.createdAtEpochMs == incoming.createdAtEpochMs &&
-            existing.openingBalanceDateEpochMs == incoming.openingBalanceDateEpochMs &&
-            existing.description == incoming.description &&
-            existing.iconIdentifier == incoming.iconIdentifier &&
-            existing.colorIdentifier == incoming.colorIdentifier
-    }
-
     private fun queryOpenableSize(uri: Uri): Long? {
         return runCatching {
             context.contentResolver.query(
@@ -1105,8 +671,23 @@ class SingleProfileImporter @Inject constructor(
         }.getOrNull()
     }
 
-    private companion object {
-        const val MIN_FREE_SPACE_BUFFER_BYTES = 16L * 1024L * 1024L
+    internal companion object {
+        private const val MIN_FREE_SPACE_BUFFER_BYTES = 16L * 1024L * 1024L
         const val MAX_DIAGNOSTIC_SAMPLES = 5
+
+        internal fun accountsEqualForMerge(existing: AccountEntity, incoming: AccountEntity): Boolean {
+            return existing.id == incoming.id &&
+                existing.profileId == incoming.profileId &&
+                existing.name == incoming.name &&
+                existing.type == incoming.type &&
+                existing.currencyCode == incoming.currencyCode &&
+                existing.initialBalanceMinorUnits == incoming.initialBalanceMinorUnits &&
+                existing.isArchived == incoming.isArchived &&
+                existing.createdAtEpochMs == incoming.createdAtEpochMs &&
+                existing.openingBalanceDateEpochMs == incoming.openingBalanceDateEpochMs &&
+                existing.description == incoming.description &&
+                existing.iconIdentifier == incoming.iconIdentifier &&
+                existing.colorIdentifier == incoming.colorIdentifier
+        }
     }
 }

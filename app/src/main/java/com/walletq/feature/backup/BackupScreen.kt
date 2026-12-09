@@ -697,13 +697,24 @@ fun BackupScreenContent(
                                 uiState.strategyPlanSummary?.let { plan ->
                                     var showTechnicalDetails by remember(plan) { mutableStateOf(false) }
                                     Spacer(modifier = Modifier.height(Dimensions.spaceSmall))
+                                    if (plan.sourceProfileName != null && plan.targetProfileName != null) {
+                                        Text(
+                                            text = "Source: ${plan.sourceProfileName} (${plan.sourceProfileType}) → Target: ${plan.targetProfileName} (${plan.targetProfileType})",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.Medium,
+                                            color = tokens.primaryText
+                                        )
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                    }
                                     Text(
                                         text = buildString {
                                             append("Insert: ${plan.recordsToInsert}")
-                                            if (plan.recordsToSkip > 0) append(" • Skip identical: ${plan.recordsToSkip}")
+                                            if (plan.matchedCount > 0) append(" • Matched: ${plan.matchedCount}")
+                                            if (plan.remappedCount > 0) append(" • Remapped: ${plan.remappedCount}")
+                                            if (plan.recordsToSkip > 0) append(" • Skip: ${plan.recordsToSkip}")
                                             if (plan.recordsToReplace > 0) append(" • Replace: ${plan.recordsToReplace}")
-                                            if (plan.newIdsToGenerate > 0) append(" • New IDs: ${plan.newIdsToGenerate}")
-                                            if (plan.totalBlockingIssues > 0) append(" • Blocking issues: ${plan.totalBlockingIssues}")
+                                            if (plan.newIdsToGenerate > 0 && plan.remappedCount == 0) append(" • New IDs: ${plan.newIdsToGenerate}")
+                                            if (plan.totalBlockingIssues > 0) append(" • Issues: ${plan.totalBlockingIssues}")
                                         },
                                         style = MaterialTheme.typography.bodySmall,
                                         fontWeight = FontWeight.Medium,
@@ -726,6 +737,8 @@ fun BackupScreenContent(
                                                 color = MaterialTheme.colorScheme.error
                                             )
                                         }
+                                    }
+                                    if (plan.blockingCategories.isNotEmpty() || plan.categoryDecisions.isNotEmpty()) {
                                         TextButton(
                                             onClick = { showTechnicalDetails = !showTechnicalDetails }
                                         ) {
@@ -735,6 +748,28 @@ fun BackupScreenContent(
                                             )
                                         }
                                         if (showTechnicalDetails) {
+                                            if (plan.categoryDecisions.isNotEmpty()) {
+                                                Text(
+                                                    text = "Category Mapping Decisions (${plan.categoryDecisions.size}):",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = tokens.primaryText
+                                                )
+                                                plan.categoryDecisions.take(5).forEach { decision ->
+                                                    Text(
+                                                        text = "  - ${decision.sourceCategoryName} (${decision.transactionType}) → ${decision.resolvedCategoryName} [${decision.status.name}]",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = tokens.secondaryText
+                                                    )
+                                                }
+                                                if (plan.categoryDecisions.size > 5) {
+                                                    Text(
+                                                        text = "  + ${plan.categoryDecisions.size - 5} more category mapping(s) not shown.",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = tokens.secondaryText
+                                                    )
+                                                }
+                                            }
                                             plan.blockingCategories.forEach { catSummary ->
                                                 Text(
                                                     text = "${catSummary.category.label} (${catSummary.count}):",

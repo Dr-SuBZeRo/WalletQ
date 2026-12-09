@@ -559,7 +559,7 @@ class SingleProfileBackupAndImportTest {
     }
 
     @Test
-    fun override_replacesOnlyTarget_preservesOtherProfilesAndSystemCats_andChecksPkCollisions() = runTest {
+    fun override_replacesOnlyTarget_preservesOtherProfilesAndSystemCats_andRemapsCrossProfileCollisions() = runTest {
         store.profiles["prof-a"] = ProfileEntity("prof-a", "Old A", ProfileType.PERSONAL, true, 100L, defaultCurrencyCode = "USD")
         store.accounts["old-acc-a"] = AccountEntity("old-acc-a", "prof-a", "Old Cash", AccountType.CASH, "USD", 500L, 500L, false, 100L)
 
@@ -574,12 +574,20 @@ class SingleProfileBackupAndImportTest {
         assertNotNull(store.accounts["acc-b"]) // Unrelated profile preserved
         assertTrue(store.categories.containsKey("sys-unused")) // System categories preserved
 
-        // Global PK collision: trying to Override prof-b with prof-a payload whose IDs exist in prof-a must fail BEFORE deleting prof-b
+        // Cross-profile PK collision: Overriding prof-b with prof-a payload safely remaps colliding IDs without touching prof-a
         val collisionPlan = importer.analyzeStrategy(prepared, ProfileImportStrategy.OVERRIDE, "prof-b", null)
-        assertFalse(collisionPlan.canConfirm)
+        assertTrue(collisionPlan.canConfirm)
+        assertTrue(collisionPlan.remappedCount > 0)
         val collisionRes = importer.executeImport(prepared, ProfileImportStrategy.OVERRIDE, "prof-b", null) { _, _ -> }
-        assertTrue(collisionRes.isFailure)
-        assertNotNull(store.accounts["acc-b"]) // Unharmed
+        assertTrue(collisionRes.isSuccess)
+        assertNull(store.accounts["acc-b"]) // Old prof-b account replaced
+        assertEquals("prof-a", store.accounts["acc-usd"]?.profileId) // prof-a record untouched
+        val profBAccounts = store.accounts.values.filter { it.profileId == "prof-b" }
+        assertEquals(2, profBAccounts.size)
+        assertTrue(profBAccounts.all { it.id != "acc-usd" && it.id != "acc-eur" })
+        assertEquals("Alex Personal", store.profiles["prof-b"]?.name)
+        assertEquals(ProfileType.PERSONAL, store.profiles["prof-b"]?.type)
+        assertFalse(store.profiles["prof-b"]?.isDefault ?: true)
     }
 
     @Test
@@ -633,7 +641,7 @@ class SingleProfileBackupAndImportTest {
     }
 
     @Test
-    fun sourceProfileIdCollision_andCrossProfileOwnershipConflicts_areCategorizedAndBounded() = runTest {
+    fun sourceProfileIdCollision_andCrossProfileCollisions_safelyRemapIntoTargetProfile() = runTest {
         // Simulate existing "Alex Personal" with deterministic ID "demo-alex-personal"
         // and another target profile "Sarah Personal" ("demo-sarah-personal")
         store.profiles["demo-alex-personal"] = ProfileEntity(
@@ -647,7 +655,7 @@ class SingleProfileBackupAndImportTest {
         store.profiles["demo-sarah-personal"] = ProfileEntity(
             id = "demo-sarah-personal",
             name = "Sarah Personal",
-            type = ProfileType.PERSONAL,
+            type = ProfileType.BUSINESS,
             isDefault = false,
             createdAtEpochMs = 200L,
             defaultCurrencyCode = "USD"
@@ -658,29 +666,112 @@ class SingleProfileBackupAndImportTest {
         }
         val prepared = prepareFromPayload(alexPayload)
         importer.executeImport(prepared, ProfileImportStrategy.OVERRIDE, "demo-alex-personal", null) { _, _ -> }
-
-        // Restore "Alex Personal" name on existing profile while backup is "Alex pari"
         store.profiles["demo-alex-personal"] = store.profiles.getValue("demo-alex-personal").copy(name = "Alex Personal")
 
-        // Attempting to Merge OR Override "Alex pari" (id=demo-alex-personal) into "Sarah Personal"
-        // must detect both SOURCE_PROFILE_COLLISION and OWNERSHIP_CONFLICT, bounded cleanly
+        // Merging "Alex pari" (id=demo-alex-personal) into "Sarah Personal" remaps all colliding IDs cleanly
         val mergePlan = importer.analyzeStrategy(prepared, ProfileImportStrategy.MERGE, "demo-sarah-personal", null)
-        assertFalse(mergePlan.canConfirm)
-        assertTrue(mergePlan.blockingCategories.any { it.category == DiagnosticCategory.SOURCE_PROFILE_COLLISION && it.count == 1 })
-        val ownershipMerge = mergePlan.blockingCategories.first { it.category == DiagnosticCategory.OWNERSHIP_CONFLICT }
-        assertTrue(ownershipMerge.count > 5)
-        assertEquals(5, ownershipMerge.sampleDetails.size)
-        assertEquals(ownershipMerge.count - 5, ownershipMerge.omittedCount)
+        assertTrue(mergePlan.canConfirm)
+        assertTrue(mergePlan.remappedCount > 0)
+        assertEquals("Alex pari", mergePlan.sourceProfileName)
+        assertEquals("Sarah Personal", mergePlan.targetProfileName)
+        val mergeRes = importer.executeImport(prepared, ProfileImportStrategy.MERGE, "demo-sarah-personal", null) { _, _ -> }
+        assertTrue(mergeRes.isSuccess)
+        // Target metadata retained on Merge
+        assertEquals("Sarah Personal", store.profiles["demo-sarah-personal"]?.name)
+        assertEquals(ProfileType.BUSINESS, store.profiles["demo-sarah-personal"]?.type)
+        // Source profile "Alex Personal" untouched
+        assertEquals("Alex Personal", store.profiles["demo-alex-personal"]?.name)
+        assertEquals(2, store.accounts.values.count { it.profileId == "demo-sarah-personal" })
+        assertEquals(2, store.accounts.values.count { it.profileId == "demo-alex-personal" })
 
-        val overridePlan = importer.analyzeStrategy(prepared, ProfileImportStrategy.OVERRIDE, "demo-sarah-personal", null)
-        assertFalse(overridePlan.canConfirm)
-        assertTrue(overridePlan.blockingCategories.any { it.category == DiagnosticCategory.SOURCE_PROFILE_COLLISION && it.count == 1 })
-        assertTrue(overridePlan.blockingCategories.any { it.category == DiagnosticCategory.OWNERSHIP_CONFLICT })
-
-        // Targeting the actual matching profile "demo-alex-personal" works cleanly for both Merge and Override
+        // Targeting the actual matching profile "demo-alex-personal" skips identical records idempotently
         val validMerge = importer.analyzeStrategy(prepared, ProfileImportStrategy.MERGE, "demo-alex-personal", null)
         assertTrue(validMerge.canConfirm)
         assertEquals(0, validMerge.recordsToInsert)
         assertTrue(validMerge.recordsToSkip > 0)
+    }
+
+    @Test
+    fun categoryResolution_matchesSameNameAndType_andRejectsIncompatibleTransactionType() = runTest {
+        store.profiles["prof-target"] = ProfileEntity(
+            id = "prof-target",
+            name = "Target",
+            type = ProfileType.PERSONAL,
+            isDefault = false,
+            createdAtEpochMs = 100L,
+            defaultCurrencyCode = "USD"
+        )
+        store.categories["target-cat-utilities"] = CategoryEntity(
+            id = "target-cat-utilities",
+            name = "  utilities ",
+            transactionType = TransactionType.EXPENSE,
+            iconIdentifier = "bolt",
+            colorIdentifier = "blue",
+            profileId = "prof-target",
+            isSystemCategory = false,
+            createdAtEpochMs = 50L
+        )
+        store.categories["target-cat-income-living"] = CategoryEntity(
+            id = "target-cat-income-living",
+            name = "Custom Living",
+            transactionType = TransactionType.INCOME,
+            iconIdentifier = "work",
+            colorIdentifier = "green",
+            profileId = "prof-target",
+            isSystemCategory = false,
+            createdAtEpochMs = 50L
+        )
+
+        val prepared = prepareFromPayload(buildRichProfilePayload("prof-src"))
+        val plan = importer.analyzeStrategy(prepared, ProfileImportStrategy.MERGE, "prof-target", null)
+        assertTrue(plan.canConfirm)
+
+        // "Utilities" (EXPENSE) matched existing target-cat-utilities
+        val utilDecision = plan.categoryDecisions.first { it.sourceCategoryId == "cat-child" }
+        assertEquals(CategoryMappingStatus.MATCHED_EXISTING, utilDecision.status)
+        assertEquals("target-cat-utilities", utilDecision.resolvedCategoryId)
+
+        // "Custom Living" (EXPENSE) must NEVER map onto "Custom Living" (INCOME)
+        val livingDecision = plan.categoryDecisions.first { it.sourceCategoryId == "cat-parent" }
+        assertNotEquals("target-cat-income-living", livingDecision.resolvedCategoryId)
+
+        // Explicit mapping from EXPENSE to INCOME must be rejected
+        val badExplicit = importer.analyzeStrategy(
+            prepared = prepared,
+            strategy = ProfileImportStrategy.MERGE,
+            targetProfileId = "prof-target",
+            newProfileName = null,
+            explicitCategoryMappings = mapOf("cat-parent" to "target-cat-income-living")
+        )
+        assertFalse(badExplicit.canConfirm)
+    }
+
+    @Test
+    fun injectedFailureMidImport_rollsBackEntireMergeAndOverrideAtomically() = runTest {
+        store.profiles["prof-a"] = ProfileEntity("prof-a", "Target A", ProfileType.PERSONAL, true, 100L, defaultCurrencyCode = "USD")
+        store.accounts["existing-acc"] = AccountEntity("existing-acc", "prof-a", "Existing", AccountType.CASH, "USD", 5_000L, 5_000L, false, 100L)
+
+        val failingDao = object : ProfileBackupDao by store {
+            override suspend fun insertTransactions(transactions: List<TransactionEntity>) {
+                throw IllegalStateException("Injected mid-import failure")
+            }
+        }
+        val failingImporter = SingleProfileImporter(
+            context = android.content.ContextWrapper(null),
+            transactionRunner = RollbackTransactionRunner(store),
+            backupDao = failingDao,
+            profileCleanupDao = store
+        )
+
+        val prepared = prepareFromPayload(buildRichProfilePayload("prof-a"))
+        val mergeFail = failingImporter.executeImport(prepared, ProfileImportStrategy.MERGE, "prof-a", null) { _, _ -> }
+        assertTrue(mergeFail.isFailure)
+        assertNull(store.accounts["acc-usd"])
+        assertNotNull(store.accounts["existing-acc"])
+
+        val overrideFail = failingImporter.executeImport(prepared, ProfileImportStrategy.OVERRIDE, "prof-a", null) { _, _ -> }
+        assertTrue(overrideFail.isFailure)
+        assertNotNull(store.accounts["existing-acc"]) // Restored by rollback!
+        assertNull(store.accounts["acc-usd"])
     }
 }

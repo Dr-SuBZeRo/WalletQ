@@ -3,8 +3,8 @@
 **Project:** WalletQ  
 **Developer:** SuBZeRo  
 **Methodology:** Incremental Clean Architecture  
-**Current Checkpoint:** Phase 5B.2 Complete (`v1.0.3` release — Encrypted Complete Application Backup & Restore)  
-**Next Milestone:** Phase 5B.3 (Single-Profile Export/Import with Conflict Resolution)
+**Current Checkpoint:** Phase 5B.6 Complete (Restore Reliability — Merge & Replace Profile; `v1.0.3` baseline)  
+**Next Milestone:** ProGuard / R8 optimization (`isMinifyEnabled = true`) and APK shrinking validation
 
 ---
 
@@ -77,6 +77,15 @@
 - [x] Phase 5A: Backup, WAL snapshot, bounded-memory decryption, recoverable full-restore journal, and conflict-resolution architecture (`docs/PHASE_5A_BACKUP_ARCHITECTURE.md`).
 - [x] Phase 5B.1: Complete Application Backup Export (`BackupCryptoEngine`, `WqPkgContainer`, `BackupRestoreCoordinator`, `CompleteBackupExporter`, `BackupScreen`, SAF `ACTION_CREATE_DOCUMENT`).
 - [x] Phase 5B.2: Complete Application Restore & Startup Recovery (`CompleteBackupRestorer`, `SqliteBackupValidator`, `RestoreJournal`, `RestoreRecoveryCoordinator`, `WalletQApplication` pre-Hilt recovery, friendly authentication errors).
-- [ ] Phase 5B.3: Profile Export/Import with conflict resolution (`Merge`, `Override`, `Rename`).
+- [x] Phase 5B.3: Profile Export/Import with conflict resolution (`Merge`, `Override`, `Rename`) (`SingleProfileExporter`, `SingleProfileImporter`, `ProfileBackupPayload`).
+- [x] Phase 5B.4–5B.5: Unified two-card Backup & Restore experience and restore refinement (`BackupScreen`, `BackupViewModel`, bounded categorized diagnostics).
+- [x] Phase 5B.6: Restore Reliability — Merge & Replace Profile:
+  - Deterministic profile import planning and per-import UUID remapping (`ProfileImportPlanner`, `SingleProfileImporter`) for custom categories, accounts, transactions, ledger entries, budgets, and budget allocations.
+  - Category matching and hierarchy/reference remapping: matches target/system categories by ID or name + `transactionType` + parent hierarchy, rejects incompatible `transactionType` mappings, preserves system categories, and remaps `parentCategoryId`, `transaction.categoryId`, and `budgetAllocation.categoryId`.
+  - Authoritative target profile identity and metadata policy: source profile ID collisions no longer block import; `MERGE` retains target profile metadata while `OVERRIDE` (Replace) adopts source metadata while preserving target `id` and `isDefault`.
+  - Cross-profile ownership isolation: colliding primary keys owned by unrelated profiles are remapped to fresh UUIDs so unrelated profiles and their records remain untouched.
+  - Atomic `TransactionRunner` execution with rollback on failure, derived account balance recomputation from opening balances + ledger entries, and `AccountReconciliationEngine` verification.
+  - Restore preview diagnostics in `BackupScreen` showing source/target profile names & types, `Matched`/`Remapped`/`Insert`/`Skip`/`Replace` counts, and expandable `Category Mapping Decisions`.
+  - Verified via automated unit/build/lint checks (`testDebugUnitTest`, `testReleaseUnitTest`, `compileDebugAndroidTestKotlin`, `assembleDebug`, `assembleRelease`, `lintDebug` — all PASS) and physical-device Merge & Replace testing by the developer.
 - [ ] ProGuard / R8 optimization (`isMinifyEnabled = true`) and APK shrinking validation.
 - [x] Release signing and open-source distribution (`v1.0.0`, `v1.0.1`, `v1.0.2`, `v1.0.3`).
