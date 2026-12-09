@@ -3,8 +3,8 @@
 **Project:** WalletQ  
 **Developer:** SuBZeRo  
 **Methodology:** Incremental Clean Architecture  
-**Current Checkpoint:** Phase 5B.6 Complete (Restore Reliability — Merge & Replace Profile; `v1.0.3` baseline)  
-**Next Milestone:** ProGuard / R8 optimization (`isMinifyEnabled = true`) and APK shrinking validation
+**Current Checkpoint:** Phase 5C Automated Verification Complete (`isMinifyEnabled = true`, `isShrinkResources = true`; physical-device testing pending)  
+**Next Milestone:** Physical-device validation of R8-optimized release APK (`Phase 5C`)
 
 ---
 
@@ -87,5 +87,10 @@
   - Atomic `TransactionRunner` execution with rollback on failure, derived account balance recomputation from opening balances + ledger entries, and `AccountReconciliationEngine` verification.
   - Restore preview diagnostics in `BackupScreen` showing source/target profile names & types, `Matched`/`Remapped`/`Insert`/`Skip`/`Replace` counts, and expandable `Category Mapping Decisions`.
   - Verified via automated unit/build/lint checks (`testDebugUnitTest`, `testReleaseUnitTest`, `compileDebugAndroidTestKotlin`, `assembleDebug`, `assembleRelease`, `lintDebug` — all PASS) and physical-device Merge & Replace testing by the developer.
-- [ ] ProGuard / R8 optimization (`isMinifyEnabled = true`) and APK shrinking validation.
+- [x] Phase 5C: ProGuard / R8 optimization (`isMinifyEnabled = true`, `isShrinkResources = true`) and APK shrinking (automated checks PASS; physical-device testing pending):
+  - **R8 & Resource Shrinking Configuration:** Enabled `isMinifyEnabled = true` and `isShrinkResources = true` in `app/build.gradle.kts` (`release` buildType) using `proguard-android-optimize.txt` + `app/proguard-rules.pro`; debug builds remain untouched.
+  - **Custom ProGuard Rules (`app/proguard-rules.pro`):** Minimal targeted rules preserving `SourceFile,LineNumberTable` (renamed to `SourceFile`) for crash retracing, `RoomDatabase` subclass no-arg `<init>()` for `WalletQDatabase_Impl` instantiation, and `*Annotation*,InnerClasses` for `kotlinx.serialization` models; relies on Room, Hilt, and `kotlinx.serialization` consumer rules.
+  - **Release APK Size:** Baseline `13,497,921` bytes (~12.87 MiB) -> Optimized `2,790,097` bytes (~2.66 MiB) (**79.33% reduction**, saving `10,707,824` bytes).
+  - **Automated Verification:** `testDebugUnitTest`, `testReleaseUnitTest`, `assembleDebug`, `assembleRelease`, and `lintDebug` all **PASS** (sequential `--no-daemon --max-workers=1`).
+  - **Remaining Limitations & Status:** Manual physical-device verification of the R8-optimized release APK is **pending**; `connectedDebugAndroidTest` / emulator tests were not run.
 - [x] Release signing and open-source distribution (`v1.0.0`, `v1.0.1`, `v1.0.2`, `v1.0.3`).
