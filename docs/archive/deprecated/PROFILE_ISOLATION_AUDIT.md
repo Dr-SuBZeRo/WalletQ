@@ -1,3 +1,5 @@
+> **ARCHIVED DOCUMENT:** Historical audit from 1 December 2026 (`8e5d7c4`). All identified fixes are integrated in `v1.0.0+`; durable isolation invariants are maintained in [ARCHITECTURE.md](../../architecture/ARCHITECTURE.md) and [DECISIONS.md](../../project/DECISIONS.md).
+
 # WalletQ — Profile Isolation Audit
 
 **Audit Date:** 2026-12-01  

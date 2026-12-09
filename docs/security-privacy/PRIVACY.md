@@ -50,7 +50,7 @@ WalletQ supports user-initiated complete application backup and restore.
 - A restore operation is destructive to the existing local WalletQ workspace and requires explicit user confirmation.
 - WalletQ does not receive a copy of exported backup files.
 
-Single-profile backup and import is a separate feature under development; consult the [roadmap](ROADMAP.md) for status.
+Single-profile encrypted backup and import (`Create New Profile`, `Merge`, and `Replace`) is also performed locally and user-initiated; see [BACKUP_AND_RESTORE.md](BACKUP_AND_RESTORE.md) and the [roadmap](../project/ROADMAP.md).
 
 ## 6. Android permissions
 
@@ -66,7 +66,7 @@ The project is licensed under Apache License 2.0. Users and reviewers can inspec
 
 ## 8. Contact and security reports
 
-For security-sensitive reports, follow [SECURITY.md](../SECURITY.md). For general questions and feature requests, use the repository issue tracker.
+For security-sensitive reports, follow [SECURITY.md](../../SECURITY.md). For general questions and feature requests, use the repository issue tracker.
 
 ---
 

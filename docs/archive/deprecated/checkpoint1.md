@@ -1,3 +1,5 @@
+> **ARCHIVED DOCUMENT:** Historical snapshot from 29 November 2026 (Room v6, pre-Phase 4B). Superseded by [ARCHITECTURE.md](../../architecture/ARCHITECTURE.md), [DATABASE_SCHEMA.md](../../architecture/DATABASE_SCHEMA.md), and [ROADMAP.md](../../project/ROADMAP.md).
+
 # WalletQ — Checkpoint 1: Full Project Phase & Readiness Audit
 
 **Audit date:** 29 November 2026  

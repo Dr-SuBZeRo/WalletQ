@@ -4,10 +4,10 @@
 **Developer:** SuBZeRo  
 **Package:** `com.walletq`  
 **License:** Apache License 2.0  
-**Current Phase:** Phase 5B.2 — Encrypted Complete Application Backup & Restore  
+**Current Phase:** Phase 6 — Release Engineering & Distribution Readiness (`v1.0.3`, `versionCode = 4`)  
 **Database Schema Version:** 7  
 
-> **Current implementation snapshot (WalletQ v1.0.3):** Independent Personal, Business and Custom profiles; Room schema v7; budget dashboard and offline manual exchange-rate management; complete AES-256-GCM encrypted application backup and recoverable restore are implemented. Single-profile backup/import with Merge, Override and Rename remains in development. See [ROADMAP.md](ROADMAP.md) for milestone status.
+> **Current implementation snapshot (WalletQ v1.0.3):** Independent Personal, Business and Custom profiles; Room schema v7; budget dashboard and offline manual exchange-rate management; complete AES-256-GCM encrypted application backup/restore and single-profile export/import (`Merge`, `Override`, `Rename`); and R8 minification + resource shrinking are implemented. Public release is postponed until 9 March 2027. See [ROADMAP.md](../project/ROADMAP.md) and [BACKUP_AND_RESTORE.md](../security-privacy/BACKUP_AND_RESTORE.md).
 
 ---
 
@@ -208,4 +208,4 @@ The presentation layer connects `TransactionRepository`, `CategoryRepository`, a
    - `DemoDataManager` interface lives in `src/main`.
    - `src/debug`: `DebugDemoDataManager` + Hilt `DemoDataModule` + `DemoDataDeveloperSection` in Settings, generating a deterministic 6-month INR dataset inside an isolated `WalletQ Demo` profile (`walletq-demo-profile`) through `AccountRepository`, `CategoryRepository`, `TransactionRepository` (`LedgerEngine`), and `BudgetRepository`.
    - `src/release`: `NoOpDemoDataManager` + Hilt `DemoDataModule` + empty `DemoDataDeveloperSection` stub; the sample dataset and generator are excluded from release builds.
-   - `ProfileCleanupDao` (`core/database/dao/ProfileCleanupDao.kt`) performs foreign-key-safe scoped deletion strictly for `walletq-demo-profile` without modifying Room schema v6 or user-created profiles.
+   - `ProfileCleanupDao` (`core/database/dao/ProfileCleanupDao.kt`) performs foreign-key-safe scoped deletion strictly for `walletq-demo-profile` without modifying Room schema v7 or user-created profiles.

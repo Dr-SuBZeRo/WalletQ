@@ -3,8 +3,8 @@
 **Application:** WalletQ  
 **Lead Architect:** SuBZeRo  
 **Database File:** `walletq.db`  
-**Current Version:** 6  
-**Export Location:** `app/schemas/com.walletq.core.database.WalletQDatabase/6.json`  
+**Current Version:** 7  
+**Export Location:** `app/schemas/com.walletq.core.database.WalletQDatabase/7.json`  
 
 ---
 

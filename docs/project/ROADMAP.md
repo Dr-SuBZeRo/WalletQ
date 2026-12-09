@@ -3,8 +3,9 @@
 **Project:** WalletQ  
 **Developer:** SuBZeRo  
 **Methodology:** Incremental Clean Architecture  
-**Current Checkpoint:** Phase 5C Automated Verification Complete (`isMinifyEnabled = true`, `isShrinkResources = true`; physical-device testing pending)  
-**Next Milestone:** Physical-device validation of R8-optimized release APK (`Phase 5C`)
+**Current Checkpoint:** Phase 6 Release Engineering & Distribution Readiness Complete (`v1.0.3`, `versionCode = 4`)  
+**Release Schedule:** Public release postponed for 3 months until **9 March 2027** (prioritizing stability, issue resolution, code quality, and documentation)  
+**Next Milestone:** Stability/issue maintenance through 9 March 2027, followed by public store & GitHub release publication
 
 ---
 
@@ -74,7 +75,7 @@
 ---
 
 ## Phase 5: Encrypted Local Backup & Release Preparation — In Progress
-- [x] Phase 5A: Backup, WAL snapshot, bounded-memory decryption, recoverable full-restore journal, and conflict-resolution architecture (`docs/PHASE_5A_BACKUP_ARCHITECTURE.md`).
+- [x] Phase 5A: Backup, WAL snapshot, bounded-memory decryption, recoverable full-restore journal, and conflict-resolution architecture (consolidated into [BACKUP_AND_RESTORE.md](../security-privacy/BACKUP_AND_RESTORE.md)).
 - [x] Phase 5B.1: Complete Application Backup Export (`BackupCryptoEngine`, `WqPkgContainer`, `BackupRestoreCoordinator`, `CompleteBackupExporter`, `BackupScreen`, SAF `ACTION_CREATE_DOCUMENT`).
 - [x] Phase 5B.2: Complete Application Restore & Startup Recovery (`CompleteBackupRestorer`, `SqliteBackupValidator`, `RestoreJournal`, `RestoreRecoveryCoordinator`, `WalletQApplication` pre-Hilt recovery, friendly authentication errors).
 - [x] Phase 5B.3: Profile Export/Import with conflict resolution (`Merge`, `Override`, `Rename`) (`SingleProfileExporter`, `SingleProfileImporter`, `ProfileBackupPayload`).
@@ -87,10 +88,19 @@
   - Atomic `TransactionRunner` execution with rollback on failure, derived account balance recomputation from opening balances + ledger entries, and `AccountReconciliationEngine` verification.
   - Restore preview diagnostics in `BackupScreen` showing source/target profile names & types, `Matched`/`Remapped`/`Insert`/`Skip`/`Replace` counts, and expandable `Category Mapping Decisions`.
   - Verified via automated unit/build/lint checks (`testDebugUnitTest`, `testReleaseUnitTest`, `compileDebugAndroidTestKotlin`, `assembleDebug`, `assembleRelease`, `lintDebug` — all PASS) and physical-device Merge & Replace testing by the developer.
-- [x] Phase 5C: ProGuard / R8 optimization (`isMinifyEnabled = true`, `isShrinkResources = true`) and APK shrinking (automated checks PASS; physical-device testing pending):
+- [x] Phase 5C: ProGuard / R8 optimization (`isMinifyEnabled = true`, `isShrinkResources = true`) and APK shrinking (automated checks PASS; physical-device validation completed by developer):
   - **R8 & Resource Shrinking Configuration:** Enabled `isMinifyEnabled = true` and `isShrinkResources = true` in `app/build.gradle.kts` (`release` buildType) using `proguard-android-optimize.txt` + `app/proguard-rules.pro`; debug builds remain untouched.
   - **Custom ProGuard Rules (`app/proguard-rules.pro`):** Minimal targeted rules preserving `SourceFile,LineNumberTable` (renamed to `SourceFile`) for crash retracing, `RoomDatabase` subclass no-arg `<init>()` for `WalletQDatabase_Impl` instantiation, and `*Annotation*,InnerClasses` for `kotlinx.serialization` models; relies on Room, Hilt, and `kotlinx.serialization` consumer rules.
-  - **Release APK Size:** Baseline `13,497,921` bytes (~12.87 MiB) -> Optimized `2,790,097` bytes (~2.66 MiB) (**79.33% reduction**, saving `10,707,824` bytes).
-  - **Automated Verification:** `testDebugUnitTest`, `testReleaseUnitTest`, `assembleDebug`, `assembleRelease`, and `lintDebug` all **PASS** (sequential `--no-daemon --max-workers=1`).
-  - **Remaining Limitations & Status:** Manual physical-device verification of the R8-optimized release APK is **pending**; `connectedDebugAndroidTest` / emulator tests were not run.
+  - **Release APK Size:** Baseline `13,497,921` bytes (~12.87 MiB) -> Optimized `2,790,099` bytes (~2.66 MiB) (**79.33% reduction**).
+  - **Verification:** `testDebugUnitTest`, `testReleaseUnitTest`, `assembleDebug`, `assembleRelease`, and `lintDebug` all **PASS**; physical-device validation completed by developer.
 - [x] Release signing and open-source distribution (`v1.0.0`, `v1.0.1`, `v1.0.2`, `v1.0.3`).
+
+---
+
+## Phase 6: Release Engineering & Distribution Readiness — Readiness Complete (Publication Pending)
+- [x] **Implementation & Verification Readiness:**
+  - Audited release configuration (`app/build.gradle.kts`, `AndroidManifest.xml`, `data_extraction_rules.xml`, `backup_rules.xml`, `proguard-rules.pro`, `.github/workflows/release.yml`, `LICENSE`, `docs/PRIVACY.md`).
+  - Verified signed release APK (`2,790,099` bytes) and AAB (`5,698,138` bytes) with `apksigner` (v2/v3, cert SHA-256 `a380724be60d9d2cfb2ae92ad316df460c070775dc016bb837afe30296c76fb4`), `aapt2`, and `jarsigner`; all 6 Gradle checks (`testDebugUnitTest`, `testReleaseUnitTest`, `assembleDebug`, `assembleRelease`, `bundleRelease`, `lintDebug`) **PASS**.
+  - Documented signing architecture ([SIGNING.md](../release/SIGNING.md)), release engineering process ([RELEASE_PROCESS.md](../release/RELEASE_PROCESS.md)), and Google Play / F-Droid / GitHub / Obtainium / IzzyOnDroid readiness ([DISTRIBUTION.md](../release/DISTRIBUTION.md)).
+- [ ] **Publication (Postponed Until 9 March 2027 — Pending Developer Approval):**
+  - Store graphics/screenshots, Play Console internal testing upload, F-Droid metadata submission, and tagged release publication are deferred until **9 March 2027** while prioritizing stability, issue resolution, code quality, and documentation. Release configuration and signing credentials remain intact.

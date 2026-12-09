@@ -7,7 +7,7 @@ WalletQ is a free and open-source Android personal finance application. Its prio
 ## Before you start
 
 1. Read the [README](README.md) to understand the product and current feature status.
-2. Review [Architecture](docs/ARCHITECTURE.md), [Financial Rules](docs/FINANCIAL_RULES.md) and the [Roadmap](docs/ROADMAP.md).
+2. Review [Architecture](docs/architecture/ARCHITECTURE.md), [Financial Rules](docs/finance/FINANCIAL_RULES.md), [Development Setup](docs/development/DEVELOPMENT_SETUP.md), and the [Roadmap](docs/project/ROADMAP.md).
 3. Search existing [issues](https://github.com/Dr-SuBZeRo/WalletQ/issues) before opening a new one.
 4. For substantial changes, open an issue first to discuss the proposed approach.
 

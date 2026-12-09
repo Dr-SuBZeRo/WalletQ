@@ -33,7 +33,8 @@
     <a href="#features">Features</a> ·
     <a href="#privacy--data-ownership">Privacy</a> ·
     <a href="#build-from-source">Build from source</a> ·
-    <a href="docs/ROADMAP.md">Roadmap</a> ·
+    <a href="docs/project/ROADMAP.md">Roadmap</a> ·
+    <a href="docs/README.md">Docs</a> ·
     <a href="CONTRIBUTING.md">Contribute</a>
   </p>
 </div>
@@ -97,8 +98,7 @@ For release history and future versions, visit **[GitHub Releases](https://githu
 - Verify a backup before restoring it.
 - Restore profiles, accounts, transactions, ledger records, budgets, exchange rates and portable preferences.
 - Keep backups under your control; WalletQ cannot recover a forgotten backup password.
-
-**In development:** single-profile backup and import with Merge, Override and Rename conflict resolution. See the [roadmap](docs/ROADMAP.md) for current status.
+- Export and import individual profiles with `Create New Profile`, `Merge`, and `Replace` conflict resolution. See [Backup & Restore](docs/security-privacy/BACKUP_AND_RESTORE.md) and the [roadmap](docs/project/ROADMAP.md).
 
 ## App screenshots & feature showcase
 
@@ -140,7 +140,7 @@ WalletQ is built around local data ownership:
 - Complete backups are initiated by the user and exported through Android's Storage Access Framework.
 - The optional update checker contacts the public GitHub Releases API only when you manually request an update check.
 
-Read the [Privacy and Data Ownership Policy](docs/PRIVACY.md).
+Read the [Privacy and Data Ownership Policy](docs/security-privacy/PRIVACY.md).
 
 ## Technology
 
@@ -207,11 +207,11 @@ cd WalletQ
 
 The debug APK is generated at `app/build/outputs/apk/debug/app-debug.apk`.
 
-For production signing and release builds, read [Release Signing](docs/RELEASE_SIGNING.md).
+For full setup details, low-memory Gradle flags, and production signing, read [Development Setup](docs/development/DEVELOPMENT_SETUP.md) and [Signing Architecture](docs/release/SIGNING.md).
 
 ## Project status
 
-WalletQ is actively developed. The latest stable public release is **v1.0.3**. Completed features are distinguished from planned work in the [development roadmap](docs/ROADMAP.md).
+The latest published release is **v1.0.3** (`versionCode = 4`). Public release and store publication are postponed for three months until **9 March 2027** to prioritize stability, issue resolution, code quality, and documentation. See the [development roadmap](docs/project/ROADMAP.md) for details.
 
 | Area | Status |
 |---|---|
@@ -221,21 +221,22 @@ WalletQ is actively developed. The latest stable public release is **v1.0.3**. C
 | Budgets and spending insights | Implemented |
 | Financial reports | Implemented |
 | Offline manual exchange rates | Implemented |
-| Complete encrypted application backup | Implemented |
-| Complete application restore and recovery | Implemented |
-| Single-profile backup and import | In development |
-| R8 / ProGuard release optimisation | Planned |
+| Complete encrypted application backup & restore | Implemented |
+| Single-profile backup and import (`Merge`, `Override`, `Rename`) | Implemented |
+| R8 / ProGuard optimization & resource shrinking | Implemented |
+| Public store publication (Google Play, F-Droid) | Postponed until 9 March 2027 |
 
 ## Documentation
 
-- [Development roadmap](docs/ROADMAP.md)
-- [Architecture](docs/ARCHITECTURE.md)
-- [Financial rules](docs/FINANCIAL_RULES.md)
-- [Privacy policy](docs/PRIVACY.md)
-- [Implementation checklist](docs/IMPLEMENTATION_CHECKLIST.md)
-- [Release signing guide](docs/RELEASE_SIGNING.md)
-- [Contributing guidelines](CONTRIBUTING.md)
-- [Security policy](SECURITY.md)
+Browse the full [Documentation Index](docs/README.md):
+
+- [Architecture](docs/architecture/ARCHITECTURE.md) & [Database Schema (Room v7)](docs/architecture/DATABASE_SCHEMA.md)
+- [Financial Rules & Ledger](docs/finance/FINANCIAL_RULES.md)
+- [Privacy Policy](docs/security-privacy/PRIVACY.md) & [Backup & Restore Specification](docs/security-privacy/BACKUP_AND_RESTORE.md)
+- [Development Setup](docs/development/DEVELOPMENT_SETUP.md) & [Testing Guide](docs/development/TESTING.md)
+- [Release Process](docs/release/RELEASE_PROCESS.md), [Signing](docs/release/SIGNING.md) & [Distribution Readiness](docs/release/DISTRIBUTION.md)
+- [Roadmap](docs/project/ROADMAP.md) & [Decisions](docs/project/DECISIONS.md)
+- [Contributing Guidelines](CONTRIBUTING.md) & [Security Policy](SECURITY.md)
 
 ## Contributing
 
