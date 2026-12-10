@@ -39,5 +39,6 @@ data class CategoryEntity(
     val profileId: String? = null,
     val isSystemCategory: Boolean = false,
     val isArchived: Boolean = false,
-    val createdAtEpochMs: Long
+    val createdAtEpochMs: Long,
+    val sortOrder: Int = 0
 )

@@ -607,18 +607,20 @@ class SingleProfileBackupAndImportTest {
         assertEquals("Imported Copy", newProfile?.name)
         assertFalse(newProfile?.isDefault ?: true)
 
-        // All owned records remapped & independent
+        // All owned records remapped & independent (including materialized v7/v8 system starter categories)
         val newCats = store.categories.values.filter { it.profileId == newProfileId }
-        assertEquals(2, newCats.size)
+        assertEquals(3, newCats.size)
         val child = newCats.first { it.name == "Utilities" }
         val parent = newCats.first { it.name == "Custom Living" }
+        val materializedFood = newCats.first { it.name == "Food" }
+        assertFalse(materializedFood.isSystemCategory)
         assertEquals(parent.id, child.parentCategoryId)
 
-        // System category ID retained
+        // System category materialized to new profile's editable category
         val newTxs = store.transactions.values.filter { it.profileId == newProfileId }
         val coffeeOrig = newTxs.first { it.description == "Coffee" }
         val coffeeRev = newTxs.first { it.description == "Reversal: Coffee" }
-        assertEquals("sys-food", coffeeOrig.categoryId)
+        assertEquals(materializedFood.id, coffeeOrig.categoryId)
         assertEquals(coffeeRev.id, coffeeOrig.reversalTransactionId)
         assertEquals(coffeeOrig.id, coffeeRev.originalTransactionId)
 

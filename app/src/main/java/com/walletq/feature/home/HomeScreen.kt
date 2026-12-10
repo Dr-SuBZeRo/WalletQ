@@ -40,6 +40,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -87,6 +89,10 @@ import com.walletq.core.model.TransactionStatus
 import com.walletq.core.model.TransactionType
 import com.walletq.feature.accounts.components.AccountVisuals
 import com.walletq.feature.activity.categoryIconFor
+import com.walletq.feature.activity.TransactionViewModel
+import com.walletq.feature.activity.components.TransactionDetailsSheet
+import com.walletq.feature.activity.components.AddTransactionSheet
+import com.walletq.feature.activity.components.TransferSheet
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -96,6 +102,7 @@ fun HomeScreen(
     onOpenDrawer: () -> Unit = {},
     onNavigateToAccounts: () -> Unit,
     onNavigateToActivity: () -> Unit,
+    onOpenTransaction: (String) -> Unit = {},
     onNavigateToBudgets: () -> Unit,
     onQuickExpense: () -> Unit,
     onQuickIncome: () -> Unit,
@@ -105,15 +112,28 @@ fun HomeScreen(
     viewModel: HomeViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val transactionViewModel: TransactionViewModel = hiltViewModel()
+    val transactionState by transactionViewModel.uiState.collectAsStateWithLifecycle()
+    val transactionForm by transactionViewModel.transactionFormState.collectAsStateWithLifecycle()
+    val transferForm by transactionViewModel.transferFormState.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(transactionState.snackbarMessage) {
+        val message = transactionState.snackbarMessage ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(message)
+        transactionViewModel.clearSnackbarMessage()
+    }
 
     HomeScreenContent(
         uiState = uiState,
+        snackbarHostState = snackbarHostState,
         onOpenDrawer = onOpenDrawer,
         onPreviousMonth = viewModel::onPreviousMonth,
         onNextMonth = viewModel::onNextMonth,
         onToggleAmountVisibility = viewModel::onToggleAmountVisibility,
         onNavigateToAccounts = onNavigateToAccounts,
         onNavigateToActivity = onNavigateToActivity,
+        onOpenTransaction = transactionViewModel::openTransactionDetails,
         onNavigateToBudgets = onNavigateToBudgets,
         onQuickExpense = onQuickExpense,
         onQuickIncome = onQuickIncome,
@@ -121,17 +141,68 @@ fun HomeScreen(
         onQuickAddAccount = onQuickAddAccount,
         modifier = modifier
     )
+
+    if (transactionState.activeSheet == com.walletq.feature.activity.ActiveActivitySheet.DETAILS) transactionState.selectedTransaction?.let { transaction ->
+        val parent = transaction.originalTransactionId?.let { transactionState.transactions.firstOrNull { tx -> tx.id == it } }
+        TransactionDetailsSheet(
+            transaction = transaction,
+            accountsById = transactionState.accountsById,
+            categoriesById = transactionState.categoriesById,
+            ledgerEntries = transactionState.selectedTransactionLedgerEntries,
+            isCompensatingReversal = parent?.reversalTransactionId == transaction.id,
+            isReversing = transactionState.isReversing,
+            onDismiss = transactionViewModel::dismissSheet,
+            onConfirmReversal = transactionViewModel::reverseSelectedTransaction,
+            onConfirmDelete = transactionViewModel::deleteSelectedTransaction,
+            onEditClick = { transactionViewModel.openEditTransaction(transaction) }
+        )
+    }
+    if (transactionState.activeSheet == com.walletq.feature.activity.ActiveActivitySheet.ADD_TRANSACTION) {
+        val selectedAccount = transactionForm.selectedAccountId?.let { transactionState.accountsById[it] }
+        AddTransactionSheet(
+            formState = transactionForm,
+            accounts = transactionState.accounts,
+            filteredCategories = transactionState.categories.filter {
+                it.transactionType == transactionForm.transactionType && transactionViewModel.isCategoryValidForAccount(it, selectedAccount)
+            },
+            onDismiss = transactionViewModel::dismissSheet,
+            onTypeChanged = transactionViewModel::onFormTypeChanged,
+            onAccountSelected = transactionViewModel::onFormAccountSelected,
+            onAmountChanged = transactionViewModel::onFormAmountChanged,
+            onCategorySelected = transactionViewModel::onFormCategorySelected,
+            onDateSelected = transactionViewModel::onFormDateSelected,
+            onDescriptionChanged = transactionViewModel::onFormDescriptionChanged,
+            onNotesChanged = transactionViewModel::onFormNotesChanged,
+            onSubmit = transactionViewModel::submitIncomeOrExpense
+        )
+    }
+    if (transactionState.activeSheet == com.walletq.feature.activity.ActiveActivitySheet.TRANSFER) {
+        TransferSheet(
+            formState = transferForm,
+            accounts = transactionState.accounts,
+            onDismiss = transactionViewModel::dismissSheet,
+            onSourceAccountSelected = transactionViewModel::onTransferSourceAccountSelected,
+            onDestinationAccountSelected = transactionViewModel::onTransferDestinationAccountSelected,
+            onAmountChanged = transactionViewModel::onTransferAmountChanged,
+            onExchangeRateChanged = transactionViewModel::onTransferExchangeRateChanged,
+            onDateSelected = transactionViewModel::onTransferDateSelected,
+            onNotesChanged = transactionViewModel::onTransferNotesChanged,
+            onSubmit = transactionViewModel::submitTransfer
+        )
+    }
 }
 
 @Composable
 fun HomeScreenContent(
     uiState: HomeUiState,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     onOpenDrawer: () -> Unit = {},
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
     onToggleAmountVisibility: () -> Unit,
     onNavigateToAccounts: () -> Unit,
     onNavigateToActivity: () -> Unit,
+    onOpenTransaction: (String) -> Unit = {},
     onNavigateToBudgets: () -> Unit,
     onQuickExpense: () -> Unit,
     onQuickIncome: () -> Unit,
@@ -148,6 +219,7 @@ fun HomeScreenContent(
 
     Scaffold(
         containerColor = tokens.background,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         modifier = modifier.fillMaxSize()
     ) { innerPadding ->
@@ -285,7 +357,7 @@ fun HomeScreenContent(
                                     categoryName = tx.categoryId?.let { uiState.categoriesById[it]?.name },
                                     categoryIconId = tx.categoryId?.let { uiState.categoriesById[it]?.iconIdentifier },
                                     isHidden = uiState.isAmountsHidden,
-                                    onClick = onNavigateToActivity
+                                    onClick = { onOpenTransaction(tx.id) }
                                 )
                             }
                         }
@@ -372,18 +444,6 @@ private fun HomeHeader(
                         }
                     }
                 }
-                Spacer(modifier = Modifier.width(Dimensions.spaceXSmall))
-                IconButton(onClick = onToggleAmountVisibility) {
-                    Icon(
-                        imageVector = if (uiState.isAmountsHidden) {
-                            Icons.Outlined.VisibilityOff
-                        } else {
-                            Icons.Outlined.Visibility
-                        },
-                        contentDescription = if (uiState.isAmountsHidden) "Show amounts" else "Hide amounts",
-                        tint = tokens.secondaryText
-                    )
-                }
             }
         }
     }
@@ -415,7 +475,6 @@ private fun NetWorthHeroCard(
                     )
                 )
             )
-            .clickable(onClick = onToggleAmountVisibility)
     ) {
         Column(
             modifier = Modifier.padding(Dimensions.spaceMedium),
@@ -431,10 +490,13 @@ private fun NetWorthHeroCard(
                     style = MaterialTheme.typography.labelLarge,
                     color = Color(0xFFB7C5E3)
                 )
-                WalletQStatusBadge(
-                    text = uiState.profileName,
-                    tone = WalletQStatusTone.INFO
-                )
+                IconButton(onClick = onToggleAmountVisibility) {
+                    Icon(
+                        imageVector = if (uiState.isAmountsHidden) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                        contentDescription = if (uiState.isAmountsHidden) "Show amounts" else "Hide amounts",
+                        tint = Color.White
+                    )
+                }
             }
 
             AnimatedContent(

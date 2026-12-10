@@ -129,7 +129,8 @@ data class PortableCategoryDto(
     val profileId: String? = null,
     val isSystemCategory: Boolean = false,
     val isArchived: Boolean = false,
-    val createdAtEpochMs: Long
+    val createdAtEpochMs: Long,
+    val sortOrder: Int = 0
 ) {
     fun toEntity(): CategoryEntity {
         val parsedType = runCatching { TransactionType.valueOf(transactionType) }.getOrElse {
@@ -145,7 +146,8 @@ data class PortableCategoryDto(
             profileId = profileId,
             isSystemCategory = isSystemCategory,
             isArchived = isArchived,
-            createdAtEpochMs = createdAtEpochMs
+            createdAtEpochMs = createdAtEpochMs,
+            sortOrder = sortOrder
         )
     }
 
@@ -160,7 +162,8 @@ data class PortableCategoryDto(
             profileId = entity.profileId,
             isSystemCategory = entity.isSystemCategory,
             isArchived = entity.isArchived,
-            createdAtEpochMs = entity.createdAtEpochMs
+            createdAtEpochMs = entity.createdAtEpochMs,
+            sortOrder = entity.sortOrder
         )
     }
 }
@@ -179,7 +182,8 @@ data class PortableAccountDto(
     val openingBalanceDateEpochMs: Long = createdAtEpochMs,
     val description: String? = null,
     val iconIdentifier: String? = null,
-    val colorIdentifier: String? = null
+    val colorIdentifier: String? = null,
+    val sortOrder: Int = 0
 ) {
     fun toEntity(): AccountEntity {
         val parsedType = runCatching { AccountType.valueOf(type) }.getOrElse {
@@ -198,7 +202,8 @@ data class PortableAccountDto(
             openingBalanceDateEpochMs = openingBalanceDateEpochMs,
             description = description,
             iconIdentifier = iconIdentifier,
-            colorIdentifier = colorIdentifier
+            colorIdentifier = colorIdentifier,
+            sortOrder = sortOrder
         )
     }
 
@@ -216,7 +221,8 @@ data class PortableAccountDto(
             openingBalanceDateEpochMs = entity.openingBalanceDateEpochMs,
             description = entity.description,
             iconIdentifier = entity.iconIdentifier,
-            colorIdentifier = entity.colorIdentifier
+            colorIdentifier = entity.colorIdentifier,
+            sortOrder = entity.sortOrder
         )
     }
 }

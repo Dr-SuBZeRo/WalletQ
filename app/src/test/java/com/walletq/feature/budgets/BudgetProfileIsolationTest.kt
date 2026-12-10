@@ -87,6 +87,11 @@ class BudgetProfileIsolationTest {
             allocations.value = allocations.value - budgetId
         }
 
+        override suspend fun deleteBudget(budgetId: String) {
+            allocations.value = allocations.value - budgetId
+            budgets.value = budgets.value - budgetId
+        }
+
         override fun observeAllBudgetsWithAllocations(): Flow<List<BudgetWithAllocations>> =
             budgets.map { map ->
                 map.values.map { b -> BudgetWithAllocations(b, allocations.value[b.id].orEmpty()) }
@@ -243,6 +248,9 @@ class BudgetProfileIsolationTest {
         categoryDao = InMemoryCategoryDao(
             listOf(
                 CategoryEntity("sys-groceries", "Groceries", TransactionType.EXPENSE, "cart", "#4CAF50", parentCategoryId = null, profileId = null, isSystemCategory = true, isArchived = false, createdAtEpochMs = 1000L),
+                CategoryEntity("alex-groceries", "Groceries", TransactionType.EXPENSE, "cart", "#4CAF50", parentCategoryId = null, profileId = "alex-personal", isSystemCategory = false, isArchived = false, createdAtEpochMs = 1000L),
+                CategoryEntity("sarah-groceries", "Groceries", TransactionType.EXPENSE, "cart", "#4CAF50", parentCategoryId = null, profileId = "sarah-personal", isSystemCategory = false, isArchived = false, createdAtEpochMs = 1000L),
+                CategoryEntity("ss-groceries", "Groceries", TransactionType.EXPENSE, "cart", "#4CAF50", parentCategoryId = null, profileId = "ss-medical", isSystemCategory = false, isArchived = false, createdAtEpochMs = 1000L),
                 CategoryEntity("sys-income", "Salary", TransactionType.INCOME, "cash", "#2196F3", parentCategoryId = null, profileId = null, isSystemCategory = true, isArchived = false, createdAtEpochMs = 1000L),
                 CategoryEntity("alex-gym", "Alex Gym", TransactionType.EXPENSE, "fitness", "#FF9800", parentCategoryId = null, profileId = "alex-personal", isSystemCategory = false, isArchived = false, createdAtEpochMs = 1000L),
                 CategoryEntity("alex-archived", "Alex Old Hobby", TransactionType.EXPENSE, "star", "#9E9E9E", parentCategoryId = null, profileId = "alex-personal", isSystemCategory = false, isArchived = true, createdAtEpochMs = 1000L),
@@ -283,23 +291,24 @@ class BudgetProfileIsolationTest {
             viewModel.uiState.collect()
         }
 
-        // Alex Personal: sees system expense + alex-gym; never sarah-salon, ss-pharma, sys-income, or alex-archived
-        assertEquals(listOf("sys-groceries", "alex-gym"), viewModel.uiState.value.expenseCategories.map { it.id })
+        // Alex Personal: sees profile-owned expense + alex-gym; never system template, sarah-salon, ss-pharma, or alex-archived
+        assertEquals(listOf("alex-groceries", "alex-gym"), viewModel.uiState.value.expenseCategories.map { it.id })
         assertTrue(viewModel.uiState.value.categoriesById.containsKey("alex-archived"))
+        assertFalse(viewModel.uiState.value.categoriesById.containsKey("sys-groceries"))
         assertFalse(viewModel.uiState.value.categoriesById.containsKey("sarah-salon"))
         assertFalse(viewModel.uiState.value.categoriesById.containsKey("ss-pharma"))
 
         // Switch to Sarah Personal
         preferencesRepo.setActiveProfileId("sarah-personal")
         assertEquals("sarah-personal", viewModel.uiState.value.activeProfileId)
-        assertEquals(listOf("sys-groceries", "sarah-salon"), viewModel.uiState.value.expenseCategories.map { it.id })
+        assertEquals(listOf("sarah-groceries", "sarah-salon"), viewModel.uiState.value.expenseCategories.map { it.id })
         assertFalse(viewModel.uiState.value.categoriesById.containsKey("alex-gym"))
         assertFalse(viewModel.uiState.value.categoriesById.containsKey("ss-pharma"))
 
         // Switch to SS Medical
         preferencesRepo.setActiveProfileId("ss-medical")
         assertEquals("ss-medical", viewModel.uiState.value.activeProfileId)
-        assertEquals(listOf("sys-groceries", "ss-pharma"), viewModel.uiState.value.expenseCategories.map { it.id })
+        assertEquals(listOf("ss-groceries", "ss-pharma"), viewModel.uiState.value.expenseCategories.map { it.id })
         assertFalse(viewModel.uiState.value.categoriesById.containsKey("alex-gym"))
         assertFalse(viewModel.uiState.value.categoriesById.containsKey("sarah-salon"))
 
@@ -314,7 +323,7 @@ class BudgetProfileIsolationTest {
         }
 
         assertEquals("alex-personal", viewModel.uiState.value.activeProfileId)
-        assertEquals(listOf("sys-groceries", "alex-gym"), viewModel.uiState.value.expenseCategories.map { it.id })
+        assertEquals(listOf("alex-groceries", "alex-gym"), viewModel.uiState.value.expenseCategories.map { it.id })
 
         job.cancel()
     }

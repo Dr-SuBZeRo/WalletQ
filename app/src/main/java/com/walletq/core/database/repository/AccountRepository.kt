@@ -31,6 +31,8 @@ interface AccountRepository {
     suspend fun archiveAccount(accountId: String): Result<Unit>
     suspend fun unarchiveAccount(accountId: String): Result<Unit>
     suspend fun deleteAccount(accountId: String): Result<Unit>
+    suspend fun reorderAccounts(profileId: String, orderedAccountIds: List<String>): Result<Unit> =
+        Result.failure(UnsupportedOperationException("Custom account ordering is not supported."))
     suspend fun calculateLedgerBalance(accountId: String): Long
     suspend fun reconcileAccount(accountId: String): Result<AccountReconciliationReport>
     fun observeAccountReconciliation(accountId: String): Flow<AccountReconciliationReport?>

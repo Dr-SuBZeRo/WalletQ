@@ -104,3 +104,9 @@
   - Documented signing architecture ([SIGNING.md](../release/SIGNING.md)), release engineering process ([RELEASE_PROCESS.md](../release/RELEASE_PROCESS.md)), and Google Play / F-Droid / GitHub / Obtainium / IzzyOnDroid readiness ([DISTRIBUTION.md](../release/DISTRIBUTION.md)).
 - [ ] **Publication (Postponed Until 9 March 2027 — Pending Developer Approval):**
   - Store graphics/screenshots, Play Console internal testing upload, F-Droid metadata submission, and tagged release publication are deferred until **9 March 2027** while prioritizing stability, issue resolution, code quality, and documentation. Release configuration and signing credentials remain intact.
+
+### Post-1.0.3 Maintenance & Self-Implementation Stabilization (Uncommitted / Automated Checks PASS; Physical-Device Testing Pending)
+- **Room v8–v9 & Category Management (Issue #9):** Added `sortOrder` for categories & accounts (`MIGRATION_7_8`, `MIGRATION_8_9`), profile-owned editable starter categories, `CategoriesScreen` hierarchy/reordering/archival/guarded deletion, unified ViewModel category scoping, and `v7`/`v8` -> `v9` backup starter-category materialization.
+- **Transaction Lifecycle (Issue #13):** Added independent-void guards for reversal/non-posted entries and atomic permanent deletion of correction chains with ledger balance recalculation.
+- **Profile Deletion (Issue #26), Budgets & Reconciliation:** Safe cleanup of empty profiles with nested categories and budgets; permanent budget deletion; signed-balance reconciliation (`parseSignedBalance`) supporting negative/zero balances and `imePadding()`.
+- **Keyboard & Home Navigation (Issue #8):** Form sheet `imePadding()`/`verticalScroll` fixes and `HomeScreen` transaction snackbar feedback.

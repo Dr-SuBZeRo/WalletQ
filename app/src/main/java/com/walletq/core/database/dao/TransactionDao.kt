@@ -25,6 +25,12 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE id = :id")
     suspend fun getById(id: String): TransactionEntity?
 
+    @Query("SELECT * FROM transactions WHERE originalTransactionId = :originalId")
+    suspend fun getChildrenOf(originalId: String): List<TransactionEntity>
+
+    @androidx.room.Delete
+    suspend fun delete(transaction: TransactionEntity)
+
     @Query("SELECT * FROM transactions WHERE id = :id")
     fun getTransactionFlow(id: String): Flow<TransactionEntity?>
 

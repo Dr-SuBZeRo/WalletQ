@@ -52,6 +52,7 @@ data class TransactionDateGroup(
 )
 
 data class TransactionFormState(
+    val editingTransactionId: String? = null,
     val transactionType: TransactionType = TransactionType.EXPENSE,
     val amountInput: String = "",
     val selectedAccountId: String? = null,
@@ -64,6 +65,7 @@ data class TransactionFormState(
 )
 
 data class TransferFormState(
+    val editingTransactionId: String? = null,
     val sourceAccountId: String? = null,
     val destinationAccountId: String? = null,
     val sourceAmountInput: String = "",

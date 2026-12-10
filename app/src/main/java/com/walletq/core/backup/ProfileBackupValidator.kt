@@ -43,8 +43,8 @@ object ProfileBackupValidator {
         require(payload.formatVersion == ProfileBackupPayload.FORMAT_VERSION) {
             "Unsupported profile backup format version: ${payload.formatVersion}."
         }
-        require(payload.schemaVersion == BackupCryptoEngine.SCHEMA_VERSION) {
-            "Unsupported Room schema version: ${payload.schemaVersion} (expected ${BackupCryptoEngine.SCHEMA_VERSION})."
+        require(BackupCryptoEngine.isSupportedSchemaVersion(payload.schemaVersion)) {
+            "Unsupported Room schema version: ${payload.schemaVersion} (supported ${BackupCryptoEngine.MIN_SUPPORTED_SCHEMA_VERSION}..${BackupCryptoEngine.SCHEMA_VERSION})."
         }
         require(payload.exportedAtEpochMs > 0L) {
             "Invalid backup export timestamp."

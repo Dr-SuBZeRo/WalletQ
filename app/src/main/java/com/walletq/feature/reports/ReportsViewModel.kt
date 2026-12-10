@@ -156,7 +156,7 @@ class ReportsViewModel @Inject constructor(
 
         val scopedAccounts = allAccounts.filter { it.profileId == profileId }
         val scopedTransactions = allTransactions.filter { it.ownerProfileId == profileId }
-        val scopedCategories = allCategories.filter { it.isSystemCategory || it.profileId == profileId }
+        val scopedCategories = allCategories.filter { !it.isSystemCategory && it.profileId == profileId }
 
         CoreFinancialData(
             transactions = scopedTransactions,

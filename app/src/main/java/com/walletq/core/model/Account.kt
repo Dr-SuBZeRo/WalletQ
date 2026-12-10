@@ -17,5 +17,6 @@ data class Account(
     val openingBalanceDateEpochMs: Long = createdAtEpochMs,
     val description: String? = null,
     val iconIdentifier: String? = null,
-    val colorIdentifier: String? = null
+    val colorIdentifier: String? = null,
+    val sortOrder: Int = 0
 )

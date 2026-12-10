@@ -98,7 +98,7 @@ class TransactionViewModel @Inject constructor(
     ) { transactions, accounts, categories, profileId ->
         val scopedAccounts = accounts.filter { it.profileId == profileId }
         val scopedTransactions = transactions.filter { it.ownerProfileId == profileId }
-        val scopedCategories = categories.filter { it.isSystemCategory || it.profileId == profileId }
+        val scopedCategories = categories.filter { !it.isSystemCategory && it.profileId == profileId }
         CoreDataBundle(
             transactions = scopedTransactions,
             accounts = scopedAccounts,
@@ -271,6 +271,40 @@ class TransactionViewModel @Inject constructor(
         _activeSheet.value = ActiveActivitySheet.DETAILS
     }
 
+    fun openEditTransaction(transaction: Transaction) {
+        if (transaction.status != TransactionStatus.POSTED) return
+        if (transaction.type == TransactionType.TRANSFER) {
+            val details = transaction.transferDetails ?: return
+            val source = uiState.value.accountsById[transaction.accountId] ?: return
+            val destination = uiState.value.accountsById[details.destinationAccountId] ?: return
+            _transferFormState.value = TransferFormState(
+                editingTransactionId = transaction.id,
+                sourceAccountId = source.id,
+                destinationAccountId = destination.id,
+                sourceAmountInput = transaction.amount.toBigDecimal().toPlainString(),
+                exchangeRateInput = details.appliedExchangeRate?.toPlainString().orEmpty(),
+                exchangeRateReferenceId = details.exchangeRateReferenceId,
+                dateEpochMs = transaction.transactionDateEpochMs,
+                notes = transaction.notes.orEmpty(),
+                isCrossCurrency = source.currency.code != destination.currency.code,
+                destinationPreview = details.destinationAmount
+            )
+            _activeSheet.value = ActiveActivitySheet.TRANSFER
+            return
+        }
+        _transactionFormState.value = TransactionFormState(
+            editingTransactionId = transaction.id,
+            transactionType = transaction.type,
+            amountInput = transaction.amount.toBigDecimal().toPlainString(),
+            selectedAccountId = transaction.accountId,
+            selectedCategoryId = transaction.categoryId,
+            dateEpochMs = transaction.transactionDateEpochMs,
+            description = transaction.description,
+            notes = transaction.notes.orEmpty()
+        )
+        _activeSheet.value = ActiveActivitySheet.ADD_TRANSACTION
+    }
+
     fun dismissSheet() {
         _activeSheet.value = ActiveActivitySheet.NONE
         _selectedTransactionId.value = null
@@ -395,13 +429,16 @@ class TransactionViewModel @Inject constructor(
         _transactionFormState.update { it.copy(isSubmitting = true, validationError = null) }
 
         viewModelScope.launch {
-            val result = transactionRepository.recordTransaction(transaction)
+            val result = form.editingTransactionId?.let { originalId ->
+                transactionRepository.replaceTransaction(originalId, transaction, "Edited by user").map { it.replacementTransaction }
+            } ?: transactionRepository.recordTransaction(transaction)
             result.fold(
                 onSuccess = {
                     _transactionFormState.update { it.copy(isSubmitting = false) }
                     _activeSheet.value = ActiveActivitySheet.NONE
-                    val label = if (transaction.type == TransactionType.INCOME) "Income" else "Expense"
-                    _snackbarMessage.value = "$label recorded: ${money.format()}"
+                    _selectedTransactionId.value = null
+                    val label = if (form.editingTransactionId != null) "Transaction updated" else if (transaction.type == TransactionType.INCOME) "Income recorded" else "Expense recorded"
+                    _snackbarMessage.value = "$label: ${money.format()}"
                 },
                 onFailure = { error ->
                     _transactionFormState.update {
@@ -601,11 +638,14 @@ class TransactionViewModel @Inject constructor(
         _transferFormState.update { it.copy(isSubmitting = true, validationError = null) }
 
         viewModelScope.launch {
-            val result = transactionRepository.recordTransaction(transaction)
+            val result = form.editingTransactionId?.let { originalId ->
+                transactionRepository.replaceTransaction(originalId, transaction, "Edited by user").map { it.replacementTransaction }
+            } ?: transactionRepository.recordTransaction(transaction)
             result.fold(
                 onSuccess = {
                     _transferFormState.update { it.copy(isSubmitting = false) }
                     _activeSheet.value = ActiveActivitySheet.NONE
+                    _selectedTransactionId.value = null
                     _snackbarMessage.value = "Transfer completed: ${sourceMoney.format()}"
                 },
                 onFailure = { error ->
@@ -640,6 +680,25 @@ class TransactionViewModel @Inject constructor(
                 onFailure = { error ->
                     _isReversing.value = false
                     _snackbarMessage.value = error.message ?: "Failed to reverse transaction."
+                }
+            )
+        }
+    }
+
+    fun deleteSelectedTransaction() {
+        val tx = uiState.value.selectedTransaction ?: return
+        if (_isReversing.value) return
+        _isReversing.value = true
+        viewModelScope.launch {
+            transactionRepository.deleteTransaction(tx.id).fold(
+                onSuccess = {
+                    _isReversing.value = false
+                    dismissSheet()
+                    _snackbarMessage.value = "Transaction and linked correction history permanently deleted."
+                },
+                onFailure = { error ->
+                    _isReversing.value = false
+                    _snackbarMessage.value = error.message ?: "Failed to permanently delete transaction."
                 }
             )
         }

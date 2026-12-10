@@ -18,7 +18,8 @@ data class Category(
     val profileId: String? = null,
     val isSystemCategory: Boolean = false,
     val isArchived: Boolean = false,
-    val createdAtEpochMs: Long = System.currentTimeMillis()
+    val createdAtEpochMs: Long = System.currentTimeMillis(),
+    val sortOrder: Int = 0
 ) {
     companion object {
         // Predefined System Categories
@@ -34,6 +35,17 @@ data class Category(
             Category("cat-shopping", "Shopping", TransactionType.EXPENSE, "shopping_bag", "#00BCD4", isSystemCategory = true),
             Category("cat-personal", "Personal Care", TransactionType.EXPENSE, "spa", "#009688", isSystemCategory = true),
             Category("cat-education", "Education", TransactionType.EXPENSE, "school", "#3F51B5", isSystemCategory = true),
+            Category("cat-clothing", "Clothing", TransactionType.EXPENSE, "checkroom", "#673AB7", isSystemCategory = true),
+            Category("cat-travel", "Travel", TransactionType.EXPENSE, "flight", "#03A9F4", isSystemCategory = true),
+            Category("cat-vehicle", "Vehicle & Fuel", TransactionType.EXPENSE, "local_gas_station", "#455A64", isSystemCategory = true),
+            Category("cat-insurance", "Insurance", TransactionType.EXPENSE, "security", "#5C6BC0", isSystemCategory = true),
+            Category("cat-subscriptions", "Subscriptions", TransactionType.EXPENSE, "subscriptions", "#8E24AA", isSystemCategory = true),
+            Category("cat-home", "Home Maintenance", TransactionType.EXPENSE, "construction", "#8D6E63", isSystemCategory = true),
+            Category("cat-family", "Family & Childcare", TransactionType.EXPENSE, "family_restroom", "#EC407A", isSystemCategory = true),
+            Category("cat-pets", "Pets", TransactionType.EXPENSE, "pets", "#7CB342", isSystemCategory = true),
+            Category("cat-taxes", "Taxes", TransactionType.EXPENSE, "receipt_long", "#546E7A", isSystemCategory = true),
+            Category("cat-giving", "Gifts & Donations", TransactionType.EXPENSE, "volunteer_activism", "#D81B60", isSystemCategory = true),
+            Category("cat-debt", "Debt Payments", TransactionType.EXPENSE, "credit_card", "#6D4C41", isSystemCategory = true),
             Category("cat-fees", "Financial & Bank Fees", TransactionType.EXPENSE, "account_balance", "#607D8B", isSystemCategory = true),
             Category("cat-misc-expense", "Other Expense", TransactionType.EXPENSE, "more_horiz", "#9E9E9E", isSystemCategory = true),
 
@@ -41,6 +53,10 @@ data class Category(
             Category("cat-salary", "Salary", TransactionType.INCOME, "work", "#4CAF50", isSystemCategory = true),
             Category("cat-business", "Business & Freelance", TransactionType.INCOME, "business_center", "#2196F3", isSystemCategory = true),
             Category("cat-investments", "Investments & Dividends", TransactionType.INCOME, "trending_up", "#009688", isSystemCategory = true),
+            Category("cat-interest", "Interest", TransactionType.INCOME, "savings", "#00897B", isSystemCategory = true),
+            Category("cat-rental", "Rental Income", TransactionType.INCOME, "home", "#7E57C2", isSystemCategory = true),
+            Category("cat-refunds", "Refunds", TransactionType.INCOME, "currency_exchange", "#26A69A", isSystemCategory = true),
+            Category("cat-benefits", "Pension & Benefits", TransactionType.INCOME, "elderly", "#5C6BC0", isSystemCategory = true),
             Category("cat-gifts", "Gifts & Grants", TransactionType.INCOME, "card_giftcard", "#E91E63", isSystemCategory = true),
             Category("cat-misc-income", "Other Income", TransactionType.INCOME, "savings", "#FF9800", isSystemCategory = true)
         )

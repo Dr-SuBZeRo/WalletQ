@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -58,13 +59,14 @@ fun AddTransactionSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .imePadding()
                 .padding(horizontal = Dimensions.spaceMedium)
                 .padding(bottom = Dimensions.spaceLarge)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(Dimensions.spaceMedium)
         ) {
             Text(
-                text = if (formState.transactionType == TransactionType.INCOME) "Record Income" else "Record Expense",
+                text = if (formState.editingTransactionId != null) "Edit Transaction" else if (formState.transactionType == TransactionType.INCOME) "Record Income" else "Record Expense",
                 style = MaterialTheme.typography.headlineSmall
             )
 
@@ -178,7 +180,7 @@ fun AddTransactionSheet(
                     )
                 } else {
                     Text(
-                        text = if (formState.transactionType == TransactionType.INCOME) "Save Income" else "Save Expense"
+                        text = if (formState.editingTransactionId != null) "Save Changes" else if (formState.transactionType == TransactionType.INCOME) "Save Income" else "Save Expense"
                     )
                 }
             }

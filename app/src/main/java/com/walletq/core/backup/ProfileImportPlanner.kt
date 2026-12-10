@@ -213,19 +213,66 @@ internal object ProfileImportPlanner {
         for (sysCat in validated.systemCategories) {
             val localSys = existingCatsById[sysCat.id]
             if (localSys != null && localSys.isSystemCategory && localSys.transactionType == sysCat.transactionType) {
-                categoryIdMap[sysCat.id] = localSys.id
-                matchedCount++
-                categoryDecisions.add(
-                    CategoryMappingDecision(
-                        sourceCategoryId = sysCat.id,
-                        sourceCategoryName = sysCat.name,
-                        transactionType = sysCat.transactionType,
-                        isSystemCategory = true,
-                        resolvedCategoryId = localSys.id,
-                        resolvedCategoryName = localSys.name,
-                        status = CategoryMappingStatus.MATCHED_EXISTING
+                val targetOwnedMatch = if (isMerge) {
+                    val starterMatch = existingCatsById["starter-$targetProfileId-${sysCat.id}"]
+                        ?.takeIf { !it.isSystemCategory && it.profileId == targetProfileId && it.transactionType == sysCat.transactionType }
+                    starterMatch ?: targetAccessibleCats.filter { candidate ->
+                        !candidate.isSystemCategory &&
+                            candidate.profileId == targetProfileId &&
+                            candidate.transactionType == sysCat.transactionType &&
+                            candidate.name.trim().equals(sysCat.name.trim(), ignoreCase = true)
+                    }.singleOrNull()
+                } else {
+                    null
+                }
+
+                if (targetOwnedMatch != null) {
+                    categoryIdMap[sysCat.id] = targetOwnedMatch.id
+                    matchedCount++
+                    skippedCount++
+                    if (targetOwnedMatch.id != sysCat.id) remappedCount++
+                    categoryDecisions.add(
+                        CategoryMappingDecision(
+                            sourceCategoryId = sysCat.id,
+                            sourceCategoryName = sysCat.name,
+                            transactionType = sysCat.transactionType,
+                            isSystemCategory = true,
+                            resolvedCategoryId = targetOwnedMatch.id,
+                            resolvedCategoryName = targetOwnedMatch.name,
+                            status = CategoryMappingStatus.MATCHED_EXISTING
+                        )
                     )
-                )
+                } else {
+                    // Materialize legacy v7/v8 system starter category as profile-owned in v9
+                    val preferredId = "starter-$targetProfileId-${sysCat.id}"
+                    val colliding = existingCatsById[preferredId]
+                    val resolvedId = if (colliding != null && (isMerge || colliding.profileId != targetProfileId)) {
+                        UUID.randomUUID().toString()
+                    } else {
+                        preferredId
+                    }
+                    categoryIdMap[sysCat.id] = resolvedId
+                    remappedCount++
+                    categoriesToInsert.add(
+                        sysCat.copy(
+                            id = resolvedId,
+                            parentCategoryId = sysCat.parentCategoryId?.let { categoryIdMap[it] ?: it },
+                            profileId = targetProfileId,
+                            isSystemCategory = false
+                        )
+                    )
+                    categoryDecisions.add(
+                        CategoryMappingDecision(
+                            sourceCategoryId = sysCat.id,
+                            sourceCategoryName = sysCat.name,
+                            transactionType = sysCat.transactionType,
+                            isSystemCategory = true,
+                            resolvedCategoryId = resolvedId,
+                            resolvedCategoryName = sysCat.name,
+                            status = CategoryMappingStatus.REMAPPED_NEW_ID
+                        )
+                    )
+                }
             } else {
                 categoryIdMap[sysCat.id] = sysCat.id
                 categoryDecisions.add(

@@ -3,7 +3,9 @@ package com.walletq.core.database.repository
 import com.walletq.core.database.TransactionRunner
 import com.walletq.core.database.dao.AccountDao
 import com.walletq.core.database.dao.CurrencyDao
+import com.walletq.core.database.dao.CategoryDao
 import com.walletq.core.database.dao.ProfileDao
+import com.walletq.core.database.dao.ProfileCleanupDao
 import com.walletq.core.database.dao.TransactionDao
 import com.walletq.core.database.mapper.toDomain
 import com.walletq.core.database.mapper.toEntity
@@ -22,9 +24,11 @@ import javax.inject.Singleton
 class ProfileRepositoryImpl @Inject constructor(
     private val transactionRunner: TransactionRunner,
     private val profileDao: ProfileDao,
+    private val categoryDao: CategoryDao,
     private val currencyDao: CurrencyDao,
     private val accountDao: AccountDao,
     private val transactionDao: TransactionDao,
+    private val profileCleanupDao: ProfileCleanupDao,
     private val preferencesRepository: PreferencesRepository
 ) : ProfileRepository {
 
@@ -94,6 +98,16 @@ class ProfileRepositoryImpl @Inject constructor(
                 updatedAtEpochMs = now
             )
             profileDao.insert(profile.toEntity())
+            val starterCategories = categoryDao.observeAll().first().filter { it.isSystemCategory }
+            val categoryIds = starterCategories.associate { it.id to UUID.randomUUID().toString() }
+            categoryDao.insertAll(starterCategories.map { category ->
+                category.copy(
+                    id = categoryIds.getValue(category.id),
+                    parentCategoryId = category.parentCategoryId?.let { categoryIds[it] ?: it },
+                    profileId = profileId,
+                    isSystemCategory = false
+                )
+            })
             profile
         }
 
@@ -175,6 +189,12 @@ class ProfileRepositoryImpl @Inject constructor(
                     "Cannot delete profile '${existing.name}' because it still owns financial records."
                 )
             }
+
+            // Empty profiles can still own budgets and nested custom categories.
+            // Remove restrictive references before profile-level cascade deletion.
+            profileCleanupDao.deleteBudgetsForProfile(profileId)
+            profileCleanupDao.clearParentCategoriesForProfile(profileId)
+            profileCleanupDao.deleteCustomCategoriesForProfile(profileId)
             profileDao.delete(existing)
 
             val activePrefId = preferencesRepository.userPreferencesFlow.first().activeProfileId

@@ -113,6 +113,15 @@ class BudgetRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun deleteBudget(budgetId: String, requesterProfileId: String): Result<Unit> = runCatching {
+        transactionRunner {
+            val existing = budgetDao.getBudgetWithAllocationsById(budgetId)?.toDomain()
+                ?: throw IllegalArgumentException("Budget '$budgetId' does not exist.")
+            verifyAccessAuthorization(existing, requesterProfileId)
+            budgetDao.deleteBudget(budgetId)
+        }
+    }
+
     private fun verifyAccessAuthorization(
         budget: Budget,
         requesterProfileId: String

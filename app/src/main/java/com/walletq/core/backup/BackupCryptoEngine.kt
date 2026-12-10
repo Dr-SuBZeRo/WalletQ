@@ -60,7 +60,11 @@ object BackupCryptoEngine {
     const val FORMAT_VERSION = 1
     const val BACKUP_MODE_COMPLETE_APP = 1
     const val BACKUP_MODE_SINGLE_PROFILE = 2
-    const val SCHEMA_VERSION = 7
+    const val SCHEMA_VERSION = 9
+    const val MIN_SUPPORTED_SCHEMA_VERSION = 7
+
+    fun isSupportedSchemaVersion(version: Int): Boolean =
+        version in MIN_SUPPORTED_SCHEMA_VERSION..SCHEMA_VERSION
 
     const val SALT_BYTES = 16
     const val IV_BYTES = 12
@@ -266,8 +270,8 @@ object BackupCryptoEngine {
         }
 
         val schemaVersion = buf.get().toInt() and 0xFF
-        require(schemaVersion == SCHEMA_VERSION) {
-            "Unsupported Room schema version: $schemaVersion (expected $SCHEMA_VERSION)."
+        require(isSupportedSchemaVersion(schemaVersion)) {
+            "Unsupported Room schema version: $schemaVersion (supported $MIN_SUPPORTED_SCHEMA_VERSION..$SCHEMA_VERSION)."
         }
 
         val iterations = buf.int

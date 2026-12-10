@@ -101,6 +101,9 @@ class DebugDemoDataManagerTest {
         override suspend fun findByNameInProfile(profileId: String, name: String): AccountEntity? =
             accounts.value.values.find { it.profileId == profileId && it.name.equals(name.trim(), ignoreCase = true) }
         override suspend fun getCount(): Int = accounts.value.size
+        override suspend fun getMaxSortOrder(profileId: String): Int =
+            accounts.value.values.filter { it.profileId == profileId && !it.isArchived }.maxOfOrNull { it.sortOrder } ?: -1
+        override suspend fun setSortOrder(id: String, sortOrder: Int) {}
         override suspend fun updateCurrentBalance(id: String, balance: Long) {
             accounts.value[id]?.let { accounts.value = accounts.value + (id to it.copy(currentBalanceMinorUnits = balance)) }
         }
@@ -136,6 +139,9 @@ class DebugDemoDataManagerTest {
         override suspend fun insertAll(transactions: List<TransactionEntity>) { txs.value = txs.value + transactions.associateBy { it.id } }
         override suspend fun update(transaction: TransactionEntity) { txs.value = txs.value + (transaction.id to transaction) }
         override suspend fun getById(id: String): TransactionEntity? = txs.value[id]
+        override suspend fun getChildrenOf(originalId: String): List<TransactionEntity> =
+            txs.value.values.filter { it.originalTransactionId == originalId }
+        override suspend fun delete(transaction: TransactionEntity) { txs.value = txs.value - transaction.id }
         override fun getTransactionFlow(id: String): Flow<TransactionEntity?> = txs.map { it[id] }
         override fun observeAll(): Flow<List<TransactionEntity>> = txs.map { it.values.toList() }
         override fun observeByAccount(accountId: String): Flow<List<TransactionEntity>> = txs.map { m -> m.values.filter { it.sourceAccountId == accountId || it.destinationAccountId == accountId } }
@@ -159,6 +165,9 @@ class DebugDemoDataManagerTest {
         override fun observeAccountLedger(accountId: String): Flow<List<LedgerEntryEntity>> = entries.map { list -> list.filter { it.accountId == accountId } }
         override suspend fun getEntriesForAccount(accountId: String): List<LedgerEntryEntity> = entries.value.filter { it.accountId == accountId }
         override suspend fun getEntriesForTransaction(transactionId: String): List<LedgerEntryEntity> = entries.value.filter { it.transactionId == transactionId }
+        override suspend fun deleteEntriesForTransaction(transactionId: String) {
+            entries.value = entries.value.filterNot { it.transactionId == transactionId }
+        }
         override fun observeEntriesForTransaction(transactionId: String): Flow<List<LedgerEntryEntity>> = entries.map { list -> list.filter { it.transactionId == transactionId } }
         override suspend fun calculateAccountBalanceDelta(accountId: String): Long = entries.value.filter { it.accountId == accountId }.sumOf { it.signedMinorUnits }
         override suspend fun calculateBalanceDeltaAtTimestamp(accountId: String, timestampEpochMs: Long): Long =
@@ -177,6 +186,10 @@ class DebugDemoDataManagerTest {
         }
         override suspend fun deleteAllocationsForBudget(budgetId: String) {
             allocations.value = allocations.value.filterNot { it.budgetId == budgetId }
+        }
+        override suspend fun deleteBudget(budgetId: String) {
+            allocations.value = allocations.value.filterNot { it.budgetId == budgetId }
+            budgets.value = budgets.value - budgetId
         }
         override fun observeAllBudgetsWithAllocations(): Flow<List<BudgetWithAllocations>> = budgets.map { map ->
             map.values.map { b -> BudgetWithAllocations(b, allocations.value.filter { it.budgetId == b.id }) }

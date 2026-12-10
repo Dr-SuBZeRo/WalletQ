@@ -33,13 +33,16 @@ class DatabaseCallback : RoomDatabase.Callback() {
         // first-launch onboarding creates the user's chosen profile.
 
         // Pre-populate default system categories idempotently
+        val categoryOrder = mutableMapOf<com.walletq.core.model.TransactionType, Int>()
         Category.DEFAULT_CATEGORIES.forEach { category ->
+            val sortOrder = categoryOrder.getOrDefault(category.transactionType, 0)
+            categoryOrder[category.transactionType] = sortOrder + 1
             db.execSQL(
                 """
                 INSERT OR IGNORE INTO categories (
                     id, name, transactionType, iconIdentifier, colorIdentifier,
-                    parentCategoryId, profileId, isSystemCategory, isArchived, createdAtEpochMs
-                ) VALUES (?, ?, ?, ?, ?, NULL, NULL, 1, 0, ?)
+                    parentCategoryId, profileId, isSystemCategory, isArchived, createdAtEpochMs, sortOrder
+                ) VALUES (?, ?, ?, ?, ?, NULL, NULL, 1, 0, ?, ?)
                 """.trimIndent(),
                 arrayOf(
                     category.id,
@@ -47,7 +50,8 @@ class DatabaseCallback : RoomDatabase.Callback() {
                     category.transactionType.name,
                     category.iconIdentifier,
                     category.colorIdentifier,
-                    now
+                    now,
+                    sortOrder
                 )
             )
         }

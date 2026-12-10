@@ -86,6 +86,9 @@ In double-entry ledger bookkeeping, posted financial records are **never silentl
      1. Reverses the original transaction with compensating entries.
      2. Posts the replacement transaction with `originalTransactionId` pointing to the original transaction.
    - Both the error and the correction remain permanently visible in the audit trail.
+3. **Void vs. Permanent Deletion (`TransactionRepositoryImpl`):**
+   - **Void (Reverse):** Only `POSTED` non-reversal transactions can be reversed; compensating reversal entries and already-reversed transactions cannot be independently voided.
+   - **Permanent Deletion:** Removes the entire linked correction graph (root + reversals + replacements) and its `ledger_entries` atomically inside `TransactionRunner`, then recomputes `currentBalanceMinorUnits` for all affected accounts from `initialBalanceMinorUnits + SUM(ledger_entries.signedMinorUnits)`.
 
 ---
 

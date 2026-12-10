@@ -75,7 +75,7 @@ data class PortablePreferencesDto(
 /**
  * Exact WQPKG v1 uncompressed binary container framing for Complete Application Backups:
  * - 12-byte header: "WQPKG\x01" (6B) + version=1 (2B) + entryCount=2 (2B) + compression=0 (1B) + reserved=0 (1B)
- * - Entry 0: "walletq_v7.db" (<= 127 MiB)
+ * - Entry 0: "walletq_v9.db" (legacy v7 and v8 names accepted on import; <= 127 MiB)
  * - Entry 1: "preferences_v1.json" (<= 1 MiB)
  */
 object WqPkgContainer {
@@ -92,7 +92,9 @@ object WqPkgContainer {
     const val CONTAINER_VERSION = 1
     const val ENTRY_COUNT = 2
     const val COMPRESSION_NONE = 0
-    const val ENTRY_DATABASE = "walletq_v7.db"
+    const val ENTRY_DATABASE = "walletq_v9.db"
+    const val LEGACY_ENTRY_DATABASE_V8 = "walletq_v8.db"
+    const val LEGACY_ENTRY_DATABASE_V7 = "walletq_v7.db"
     const val ENTRY_PREFERENCES = "preferences_v1.json"
 
     const val MAX_DB_ENTRY_SIZE = 127L * 1024L * 1024L
@@ -122,7 +124,7 @@ object WqPkgContainer {
             dos.writeByte(COMPRESSION_NONE)
             dos.writeByte(0)
 
-            // Entry 0: walletq_v7.db
+            // Entry 0: current database snapshot
             val dbNameBytes = ENTRY_DATABASE.toByteArray(StandardCharsets.UTF_8)
             dos.writeShort(dbNameBytes.size)
             dos.write(dbNameBytes)
@@ -191,13 +193,16 @@ object WqPkgContainer {
                     dis.readFully(nameBytes)
                     val entryName = nameBytes.toString(StandardCharsets.UTF_8)
                     require(seenNames.add(entryName)) { "Duplicate entry in WQPKG container: $entryName" }
-                    require(entryName == expectedOrder[index]) {
+                    require(
+                        if (index == 0) entryName in setOf(ENTRY_DATABASE, LEGACY_ENTRY_DATABASE_V8, LEGACY_ENTRY_DATABASE_V7)
+                        else entryName == expectedOrder[index]
+                    ) {
                         "Unexpected entry '$entryName' at index $index (expected '${expectedOrder[index]}')."
                     }
 
                     val payloadLen = dis.readLong()
                     when (entryName) {
-                        ENTRY_DATABASE -> {
+                        ENTRY_DATABASE, LEGACY_ENTRY_DATABASE_V8, LEGACY_ENTRY_DATABASE_V7 -> {
                             require(payloadLen in 1L..MAX_DB_ENTRY_SIZE) {
                                 "Database entry length ($payloadLen) is out of bounds."
                             }

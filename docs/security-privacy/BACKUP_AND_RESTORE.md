@@ -13,7 +13,7 @@ WalletQ strictly separates **Complete Application Backup & Restore** from **Sing
 |---|---|---|
 | **Purpose** | Full device migration or disaster recovery of the entire local WalletQ vault. | Portable export/import of one independent profile (`PERSONAL`, `BUSINESS`, `CUSTOM`). |
 | **Backup Mode** | `backupMode = 1` (`WQPKG\x01` binary container) | `backupMode = 2` (`profile_backup_v1.json` UTF-8 JSON) |
-| **Scope** | All 9 Room tables (`walletq_v7.db`) + portable DataStore `UserPreferences` (`preferences_v1.json`). | One `ProfileEntity` + owned accounts, custom categories, transactions, ledger entries, budgets, allocations, plus referenced currency codes & exchange rates. |
+| **Scope** | All 9 Room tables (`walletq_v9.db`; legacy `v7`/`v8` accepted) + portable DataStore `UserPreferences` (`preferences_v1.json`). | One `ProfileEntity` + owned accounts (with `sortOrder`), categories (with `sortOrder`), transactions, ledger entries, budgets, allocations, plus referenced currency codes & exchange rates. |
 | **Restore Mechanism** | Multi-step physical `walletq.db` replacement + DataStore update via `RestoreJournal` and controlled process restart. | Atomic `RoomTransactionRunner` import with `Rename` (Create New), `Merge`, or `Override` (Replace) strategy. |
 
 ---
@@ -48,7 +48,7 @@ Passed in full to `cipher.updateAAD(headerBytes)` and validated **before** KDF e
 - `0..7` (8 B): Magic `"WALLETQ\x01"` (`0x57 41 4C 4C 45 54 51 01`)
 - `8..9` (2 B): `formatVersion` (`uint16 = 1`)
 - `10` (1 B): `backupMode` (`1 = COMPLETE_APP`, `2 = SINGLE_PROFILE`)
-- `11` (1 B): `schemaVersion` (`uint8 = 7`)
+- `11` (1 B): `schemaVersion` (`uint8`; currently `9`, supported `7..9`)
 - `12..15` (4 B): `iterations` (`uint32` big-endian)
 - `16..31` (16 B): PBKDF2 salt
 - `32..43` (12 B): AES-GCM IV
@@ -58,7 +58,7 @@ Passed in full to `cipher.updateAAD(headerBytes)` and validated **before** KDF e
 `CipherInputStream` is **not** used. `BackupCryptoEngine` streams `64 KiB` chunks into `cipher.update(...)` writing provisional plaintext to `noBackupFilesDir/restore_staging/<uuid>.tmp`, and treats `cipher.doFinal()` as the mandatory authentication gate. No SQLite open or JSON parsing occurs before `cipher.doFinal()` succeeds. Authentication failures (`AEADBadTagException` or provider-wrapped `GeneralSecurityException`) map to `BackupAuthenticationException` with a friendly message and immediate staging cleanup.
 
 ### Inner Payload Framing
-- **Complete App (`backupMode = 1`, `WQPKG\x01`):** 12-byte big-endian header (`WQPKG\x01`, `containerVersion = 1`, `entryCount = 2`, `compression = 0`, `reserved = 0`), followed by `walletq_v7.db` (`<= 127 MiB`) and `preferences_v1.json` (`<= 1 MiB`), rejecting duplicate, unknown, out-of-order, truncated, or trailing bytes.
+- **Complete App (`backupMode = 1`, `WQPKG\x01`):** 12-byte big-endian header (`WQPKG\x01`, `containerVersion = 1`, `entryCount = 2`, `compression = 0`, `reserved = 0`), followed by `walletq_v9.db` (legacy `walletq_v8.db` / `walletq_v7.db` accepted on import; `<= 127 MiB`) and `preferences_v1.json` (`<= 1 MiB`), rejecting duplicate, unknown, out-of-order, truncated, or trailing bytes.
 - **Single Profile (`backupMode = 2`, `profile_backup_v1.json`):** UTF-8 JSON with `formatVersion = 1`, `schemaVersion = 7`, `exportedAtEpochMs`, `profile`, `currencies`, `exchangeRates`, `categories`, `accounts`, `transactions`, `ledgerEntries`, `budgets`, `budgetCategoryAllocations`.
 
 ---
@@ -84,7 +84,7 @@ If interrupted at `OLD_STATE_PRESERVED`, `DATABASE_INSTALLED`, or `PREFERENCES_I
 2. **Merge & Replace (`Override`) — `ProfileImportPlanner` (Phase 5B.6):**
    - **Authoritative Target Identity:** The selected target profile is authoritative; a source profile ID already owned by another local profile does not block import. `Merge` retains target metadata; `Override` adopts source metadata while preserving target `id` and `isDefault`.
    - **Deterministic ID Remapping:** Builds per-import UUID mapping tables for custom categories, accounts, transactions, ledger entries, budgets, and budget allocations. Colliding IDs owned by unrelated local profiles are remapped to fresh UUIDs so unrelated profiles are never modified or deleted.
-   - **Category Resolution:** Matches target/system categories by ID or name + `transactionType` + parent hierarchy, rejects incompatible `transactionType` mappings (e.g., `EXPENSE` vs `INCOME`), preserves system categories, and propagates remapped IDs to `parentCategoryId`, `transaction.categoryId`, and `budgetAllocation.categoryId`.
+   - **Category Resolution:** Matches target/system categories by ID or name + `transactionType` + parent hierarchy, rejects incompatible `transactionType` mappings (e.g., `EXPENSE` vs `INCOME`), materializes legacy `v7`/`v8` system starter categories as editable profile-owned categories in `v9`, and propagates remapped IDs to `parentCategoryId`, `transaction.categoryId`, and `budgetAllocation.categoryId`.
    - **Idempotency & Integrity:** Identical records are skipped on `Merge` (using full persisted-field equality rules excluding derived `currentBalanceMinorUnits`). All mutations execute inside `RoomTransactionRunner`, recompute derived account balances from opening balances + ledger entries, and verify `AccountReconciliationEngine`.
 
 ---

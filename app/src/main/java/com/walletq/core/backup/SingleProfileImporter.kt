@@ -492,7 +492,16 @@ class SingleProfileImporter @Inject constructor(
 
         onProgress(0.35f, "Remapping identifiers for new profileâ€¦")
 
-        val categoryIdMap = validated.customCategoriesOrdered.associate { it.id to UUID.randomUUID().toString() }
+        val categoryIdMap = validated.customCategoriesOrdered.associate { it.id to UUID.randomUUID().toString() }.toMutableMap()
+        val systemCategoriesToMaterialize = validated.systemCategories.filter { sysCat ->
+            validated.customCategoriesOrdered.none { custom ->
+                custom.transactionType == sysCat.transactionType &&
+                    custom.name.trim().equals(sysCat.name.trim(), ignoreCase = true)
+            }
+        }
+        systemCategoriesToMaterialize.forEach { sysCat ->
+            categoryIdMap[sysCat.id] = UUID.randomUUID().toString()
+        }
         val accountIdMap = validated.accounts.associate { it.id to UUID.randomUUID().toString() }
         val txIdMap = validated.transactionsOrdered.associate { it.id to UUID.randomUUID().toString() }
         val budgetIdMap = validated.budgets.associate { it.id to UUID.randomUUID().toString() }
@@ -533,7 +542,19 @@ class SingleProfileImporter @Inject constructor(
             backupDao.insertRates(ratesToInsert)
         }
 
-        onProgress(0.55f, "Inserting remapped profile recordsâ€¦")
+        onProgress(0.55f, "Inserting remapped profile records…")
+        for (sysCat in systemCategoriesToMaterialize) {
+            val newCatId = requireNotNull(categoryIdMap[sysCat.id])
+            val remappedParentId = sysCat.parentCategoryId?.let { categoryIdMap[it] ?: it }
+            backupDao.insertCategory(
+                sysCat.copy(
+                    id = newCatId,
+                    parentCategoryId = remappedParentId,
+                    profileId = newProfileId,
+                    isSystemCategory = false
+                )
+            )
+        }
         for (cat in validated.customCategoriesOrdered) {
             val newCatId = requireNotNull(categoryIdMap[cat.id])
             val remappedParentId = cat.parentCategoryId?.let { categoryIdMap[it] ?: it }

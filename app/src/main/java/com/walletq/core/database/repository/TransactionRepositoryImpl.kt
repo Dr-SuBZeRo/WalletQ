@@ -87,8 +87,14 @@ class TransactionRepositoryImpl @Inject constructor(
                 ?: throw IllegalArgumentException("Transaction '$transactionId' does not exist.")
             val originalTransaction = originalEntity.toDomain()
 
+            require(!isCompensatingReversal(originalTransaction)) {
+                "A reversal entry cannot be reversed independently. Reverse the original transaction through its audit history instead."
+            }
             if (originalTransaction.status == TransactionStatus.REVERSED) {
                 throw IllegalStateException("Transaction '$transactionId' is already reversed.")
+            }
+            require(originalTransaction.status == TransactionStatus.POSTED) {
+                "Only posted transactions can be reversed."
             }
 
             val now = System.currentTimeMillis()
@@ -134,6 +140,51 @@ class TransactionRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun deleteTransaction(transactionId: String): Result<Unit> = runCatching {
+        transactionRunner {
+            val selected = transactionDao.getById(transactionId)
+                ?: throw IllegalArgumentException("Transaction '$transactionId' does not exist.")
+
+            // Deleting a corrected entry removes its entire correction chain, including
+            // reversal and replacement transactions, so no audit links are left dangling.
+            var root = selected
+            val ancestors = mutableSetOf<String>()
+            while (root.originalTransactionId != null) {
+                require(ancestors.add(root.id)) { "The transaction correction history contains a cycle." }
+                root = transactionDao.getById(root.originalTransactionId!!)
+                    ?: throw IllegalStateException("The transaction's original correction record is missing.")
+            }
+
+            val deletionOrder = mutableListOf<com.walletq.core.database.entity.TransactionEntity>()
+            val visited = mutableSetOf<String>()
+            suspend fun collectPostOrder(transaction: com.walletq.core.database.entity.TransactionEntity) {
+                if (!visited.add(transaction.id)) return
+                transactionDao.getChildrenOf(transaction.id).forEach { collectPostOrder(it) }
+                deletionOrder += transaction
+            }
+            collectPostOrder(root)
+
+            val affectedAccountIds = linkedSetOf<String>()
+            deletionOrder.forEach { transaction ->
+                affectedAccountIds += transaction.sourceAccountId
+                transaction.destinationAccountId?.let(affectedAccountIds::add)
+                ledgerDao.getEntriesForTransaction(transaction.id).forEach { affectedAccountIds += it.accountId }
+            }
+
+            deletionOrder.forEach { transaction ->
+                ledgerDao.deleteEntriesForTransaction(transaction.id)
+                transactionDao.delete(transaction)
+            }
+
+            affectedAccountIds.forEach { accountId ->
+                accountDao.getById(accountId)?.let { account ->
+                    val balanceDelta = ledgerDao.calculateAccountBalanceDelta(accountId)
+                    accountDao.updateCurrentBalance(accountId, Math.addExact(account.initialBalanceMinorUnits, balanceDelta))
+                }
+            }
+        }
+    }
+
     override suspend fun replaceTransaction(
         originalTransactionId: String,
         replacement: Transaction,
@@ -143,6 +194,10 @@ class TransactionRepositoryImpl @Inject constructor(
             val originalEntity = transactionDao.getById(originalTransactionId)
                 ?: throw IllegalArgumentException("Transaction '$originalTransactionId' does not exist.")
             val originalTransaction = originalEntity.toDomain()
+
+            require(!isCompensatingReversal(originalTransaction)) {
+                "A reversal entry cannot be replaced independently. Select the original transaction instead."
+            }
 
             if (originalTransaction.status == TransactionStatus.REVERSED) {
                 throw IllegalStateException("Cannot replace transaction '$originalTransactionId' because it is already reversed.")
@@ -302,5 +357,11 @@ class TransactionRepositoryImpl @Inject constructor(
                 "Category '${category.name}' does not belong to account profile '${sourceAccount.profileId}'."
             }
         }
+    }
+
+    private suspend fun isCompensatingReversal(transaction: Transaction): Boolean {
+        val originalId = transaction.originalTransactionId ?: return false
+        val parent = transactionDao.getById(originalId)?.toDomain() ?: return false
+        return parent.reversalTransactionId == transaction.id
     }
 }

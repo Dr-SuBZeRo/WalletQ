@@ -69,7 +69,9 @@ import com.walletq.feature.activity.components.TransferSheet
 fun ActivityScreen(
     modifier: Modifier = Modifier,
     initialAction: String? = null,
+    initialTransactionId: String? = null,
     onInitialActionConsumed: () -> Unit = {},
+    onInitialTransactionConsumed: () -> Unit = {},
     onOpenDrawer: () -> Unit = {},
     viewModel: TransactionViewModel = hiltViewModel()
 ) {
@@ -91,6 +93,13 @@ fun ActivityScreen(
                 viewModel.openTransferSheet()
                 onInitialActionConsumed()
             }
+        }
+    }
+
+    LaunchedEffect(initialTransactionId) {
+        initialTransactionId?.let {
+            viewModel.openTransactionDetails(it)
+            onInitialTransactionConsumed()
         }
     }
 
@@ -121,6 +130,7 @@ fun ActivityScreen(
         onOpenAddTransaction = { viewModel.openAddTransactionSheet(TransactionType.EXPENSE) },
         onOpenTransfer = viewModel::openTransferSheet,
         onOpenTransactionDetails = viewModel::openTransactionDetails,
+        onEditTransaction = viewModel::openEditTransaction,
         onDismissSheet = viewModel::dismissSheet,
         onSnackbarShown = viewModel::clearSnackbarMessage,
         onFormTypeChanged = viewModel::onFormTypeChanged,
@@ -139,6 +149,7 @@ fun ActivityScreen(
         onTransferNotesChanged = viewModel::onTransferNotesChanged,
         onSubmitTransfer = viewModel::submitTransfer,
         onConfirmReversal = viewModel::reverseSelectedTransaction,
+        onConfirmDelete = viewModel::deleteSelectedTransaction,
         modifier = modifier
     )
 }
@@ -157,6 +168,7 @@ fun ActivityScreenContent(
     onOpenAddTransaction: () -> Unit,
     onOpenTransfer: () -> Unit,
     onOpenTransactionDetails: (String) -> Unit,
+    onEditTransaction: (com.walletq.core.model.Transaction) -> Unit,
     onDismissSheet: () -> Unit,
     onSnackbarShown: () -> Unit,
     onFormTypeChanged: (TransactionType) -> Unit,
@@ -175,6 +187,7 @@ fun ActivityScreenContent(
     onTransferNotesChanged: (String) -> Unit,
     onSubmitTransfer: () -> Unit,
     onConfirmReversal: (String) -> Unit,
+    onConfirmDelete: () -> Unit = {},
     modifier: Modifier = Modifier,
     onCategoryFilterChanged: (String?) -> Unit = {},
     onOpenDrawer: () -> Unit = {}
@@ -464,9 +477,16 @@ fun ActivityScreenContent(
                     accountsById = uiState.accountsById,
                     categoriesById = uiState.categoriesById,
                     ledgerEntries = uiState.selectedTransactionLedgerEntries,
+                    isCompensatingReversal = uiState.selectedTransaction?.let { selected ->
+                        selected.originalTransactionId?.let { parentId ->
+                            uiState.transactions.firstOrNull { it.id == parentId }?.reversalTransactionId == selected.id
+                        }
+                    } == true,
                     isReversing = uiState.isReversing,
                     onDismiss = onDismissSheet,
-                    onConfirmReversal = { reason -> onConfirmReversal(reason) }
+                    onConfirmReversal = { reason -> onConfirmReversal(reason) },
+                    onConfirmDelete = onConfirmDelete,
+                    onEditClick = { onEditTransaction(selectedTx) }
                 )
             }
         }

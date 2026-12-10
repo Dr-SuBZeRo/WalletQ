@@ -30,6 +30,9 @@ interface BudgetDao {
     @Update
     suspend fun updateBudget(budget: BudgetEntity)
 
+    @Query("DELETE FROM budgets WHERE id = :budgetId")
+    suspend fun deleteBudget(budgetId: String)
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertAllocations(allocations: List<BudgetCategoryAllocationEntity>)
 

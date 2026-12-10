@@ -77,6 +77,7 @@ class AccountRepositoryImpl @Inject constructor(
                 name = trimmedName,
                 currentBalanceMinorUnits = account.initialBalanceMinorUnits,
                 isArchived = false,
+                sortOrder = accountDao.getMaxSortOrder(account.profileId) + 1,
                 description = account.description?.trim()?.ifEmpty { null }
             )
             accountDao.insert(normalizedAccount.toEntity())
@@ -204,6 +205,7 @@ class AccountRepositoryImpl @Inject constructor(
             check(existing.isArchived) {
                 "Account '${existing.name}' is already active."
             }
+            accountDao.setSortOrder(accountId, accountDao.getMaxSortOrder(existing.profileId) + 1)
             accountDao.setArchived(accountId, false)
         }
     }
@@ -222,6 +224,19 @@ class AccountRepositoryImpl @Inject constructor(
             }
 
             accountDao.delete(existing)
+        }
+    }
+
+    override suspend fun reorderAccounts(profileId: String, orderedAccountIds: List<String>): Result<Unit> = runCatching {
+        transactionRunner {
+            val accounts = accountDao.observeAllAccountsFlow().first().filter { it.profileId == profileId && !it.isArchived }
+            require(orderedAccountIds.size == accounts.size && orderedAccountIds.toSet().size == orderedAccountIds.size) {
+                "The account order is out of date. Refresh and try again."
+            }
+            require(orderedAccountIds.toSet() == accounts.map { it.id }.toSet()) {
+                "The account order contains an account from another profile."
+            }
+            orderedAccountIds.forEachIndexed { index, id -> accountDao.setSortOrder(id, index) }
         }
     }
 

@@ -12,6 +12,7 @@ import com.walletq.core.model.UserPreferences
 import com.walletq.feature.accounts.AccountsScreen
 import com.walletq.feature.activity.ActivityScreen
 import com.walletq.feature.backup.BackupScreen
+import com.walletq.feature.categories.CategoriesScreen
 import com.walletq.feature.budgets.BudgetsScreen
 import com.walletq.feature.currency.ExchangeRatesScreen
 import com.walletq.feature.home.HomeScreen
@@ -20,6 +21,7 @@ import com.walletq.feature.profiles.ProfilesScreen
 import com.walletq.feature.reports.ReportsScreen
 
 const val ROUTE_BUDGETS = "budgets"
+const val ROUTE_CATEGORIES = "categories"
 const val ROUTE_BACKUP = "backup"
 const val ROUTE_EXCHANGE_RATES = "exchange_rates"
 const val ROUTE_PROFILES = "profiles"
@@ -31,10 +33,13 @@ fun WalletQNavHost(
     userPreferences: UserPreferences,
     pendingActivityAction: String?,
     onActivityActionConsumed: () -> Unit,
+    pendingTransactionId: String?,
+    onTransactionConsumed: () -> Unit,
     pendingAddAccount: Boolean,
     onAddAccountConsumed: () -> Unit,
     onOpenDrawer: () -> Unit,
     onNavigateToDestination: (TopLevelDestination) -> Unit,
+    onLaunchTransactionDetails: (String) -> Unit,
     onLaunchActivityAction: (String) -> Unit,
     onLaunchAddAccount: () -> Unit,
     onThemeModeChanged: (ThemeMode) -> Unit,
@@ -57,6 +62,7 @@ fun WalletQNavHost(
                 onOpenDrawer = onOpenDrawer,
                 onNavigateToAccounts = { onNavigateToDestination(TopLevelDestination.ACCOUNTS) },
                 onNavigateToActivity = { onNavigateToDestination(TopLevelDestination.ACTIVITY) },
+                onOpenTransaction = onLaunchTransactionDetails,
                 onNavigateToBudgets = { navController.navigate(ROUTE_BUDGETS) },
                 onQuickExpense = { onLaunchActivityAction("EXPENSE") },
                 onQuickIncome = { onLaunchActivityAction("INCOME") },
@@ -67,7 +73,9 @@ fun WalletQNavHost(
         composable(TopLevelDestination.ACTIVITY.route) {
             ActivityScreen(
                 initialAction = pendingActivityAction,
+                initialTransactionId = pendingTransactionId,
                 onInitialActionConsumed = onActivityActionConsumed,
+                onInitialTransactionConsumed = onTransactionConsumed,
                 onOpenDrawer = onOpenDrawer
             )
         }
@@ -98,6 +106,9 @@ fun WalletQNavHost(
         }
         composable(ROUTE_BUDGETS) {
             BudgetsScreen(onBackClick = { navController.popBackStack() })
+        }
+        composable(ROUTE_CATEGORIES) {
+            CategoriesScreen(onBackClick = { navController.popBackStack() })
         }
         composable(ROUTE_BACKUP) {
             BackupScreen(onBackClick = { navController.popBackStack() })

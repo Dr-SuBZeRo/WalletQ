@@ -91,8 +91,8 @@ class BudgetViewModelTest {
 
     private class FakeCategoryRepository : CategoryRepository {
         private val cats = listOf(
-            Category("cat-food", "Food", TransactionType.EXPENSE, "restaurant", "#FF5722", isSystemCategory = true),
-            Category("cat-salary", "Salary", TransactionType.INCOME, "payments", "#4CAF50", isSystemCategory = true)
+            Category("cat-food", "Food", TransactionType.EXPENSE, "restaurant", "#FF5722", profileId = "default-personal", isSystemCategory = false),
+            Category("cat-salary", "Salary", TransactionType.INCOME, "payments", "#4CAF50", profileId = "default-personal", isSystemCategory = false)
         )
         override fun getCategories(): Flow<List<Category>> = flowOf(cats)
         override fun getActiveCategories(): Flow<List<Category>> = flowOf(cats)

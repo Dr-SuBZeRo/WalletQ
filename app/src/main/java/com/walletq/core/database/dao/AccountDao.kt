@@ -47,4 +47,10 @@ interface AccountDao {
 
     @Query("UPDATE accounts SET isArchived = :isArchived WHERE id = :id")
     suspend fun setArchived(id: String, isArchived: Boolean)
+
+    @Query("SELECT COALESCE(MAX(sortOrder), -1) FROM accounts WHERE profileId = :profileId AND isArchived = 0")
+    suspend fun getMaxSortOrder(profileId: String): Int
+
+    @Query("UPDATE accounts SET sortOrder = :sortOrder WHERE id = :id")
+    suspend fun setSortOrder(id: String, sortOrder: Int)
 }

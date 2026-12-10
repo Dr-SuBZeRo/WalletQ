@@ -5,9 +5,9 @@
 **Package:** `com.walletq`  
 **License:** Apache License 2.0  
 **Current Phase:** Phase 6 — Release Engineering & Distribution Readiness (`v1.0.3`, `versionCode = 4`)  
-**Database Schema Version:** 7  
+**Database Schema Version:** 9  
 
-> **Current implementation snapshot (WalletQ v1.0.3):** Independent Personal, Business and Custom profiles; Room schema v7; budget dashboard and offline manual exchange-rate management; complete AES-256-GCM encrypted application backup/restore and single-profile export/import (`Merge`, `Override`, `Rename`); and R8 minification + resource shrinking are implemented. Public release is postponed until 9 March 2027. See [ROADMAP.md](../project/ROADMAP.md) and [BACKUP_AND_RESTORE.md](../security-privacy/BACKUP_AND_RESTORE.md).
+> **Current implementation snapshot (WalletQ v1.0.3):** Independent Personal, Business and Custom profiles; Room schema v9 (`sortOrder` on categories and accounts, profile-owned starter categories); budget dashboard and offline manual exchange-rate management; complete AES-256-GCM encrypted application backup/restore and single-profile export/import (`Merge`, `Override`, `Rename`); transaction voiding and permanent correction-chain deletion; and R8 minification + resource shrinking are implemented. Public release is postponed until 9 March 2027. See [ROADMAP.md](../project/ROADMAP.md) and [BACKUP_AND_RESTORE.md](../security-privacy/BACKUP_AND_RESTORE.md).
 
 ---
 
@@ -108,7 +108,7 @@ The persistence and repository layer connects the pure domain engine to Room:
    - `CategoryRepositoryImpl`: Validates category profile boundaries (system vs profile-scoped), handles archival, and prevents physical deletion of categories referenced by posted transactions.
 
 4. **Schema Migrations:**
-   - `MIGRATION_1_2` through `MIGRATION_6_7`: Non-destructive migrations up to Room Version 7 (`MIGRATION_6_7` migrates legacy household records to independent profiles and drops `households` and `household_members`).
+   - `MIGRATION_1_2` through `MIGRATION_8_9`: Non-destructive migrations up to Room Version 9 (`MIGRATION_6_7` drops household tables; `MIGRATION_7_8` adds `categories.sortOrder`; `MIGRATION_8_9` adds `accounts.sortOrder`, materializes editable profile-owned starter categories, and remaps existing transaction/budget/parent links).
 
 ---
 

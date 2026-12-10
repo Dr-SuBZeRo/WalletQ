@@ -1,10 +1,13 @@
 package com.walletq.core.database
 
 import com.walletq.core.database.dao.AccountDao
+import com.walletq.core.database.dao.CategoryDao
 import com.walletq.core.database.dao.CurrencyDao
 import com.walletq.core.database.dao.ProfileDao
+import com.walletq.core.database.dao.ProfileCleanupDao
 import com.walletq.core.database.dao.TransactionDao
 import com.walletq.core.database.entity.AccountEntity
+import com.walletq.core.database.entity.CategoryEntity
 import com.walletq.core.database.entity.CurrencyEntity
 import com.walletq.core.database.entity.ProfileEntity
 import com.walletq.core.database.entity.TransactionEntity
@@ -72,8 +75,27 @@ class ProfileRepositoryTest {
         override fun observeAccountByIdFlow(id: String): Flow<AccountEntity?> = flowOf(null)
         override suspend fun findByNameInProfile(profileId: String, name: String): AccountEntity? = null
         override suspend fun getCount(): Int = accounts.size
+        override suspend fun getMaxSortOrder(profileId: String): Int =
+            accounts.filter { it.profileId == profileId && !it.isArchived }.maxOfOrNull { it.sortOrder } ?: -1
+        override suspend fun setSortOrder(id: String, sortOrder: Int) {}
         override suspend fun updateCurrentBalance(id: String, balance: Long) {}
         override suspend fun setArchived(id: String, isArchived: Boolean) {}
+    }
+
+    private class FakeCategoryDao : CategoryDao {
+        val categories = mutableListOf<CategoryEntity>()
+        override suspend fun insert(category: CategoryEntity): Long { categories.add(category); return 1L }
+        override suspend fun insertAll(categories: List<CategoryEntity>) { this.categories.addAll(categories) }
+        override suspend fun update(category: CategoryEntity) {}
+        override suspend fun delete(category: CategoryEntity) { categories.removeAll { it.id == category.id } }
+        override suspend fun getById(id: String): CategoryEntity? = categories.find { it.id == id }
+        override fun observeAll(): Flow<List<CategoryEntity>> = flowOf(categories.toList())
+        override fun observeActive(): Flow<List<CategoryEntity>> = flowOf(categories.filter { !it.isArchived })
+        override fun observeByType(type: TransactionType): Flow<List<CategoryEntity>> = flowOf(categories.filter { it.transactionType == type })
+        override fun observeSystemCategories(): Flow<List<CategoryEntity>> = flowOf(categories.filter { it.isSystemCategory })
+        override fun observeByProfile(profileId: String): Flow<List<CategoryEntity>> = flowOf(categories.filter { it.profileId == profileId })
+        override suspend fun setArchived(id: String, isArchived: Boolean) {}
+        override suspend fun getCount(): Int = categories.size
     }
 
     private class FakeTransactionDao : TransactionDao {
@@ -81,6 +103,8 @@ class ProfileRepositoryTest {
         override suspend fun insertAll(transactions: List<TransactionEntity>) {}
         override suspend fun update(transaction: TransactionEntity) {}
         override suspend fun getById(id: String): TransactionEntity? = null
+        override suspend fun getChildrenOf(originalId: String): List<TransactionEntity> = emptyList()
+        override suspend fun delete(transaction: TransactionEntity) {}
         override fun getTransactionFlow(id: String): Flow<TransactionEntity?> = flowOf(null)
         override fun observeAll(): Flow<List<TransactionEntity>> = flowOf(emptyList())
         override fun observeByAccount(accountId: String): Flow<List<TransactionEntity>> = flowOf(emptyList())
@@ -126,9 +150,19 @@ class ProfileRepositoryTest {
         repository = ProfileRepositoryImpl(
             transactionRunner = runner,
             profileDao = profileDao,
+            categoryDao = FakeCategoryDao(),
             currencyDao = FakeCurrencyDao(),
             accountDao = accountDao,
             transactionDao = FakeTransactionDao(),
+            profileCleanupDao = object : ProfileCleanupDao {
+                override suspend fun deleteLedgerEntriesForProfile(profileId: String) {}
+                override suspend fun clearTransactionAuditLinksForProfile(profileId: String) {}
+                override suspend fun deleteTransactionsForProfile(profileId: String) {}
+                override suspend fun deleteBudgetsForProfile(profileId: String) {}
+                override suspend fun deleteAccountsForProfile(profileId: String) {}
+                override suspend fun clearParentCategoriesForProfile(profileId: String) {}
+                override suspend fun deleteCustomCategoriesForProfile(profileId: String) {}
+            },
             preferencesRepository = prefsRepo
         )
     }

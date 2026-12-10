@@ -68,6 +68,13 @@ class AccountRepositoryTest {
 
         override suspend fun getCount(): Int = accounts.value.size
 
+        override suspend fun getMaxSortOrder(profileId: String): Int =
+            accounts.value.values.filter { it.profileId == profileId && !it.isArchived }.maxOfOrNull { it.sortOrder } ?: -1
+        override suspend fun setSortOrder(id: String, sortOrder: Int) {
+            val existing = accounts.value[id] ?: return
+            accounts.value = accounts.value + (id to existing.copy(sortOrder = sortOrder))
+        }
+
         override suspend fun updateCurrentBalance(id: String, balance: Long) {
             val existing = accounts.value[id] ?: return
             accounts.value = accounts.value + (id to existing.copy(currentBalanceMinorUnits = balance))
@@ -113,6 +120,8 @@ class AccountRepositoryTest {
         override suspend fun insertAll(transactions: List<TransactionEntity>) { this.transactions.addAll(transactions) }
         override suspend fun update(transaction: TransactionEntity) {}
         override suspend fun getById(id: String): TransactionEntity? = transactions.find { it.id == id }
+        override suspend fun getChildrenOf(originalId: String): List<TransactionEntity> = transactions.filter { it.originalTransactionId == originalId }
+        override suspend fun delete(transaction: TransactionEntity) { transactions.removeAll { it.id == transaction.id } }
         override fun getTransactionFlow(id: String): Flow<TransactionEntity?> = flowOf(null)
         override fun observeAll(): Flow<List<TransactionEntity>> = flowOf(transactions)
         override fun observeByAccount(accountId: String): Flow<List<TransactionEntity>> = flowOf(transactions.filter { it.sourceAccountId == accountId || it.destinationAccountId == accountId })
@@ -134,6 +143,7 @@ class AccountRepositoryTest {
         override fun observeAccountLedger(accountId: String): Flow<List<LedgerEntryEntity>> = flowOf(entries.filter { it.accountId == accountId })
         override suspend fun getEntriesForAccount(accountId: String): List<LedgerEntryEntity> = entries.filter { it.accountId == accountId }
         override suspend fun getEntriesForTransaction(transactionId: String): List<LedgerEntryEntity> = entries.filter { it.transactionId == transactionId }
+        override suspend fun deleteEntriesForTransaction(transactionId: String) { entries.removeAll { it.transactionId == transactionId } }
         override fun observeEntriesForTransaction(transactionId: String): Flow<List<LedgerEntryEntity>> = flowOf(emptyList())
         override suspend fun calculateAccountBalanceDelta(accountId: String): Long =
             entries.filter { it.accountId == accountId }.sumOf { it.signedMinorUnits }

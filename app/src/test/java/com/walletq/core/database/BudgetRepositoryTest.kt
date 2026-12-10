@@ -57,6 +57,11 @@ class BudgetRepositoryTest {
             allocations.value = allocations.value - budgetId
         }
 
+        override suspend fun deleteBudget(budgetId: String) {
+            allocations.value = allocations.value - budgetId
+            budgets.value = budgets.value - budgetId
+        }
+
         override fun observeAllBudgetsWithAllocations(): Flow<List<BudgetWithAllocations>> =
             budgets.map { map ->
                 map.values.map { b -> BudgetWithAllocations(b, allocations.value[b.id].orEmpty()) }

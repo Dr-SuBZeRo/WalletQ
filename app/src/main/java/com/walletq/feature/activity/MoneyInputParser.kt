@@ -62,6 +62,38 @@ object MoneyInputParser {
         }
     }
 
+    fun parseSignedBalance(input: String, currency: Currency): ParseResult<Money> {
+        val trimmed = input.trim()
+        if (trimmed.isEmpty()) {
+            return ParseResult.Error("Balance is required.")
+        }
+        if (trimmed.any { it.equals('e', ignoreCase = true) }) {
+            return ParseResult.Error("Invalid numeric format.")
+        }
+
+        val decimal = try {
+            BigDecimal(trimmed)
+        } catch (_: NumberFormatException) {
+            return ParseResult.Error("Enter a valid number.")
+        }
+
+        val stripped = decimal.stripTrailingZeros()
+        val effectiveScale = if (stripped.scale() < 0) 0 else stripped.scale()
+        if (effectiveScale > currency.decimalPlaces) {
+            return if (currency.decimalPlaces == 0) {
+                ParseResult.Error("${currency.code} does not support decimal places.")
+            } else {
+                ParseResult.Error("${currency.code} supports at most ${currency.decimalPlaces} decimal places.")
+            }
+        }
+
+        return try {
+            ParseResult.Success(Money.fromBigDecimal(decimal, currency))
+        } catch (_: ArithmeticException) {
+            ParseResult.Error("Balance exceeds maximum supported limit.")
+        }
+    }
+
     fun parseExchangeRate(input: String): ParseResult<BigDecimal> {
         val trimmed = input.trim()
         if (trimmed.isEmpty()) {

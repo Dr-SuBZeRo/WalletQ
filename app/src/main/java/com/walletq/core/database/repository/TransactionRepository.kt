@@ -9,6 +9,8 @@ import kotlinx.coroutines.flow.Flow
 interface TransactionRepository {
     suspend fun recordTransaction(transaction: Transaction): Result<Transaction>
     suspend fun reverseTransaction(transactionId: String, reason: String? = null): Result<Transaction>
+    suspend fun deleteTransaction(transactionId: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("Permanent transaction deletion is not supported."))
     suspend fun replaceTransaction(
         originalTransactionId: String,
         replacement: Transaction,

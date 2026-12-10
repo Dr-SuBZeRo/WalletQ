@@ -135,6 +135,9 @@ class TransactionViewModelTest {
         override fun observeAccountByIdFlow(id: String): Flow<AccountEntity?> = accountsFlow.map { list -> list.find { it.id == id } }
         override suspend fun findByNameInProfile(profileId: String, name: String): AccountEntity? = null
         override suspend fun getCount(): Int = accountsFlow.value.size
+        override suspend fun getMaxSortOrder(profileId: String): Int =
+            accountsFlow.value.filter { it.profileId == profileId && !it.isArchived }.maxOfOrNull { it.sortOrder } ?: -1
+        override suspend fun setSortOrder(id: String, sortOrder: Int) {}
         override suspend fun updateCurrentBalance(id: String, balance: Long) {}
         override suspend fun setArchived(id: String, isArchived: Boolean) {}
     }

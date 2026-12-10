@@ -3,8 +3,8 @@
 **Application:** WalletQ  
 **Lead Architect:** SuBZeRo  
 **Database File:** `walletq.db`  
-**Current Version:** 7  
-**Export Location:** `app/schemas/com.walletq.core.database.WalletQDatabase/7.json`  
+**Current Version:** 9  
+**Export Location:** `app/schemas/com.walletq.core.database.WalletQDatabase/9.json`  
 
 ---
 
@@ -202,4 +202,10 @@ Atomic double-entry bookkeeping records.
 - Converted any legacy `HOUSEHOLD` profile types to `PERSONAL` while preserving all profile metadata.
 - Resolved any household-scoped `profileId` values in `transactions`, `budgets`, and `categories` via `accounts.profileId`, `household_members`, or the default profile.
 - Rebuilt `accounts`, `categories`, `transactions`, `budgets`, `budget_category_allocations`, and `ledger_entries` without `householdId` or `ownershipType` columns/foreign keys, and dropped `household_members` and `households` safely with `PRAGMA foreign_keys = ON`.
-- Exported schemas `1.json` through `7.json` are tracked under `app/schemas/com.walletq.core.database.WalletQDatabase/`.
+### Migration 7 $\rightarrow$ 8 (`MIGRATION_7_8`)
+- Added `sortOrder INTEGER NOT NULL DEFAULT 0` to `categories` and initialized deterministic sibling ordering.
+
+### Migration 8 $\rightarrow$ 9 (`MIGRATION_8_9`)
+- Added `sortOrder INTEGER NOT NULL DEFAULT 0` to `accounts` and initialized per-profile ordering.
+- Seeded any new `Category.DEFAULT_CATEGORIES` templates (`isSystemCategory = 1`), materialized editable profile-owned starter categories (`starter-<profileId>-<starterId>`, `isSystemCategory = 0`) for existing profiles, and remapped existing `transactions.categoryId`, `budget_category_allocations.categoryId`, and custom `categories.parentCategoryId` references to those profile-owned starter IDs.
+- Exported schemas `1.json` through `9.json` are tracked under `app/schemas/com.walletq.core.database.WalletQDatabase/`.

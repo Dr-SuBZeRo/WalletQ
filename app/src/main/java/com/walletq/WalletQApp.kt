@@ -51,6 +51,7 @@ import com.walletq.core.designsystem.component.WalletQCard
 import com.walletq.core.designsystem.component.WalletQLoadingState
 import com.walletq.core.model.UserPreferences
 import com.walletq.core.navigation.ROUTE_BUDGETS
+import com.walletq.core.navigation.ROUTE_CATEGORIES
 import com.walletq.core.navigation.ROUTE_PROFILES
 import com.walletq.core.navigation.ROUTE_SETTINGS
 import com.walletq.core.navigation.TopLevelDestination
@@ -109,6 +110,7 @@ private fun WalletQMainShell(
 
     var showQuickAddSheet by remember { mutableStateOf(false) }
     var pendingActivityAction by remember { mutableStateOf<String?>(null) }
+    var pendingTransactionId by remember { mutableStateOf<String?>(null) }
     var pendingAddAccount by remember { mutableStateOf(false) }
 
     val onNavigateTopLevel: (TopLevelDestination) -> Unit = remember(navController) {
@@ -130,6 +132,10 @@ private fun WalletQMainShell(
                 onNavigateToBudgets = {
                     scope.launch { drawerState.close() }
                     navController.navigate(ROUTE_BUDGETS) { launchSingleTop = true }
+                },
+                onNavigateToCategories = {
+                    scope.launch { drawerState.close() }
+                    navController.navigate(ROUTE_CATEGORIES) { launchSingleTop = true }
                 },
                 onNavigateToReports = {
                     scope.launch { drawerState.close() }
@@ -166,10 +172,16 @@ private fun WalletQMainShell(
                 userPreferences = appState.userPreferences,
                 pendingActivityAction = pendingActivityAction,
                 onActivityActionConsumed = { pendingActivityAction = null },
+                pendingTransactionId = pendingTransactionId,
+                onTransactionConsumed = { pendingTransactionId = null },
                 pendingAddAccount = pendingAddAccount,
                 onAddAccountConsumed = { pendingAddAccount = false },
                 onOpenDrawer = { scope.launch { drawerState.open() } },
                 onNavigateToDestination = onNavigateTopLevel,
+                onLaunchTransactionDetails = { transactionId ->
+                    pendingTransactionId = transactionId
+                    onNavigateTopLevel(TopLevelDestination.ACTIVITY)
+                },
                 onLaunchActivityAction = { action ->
                     pendingActivityAction = action
                     onNavigateTopLevel(TopLevelDestination.ACTIVITY)

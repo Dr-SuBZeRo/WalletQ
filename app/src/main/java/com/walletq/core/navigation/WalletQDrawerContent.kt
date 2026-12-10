@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.Label
 import androidx.compose.material.icons.outlined.ManageAccounts
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Savings
@@ -57,6 +58,7 @@ fun WalletQDrawerContent(
     profiles: List<Profile>,
     onSwitchProfile: (String) -> Unit,
     onNavigateToBudgets: () -> Unit,
+    onNavigateToCategories: () -> Unit,
     onNavigateToReports: () -> Unit,
     onNavigateToProfiles: () -> Unit,
     onNavigateToSettings: () -> Unit
@@ -160,6 +162,14 @@ fun WalletQDrawerContent(
                 unselectedContainerColor = Color.Transparent,
                 unselectedIconColor = tokens.secondaryText,
                 unselectedTextColor = tokens.primaryText
+            )
+
+            NavigationDrawerItem(
+                label = { Text("Categories") },
+                selected = currentRoute == ROUTE_CATEGORIES,
+                onClick = onNavigateToCategories,
+                icon = { Icon(Icons.Outlined.Label, contentDescription = null) },
+                colors = itemColors
             )
 
             NavigationDrawerItem(

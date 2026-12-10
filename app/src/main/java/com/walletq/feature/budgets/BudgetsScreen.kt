@@ -23,10 +23,12 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Savings
 import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
@@ -43,7 +45,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -90,6 +94,7 @@ fun BudgetsScreen(
         onEditBudgetClick = viewModel::openEditBudgetSheet,
         onArchiveBudgetClick = viewModel::archiveBudget,
         onUnarchiveBudgetClick = viewModel::unarchiveBudget,
+        onDeleteBudgetClick = viewModel::deleteBudget,
         onNameChanged = viewModel::onNameChanged,
         onYearMonthChanged = viewModel::onYearMonthChanged,
         onCurrencyChanged = viewModel::onCurrencyChanged,
@@ -124,6 +129,7 @@ fun BudgetsScreenContent(
     onEditBudgetClick: (Budget) -> Unit,
     onArchiveBudgetClick: (String) -> Unit,
     onUnarchiveBudgetClick: (String) -> Unit,
+    onDeleteBudgetClick: (String) -> Unit = {},
     onNameChanged: (String) -> Unit,
     onYearMonthChanged: (YearMonth) -> Unit,
     onCurrencyChanged: (String) -> Unit,
@@ -145,6 +151,7 @@ fun BudgetsScreenContent(
     modifier: Modifier = Modifier
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
+    var deleteCandidate by remember { mutableStateOf<Budget?>(null) }
 
     LaunchedEffect(uiState.snackbarMessage) {
         val msg = uiState.snackbarMessage
@@ -280,6 +287,7 @@ fun BudgetsScreenContent(
                                     onEditClick = { onEditBudgetClick(summary.budget) },
                                     onArchiveClick = { onArchiveBudgetClick(summary.budget.id) },
                                     onUnarchiveClick = { onUnarchiveBudgetClick(summary.budget.id) },
+                                    onDeleteClick = { deleteCandidate = summary.budget },
                                     onCategoryClick = { categoryId ->
                                         onCategoryDrillDownClick(summary.budget.id, categoryId)
                                     }
@@ -356,6 +364,20 @@ fun BudgetsScreenContent(
             onDismiss = onDismissThresholdSheet
         )
     }
+
+    deleteCandidate?.let { budget ->
+        AlertDialog(
+            onDismissRequest = { deleteCandidate = null },
+            title = { Text("Delete '${budget.name}'?") },
+            text = { Text("This budget cannot be restored after deletion.") },
+            confirmButton = {
+                TextButton(onClick = { deleteCandidate = null; onDeleteBudgetClick(budget.id) }) {
+                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { deleteCandidate = null }) { Text("Cancel") } }
+        )
+    }
 }
 
 @Composable
@@ -365,6 +387,7 @@ private fun BudgetCard(
     onEditClick: () -> Unit,
     onArchiveClick: () -> Unit,
     onUnarchiveClick: () -> Unit,
+    onDeleteClick: () -> Unit,
     onCategoryClick: (String) -> Unit
 ) {
     val budget = summary.budget
@@ -396,6 +419,15 @@ private fun BudgetCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+            IconButton(onClick = if (budget.isArchived) onUnarchiveClick else onArchiveClick) {
+                Icon(
+                    if (budget.isArchived) Icons.Outlined.Unarchive else Icons.Outlined.Archive,
+                    contentDescription = if (budget.isArchived) "Restore budget" else "Archive budget"
+                )
+            }
+            IconButton(onClick = onDeleteClick) {
+                Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete budget", tint = MaterialTheme.colorScheme.error)
             }
             if (budget.isArchived) {
                 Surface(
@@ -493,19 +525,6 @@ private fun BudgetCard(
                 Icon(Icons.Outlined.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(4.dp))
                 Text("Edit")
-            }
-            if (budget.isArchived) {
-                TextButton(onClick = onUnarchiveClick) {
-                    Icon(Icons.Outlined.Unarchive, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Restore")
-                }
-            } else {
-                TextButton(onClick = onArchiveClick) {
-                    Icon(Icons.Outlined.Archive, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Archive")
-                }
             }
         }
     }

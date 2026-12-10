@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -53,13 +54,14 @@ fun TransferSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .imePadding()
                 .padding(horizontal = Dimensions.spaceMedium)
                 .padding(bottom = Dimensions.spaceLarge)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(Dimensions.spaceMedium)
         ) {
             Text(
-                text = "Transfer Funds",
+                text = if (formState.editingTransactionId != null) "Edit Transfer" else "Transfer Funds",
                 style = MaterialTheme.typography.headlineSmall
             )
 
@@ -216,7 +218,7 @@ fun TransferSheet(
                         color = MaterialTheme.colorScheme.onPrimary
                     )
                 } else {
-                    Text("Complete Transfer")
+                Text(if (formState.editingTransactionId != null) "Save Changes" else "Complete Transfer")
                 }
             }
 

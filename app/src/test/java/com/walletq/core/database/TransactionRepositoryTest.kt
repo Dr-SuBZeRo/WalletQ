@@ -48,6 +48,9 @@ class TransactionRepositoryTest {
         }
 
         override suspend fun getById(id: String): TransactionEntity? = transactions[id]
+        override suspend fun getChildrenOf(originalId: String): List<TransactionEntity> =
+            transactions.values.filter { it.originalTransactionId == originalId }
+        override suspend fun delete(transaction: TransactionEntity) { transactions.remove(transaction.id) }
 
         override fun getTransactionFlow(id: String): Flow<TransactionEntity?> = flowOf(transactions[id])
 
@@ -119,6 +122,9 @@ class TransactionRepositoryTest {
 
         override suspend fun getEntriesForTransaction(transactionId: String): List<LedgerEntryEntity> =
             entries.values.filter { it.transactionId == transactionId }.sortedBy { it.timestampEpochMs }
+        override suspend fun deleteEntriesForTransaction(transactionId: String) {
+            entries.entries.removeAll { it.value.transactionId == transactionId }
+        }
 
         override fun observeEntriesForTransaction(transactionId: String): Flow<List<LedgerEntryEntity>> = flowOf(
             entries.values.filter { it.transactionId == transactionId }
@@ -155,6 +161,9 @@ class TransactionRepositoryTest {
         override suspend fun findByNameInProfile(profileId: String, name: String): AccountEntity? =
             accounts.values.find { it.profileId == profileId && it.name.trim().equals(name.trim(), ignoreCase = true) }
         override suspend fun getCount(): Int = accounts.size
+        override suspend fun getMaxSortOrder(profileId: String): Int =
+            accounts.values.filter { it.profileId == profileId && !it.isArchived }.maxOfOrNull { it.sortOrder } ?: -1
+        override suspend fun setSortOrder(id: String, sortOrder: Int) {}
         override suspend fun updateCurrentBalance(id: String, balance: Long) {
             val existing = accounts[id] ?: return
             accounts[id] = existing.copy(currentBalanceMinorUnits = balance)

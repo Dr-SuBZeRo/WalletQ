@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.walletq.core.database.dao.ProfileDao
 import com.walletq.core.database.repository.AccountRepository
+import com.walletq.core.database.repository.CategoryRepository
 import com.walletq.core.database.repository.TransactionRepository
 import com.walletq.core.datastore.PreferencesRepository
 import com.walletq.core.model.Account
@@ -28,6 +29,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -42,12 +44,14 @@ import javax.inject.Inject
 class AccountViewModel @Inject constructor(
     private val accountRepository: AccountRepository,
     private val transactionRepository: TransactionRepository,
+    private val categoryRepository: CategoryRepository,
     private val profileDao: ProfileDao,
     private val preferencesRepository: PreferencesRepository
 ) : ViewModel() {
 
     private val _filterState = MutableStateFlow(AccountFilterState())
     private val _selectedAccountId = MutableStateFlow<String?>(null)
+    private val _selectedTransactionId = MutableStateFlow<String?>(null)
     private val _activeSheet = MutableStateFlow(ActiveAccountSheet.NONE)
     private val _snackbarMessage = MutableStateFlow<String?>(null)
     private val _streamError = MutableStateFlow<String?>(null)
@@ -70,9 +74,15 @@ class AccountViewModel @Inject constructor(
             else transactionRepository.getLedgerEntriesForAccount(id)
         }
 
+    private val selectedTransactionLedgerEntriesFlow: Flow<List<LedgerEntry>> =
+        _selectedTransactionId.flatMapLatest { id ->
+            if (id == null) flowOf(emptyList()) else transactionRepository.getLedgerEntriesForTransaction(id)
+        }
+
     private data class CoreAccountData(
         val allAccounts: List<Account>,
         val allTransactions: List<Transaction>,
+        val categories: List<com.walletq.core.model.Category>,
         val activeProfileId: String,
         val activeProfileName: String,
         val defaultCurrencyCode: String
@@ -98,15 +108,26 @@ class AccountViewModel @Inject constructor(
     private val coreDataFlow: Flow<CoreAccountData> = combine(
         accountRepository.observeAllAccounts(),
         transactionRepository.getTransactions(),
+        categoryRepository.getCategories(),
         activeProfileIdFlow,
         activeProfileNameFlow,
         preferencesRepository.userPreferencesFlow.map { it.defaultCurrencyCode }
-    ) { accounts, transactions, profileId, profileName, defaultCurrency ->
+    ) { values ->
+        @Suppress("UNCHECKED_CAST")
+        val accounts = values[0] as List<Account>
+        @Suppress("UNCHECKED_CAST")
+        val transactions = values[1] as List<Transaction>
+        @Suppress("UNCHECKED_CAST")
+        val categories = values[2] as List<com.walletq.core.model.Category>
+        val profileId = values[3] as String
+        val profileName = values[4] as String
+        val defaultCurrency = values[5] as String
         val scopedAccounts = accounts.filter { it.profileId == profileId }
         val scopedTransactions = transactions.filter { it.ownerProfileId == profileId }
         CoreAccountData(
             allAccounts = scopedAccounts,
             allTransactions = scopedTransactions,
+            categories = categories.filter { !it.isSystemCategory && it.profileId == profileId },
             activeProfileId = profileId,
             activeProfileName = profileName,
             defaultCurrencyCode = defaultCurrency
@@ -118,6 +139,8 @@ class AccountViewModel @Inject constructor(
         val selectedAccountId: String?,
         val selectedTransactions: List<Transaction>,
         val selectedLedgerEntries: List<LedgerEntry>,
+        val selectedTransaction: Transaction?,
+        val selectedTransactionLedgerEntries: List<LedgerEntry>,
         val activeSheet: ActiveAccountSheet,
         val snackbarMessage: String?,
         val streamError: String?
@@ -128,6 +151,10 @@ class AccountViewModel @Inject constructor(
         _selectedAccountId,
         selectedAccountTransactionsFlow,
         selectedAccountLedgerEntriesFlow,
+        _selectedTransactionId.flatMapLatest { id ->
+            if (id == null) flowOf(null) else transactionRepository.getTransactionFlow(id)
+        },
+        selectedTransactionLedgerEntriesFlow,
         _activeSheet,
         _snackbarMessage,
         _streamError
@@ -138,9 +165,11 @@ class AccountViewModel @Inject constructor(
             selectedAccountId = values[1] as String?,
             selectedTransactions = values[2] as List<Transaction>,
             selectedLedgerEntries = values[3] as List<LedgerEntry>,
-            activeSheet = values[4] as ActiveAccountSheet,
-            snackbarMessage = values[5] as String?,
-            streamError = values[6] as String?
+            selectedTransaction = values[4] as Transaction?,
+            selectedTransactionLedgerEntries = values[5] as List<LedgerEntry>,
+            activeSheet = values[6] as ActiveAccountSheet,
+            snackbarMessage = values[7] as String?,
+            streamError = values[8] as String?
         )
     }
 
@@ -202,7 +231,10 @@ class AccountViewModel @Inject constructor(
             isLoading = false,
             errorMessage = meta.streamError,
             accounts = filtered,
+            accountsById = data.allAccounts.associateBy { it.id },
+            transactionsById = data.allTransactions.associateBy { it.id },
             activeAccounts = activeFiltered,
+            activeAccountCount = data.allAccounts.count { !it.isArchived },
             archivedAccounts = archivedAccounts,
             currencySummaries = currencySummaries,
             monthlySummariesByAccountId = monthlyByAccount,
@@ -212,6 +244,9 @@ class AccountViewModel @Inject constructor(
             filterState = meta.filterState,
             selectedAccount = selectedAccount,
             selectedAccountTransactions = meta.selectedTransactions,
+            selectedTransaction = meta.selectedTransaction,
+            selectedTransactionLedgerEntries = meta.selectedTransactionLedgerEntries,
+            categoriesById = data.categories.associateBy { it.id },
             selectedAccountLedgerEntries = meta.selectedLedgerEntries,
             selectedAccountLedgerBalanceMinorUnits = ledgerDerivedBalance,
             selectedAccountReconciliation = reconciliationReport,
@@ -290,6 +325,11 @@ class AccountViewModel @Inject constructor(
         _activeSheet.value = ActiveAccountSheet.DETAILS
     }
 
+    fun openTransactionDetails(transactionId: String) {
+        _selectedTransactionId.value = transactionId
+        _activeSheet.value = ActiveAccountSheet.TRANSACTION_DETAILS
+    }
+
     fun openAdjustBalanceSheet(account: Account) {
         val currentFormatted = Money(account.currentBalanceMinorUnits, account.currency)
             .toBigDecimal()
@@ -306,7 +346,12 @@ class AccountViewModel @Inject constructor(
     }
 
     fun dismissSheet() {
-        _activeSheet.value = ActiveAccountSheet.NONE
+        if (_activeSheet.value == ActiveAccountSheet.TRANSACTION_DETAILS) {
+            _selectedTransactionId.value = null
+            _activeSheet.value = ActiveAccountSheet.DETAILS
+        } else {
+            _activeSheet.value = ActiveAccountSheet.NONE
+        }
     }
 
     fun consumeSnackbar() {
@@ -531,6 +576,91 @@ class AccountViewModel @Inject constructor(
         }
     }
 
+    fun deleteAccount(accountId: String) {
+        viewModelScope.launch {
+            accountRepository.deleteAccount(accountId)
+                .onSuccess {
+                    _activeSheet.value = ActiveAccountSheet.NONE
+                    _selectedAccountId.value = null
+                    _snackbarMessage.value = "Account deleted."
+                }
+                .onFailure { _snackbarMessage.value = it.message ?: "Unable to delete account." }
+        }
+    }
+
+    private var isReconcilingBalance = false
+
+    fun reconcileSelectedAccountBalance(input: String) {
+        if (isReconcilingBalance) return
+        val account = uiState.value.selectedAccount ?: return
+        val parsed = MoneyInputParser.parseSignedBalance(input, account.currency)
+        if (parsed !is MoneyInputParser.ParseResult.Success) {
+            _snackbarMessage.value = (parsed as? MoneyInputParser.ParseResult.Error)?.message ?: "Enter a valid balance."
+            return
+        }
+        val expectedMinorUnits = uiState.value.selectedAccountReconciliation?.expectedBalanceMinorUnits
+            ?: account.currentBalanceMinorUnits
+        if (parsed.value.minorUnits == account.currentBalanceMinorUnits &&
+            parsed.value.minorUnits == expectedMinorUnits
+        ) {
+            _snackbarMessage.value = "Account balance already matches the ledger."
+            return
+        }
+        isReconcilingBalance = true
+        viewModelScope.launch {
+            try {
+                accountRepository.adjustBalance(
+                    accountId = account.id,
+                    targetBalanceMinorUnits = parsed.value.minorUnits,
+                    reason = "Balance reconciliation"
+                ).onSuccess {
+                    _snackbarMessage.value = "Reconciliation adjustment recorded. Future transactions will update this balance."
+                }.onFailure { error ->
+                    _snackbarMessage.value = error.message ?: "Unable to reconcile this account."
+                }
+            } finally {
+                isReconcilingBalance = false
+            }
+        }
+    }
+
+    fun reverseSelectedTransaction(reason: String = "User requested reversal") {
+        val selected = uiState.value.selectedTransaction ?: return
+        viewModelScope.launch {
+            transactionRepository.reverseTransaction(selected.id, reason)
+                .onSuccess { _snackbarMessage.value = "Transaction reversed." }
+                .onFailure { _snackbarMessage.value = it.message ?: "Unable to reverse transaction." }
+        }
+    }
+
+    fun deleteSelectedTransaction() {
+        val selected = uiState.value.selectedTransaction ?: return
+        viewModelScope.launch {
+            transactionRepository.deleteTransaction(selected.id)
+                .onSuccess {
+                    _selectedTransactionId.value = null
+                    _activeSheet.value = ActiveAccountSheet.DETAILS
+                    _snackbarMessage.value = "Transaction deleted."
+                }
+                .onFailure { _snackbarMessage.value = it.message ?: "Unable to delete transaction." }
+        }
+    }
+
+    fun moveAccount(accountId: String, offset: Int) {
+        val profileId = uiState.value.activeProfileId
+        viewModelScope.launch {
+            val ordered = accountRepository.observeAllAccounts().first()
+                .filter { it.profileId == profileId && !it.isArchived }
+                .sortedWith(compareBy<Account> { it.sortOrder }.thenBy { it.name.lowercase() })
+            val from = ordered.indexOfFirst { it.id == accountId }
+            val to = from + offset
+            if (from < 0 || to !in ordered.indices) return@launch
+            val reordered = ordered.toMutableList().apply { add(to, removeAt(from)) }
+            accountRepository.reorderAccounts(profileId, reordered.map { it.id })
+                .onFailure { _snackbarMessage.value = it.message ?: "Unable to reorder accounts." }
+        }
+    }
+
     private fun applyFilters(
         accounts: List<Account>,
         filter: AccountFilterState
@@ -552,6 +682,7 @@ class AccountViewModel @Inject constructor(
             AccountSortOrder.BALANCE_DESC -> filtered.sortedByDescending { it.currentBalanceMinorUnits }
             AccountSortOrder.BALANCE_ASC -> filtered.sortedBy { it.currentBalanceMinorUnits }
             AccountSortOrder.NAME_ASC -> filtered.sortedBy { it.name.lowercase() }
+            AccountSortOrder.CUSTOM -> filtered.sortedWith(compareBy<Account> { it.sortOrder }.thenBy { it.name.lowercase() })
         }
     }
 }

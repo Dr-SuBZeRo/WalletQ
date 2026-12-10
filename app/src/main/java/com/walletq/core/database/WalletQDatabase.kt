@@ -36,7 +36,7 @@ import com.walletq.core.model.Category
         BudgetEntity::class,
         BudgetCategoryAllocationEntity::class
     ],
-    version = 7,
+    version = 9,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -563,6 +563,108 @@ abstract class WalletQDatabase : RoomDatabase() {
                 db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_budget_category_allocations_budgetId_categoryId` ON `budget_category_allocations` (`budgetId`, `categoryId`)")
                 db.execSQL("INSERT INTO `budget_category_allocations` SELECT * FROM `budget_allocations_v6_tmp`")
                 db.execSQL("DROP TABLE `budget_allocations_v6_tmp`")
+            }
+        }
+
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `categories` ADD COLUMN `sortOrder` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("""
+                    UPDATE `categories`
+                    SET `sortOrder` = (
+                        SELECT COUNT(*) FROM `categories` AS sibling
+                        WHERE sibling.`profileId` IS `categories`.`profileId`
+                          AND sibling.`transactionType` = `categories`.`transactionType`
+                          AND sibling.`parentCategoryId` IS `categories`.`parentCategoryId`
+                          AND (
+                              sibling.`name` COLLATE NOCASE < `categories`.`name` COLLATE NOCASE
+                              OR (sibling.`name` COLLATE NOCASE = `categories`.`name` COLLATE NOCASE
+                                  AND sibling.`id` < `categories`.`id`)
+                          )
+                    )
+                """.trimIndent())
+            }
+        }
+
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `accounts` ADD COLUMN `sortOrder` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("""
+                    UPDATE `accounts`
+                    SET `sortOrder` = (
+                        SELECT COUNT(*) FROM `accounts` AS sibling
+                        WHERE sibling.`profileId` = `accounts`.`profileId`
+                          AND sibling.`isArchived` = `accounts`.`isArchived`
+                          AND (sibling.`name` COLLATE NOCASE < `accounts`.`name` COLLATE NOCASE
+                              OR (sibling.`name` COLLATE NOCASE = `accounts`.`name` COLLATE NOCASE
+                                  AND sibling.`id` < `accounts`.`id`))
+                    )
+                """.trimIndent())
+
+                val categoryOrder = mutableMapOf<com.walletq.core.model.TransactionType, Int>()
+                Category.DEFAULT_CATEGORIES.forEach { category ->
+                    val sortOrder = categoryOrder.getOrDefault(category.transactionType, 0)
+                    categoryOrder[category.transactionType] = sortOrder + 1
+                    db.execSQL(
+                        """
+                        INSERT OR IGNORE INTO `categories` (
+                            `id`, `name`, `transactionType`, `iconIdentifier`, `colorIdentifier`,
+                            `parentCategoryId`, `profileId`, `isSystemCategory`, `isArchived`,
+                            `createdAtEpochMs`, `sortOrder`
+                        ) VALUES (?, ?, ?, ?, ?, NULL, NULL, 1, 0, ?, ?)
+                        """.trimIndent(),
+                        arrayOf(category.id, category.name, category.transactionType.name,
+                            category.iconIdentifier, category.colorIdentifier, System.currentTimeMillis(), sortOrder)
+                    )
+                }
+
+                // Make the existing starter categories profile-owned so every profile
+                // gets an editable copy, including profiles that predate this version.
+                db.execSQL("""
+                    INSERT OR IGNORE INTO `categories` (
+                        `id`, `name`, `transactionType`, `iconIdentifier`, `colorIdentifier`,
+                        `parentCategoryId`, `profileId`, `isSystemCategory`, `isArchived`,
+                        `createdAtEpochMs`, `sortOrder`
+                    )
+                    SELECT
+                        'starter-' || profile.`id` || '-' || starter.`id`,
+                        starter.`name`, starter.`transactionType`, starter.`iconIdentifier`,
+                        starter.`colorIdentifier`,
+                        CASE WHEN starter.`parentCategoryId` IS NULL THEN NULL
+                             ELSE 'starter-' || profile.`id` || '-' || starter.`parentCategoryId` END,
+                        profile.`id`, 0, starter.`isArchived`, starter.`createdAtEpochMs`, starter.`sortOrder`
+                    FROM `profiles` AS profile
+                    CROSS JOIN `categories` AS starter
+                    WHERE starter.`isSystemCategory` = 1
+                """.trimIndent())
+
+                // Remap existing transactions, budget allocations, and custom parent links
+                // from shared system starter IDs to each profile's editable starter copy.
+                db.execSQL("""
+                    UPDATE `transactions`
+                    SET `categoryId` = 'starter-' || `profileId` || '-' || `categoryId`
+                    WHERE `profileId` IS NOT NULL
+                      AND `categoryId` IN (SELECT `id` FROM `categories` WHERE `isSystemCategory` = 1)
+                """.trimIndent())
+
+                db.execSQL("""
+                    UPDATE `budget_category_allocations`
+                    SET `categoryId` = 'starter-' || (
+                        SELECT `profileId` FROM `budgets` WHERE `budgets`.`id` = `budget_category_allocations`.`budgetId`
+                    ) || '-' || `categoryId`
+                    WHERE `categoryId` IN (SELECT `id` FROM `categories` WHERE `isSystemCategory` = 1)
+                      AND EXISTS (
+                          SELECT 1 FROM `budgets` WHERE `budgets`.`id` = `budget_category_allocations`.`budgetId`
+                      )
+                """.trimIndent())
+
+                db.execSQL("""
+                    UPDATE `categories`
+                    SET `parentCategoryId` = 'starter-' || `profileId` || '-' || `parentCategoryId`
+                    WHERE `isSystemCategory` = 0
+                      AND `profileId` IS NOT NULL
+                      AND `parentCategoryId` IN (SELECT `id` FROM `categories` WHERE `isSystemCategory` = 1)
+                """.trimIndent())
             }
         }
     }

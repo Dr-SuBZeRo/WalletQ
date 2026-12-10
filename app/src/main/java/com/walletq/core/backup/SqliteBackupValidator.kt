@@ -46,8 +46,8 @@ object SqliteBackupValidator {
                 }
             }
             db.rawQuery("PRAGMA user_version", null).use { c ->
-                require(c.moveToFirst() && c.getInt(0) == BackupCryptoEngine.SCHEMA_VERSION) {
-                    "Unsupported database schema version (expected ${BackupCryptoEngine.SCHEMA_VERSION})."
+                require(c.moveToFirst() && BackupCryptoEngine.isSupportedSchemaVersion(c.getInt(0))) {
+                    "Unsupported database schema version (supported ${BackupCryptoEngine.MIN_SUPPORTED_SCHEMA_VERSION}..${BackupCryptoEngine.SCHEMA_VERSION})."
                 }
             }
             db.rawQuery("PRAGMA foreign_key_check", null).use { c ->

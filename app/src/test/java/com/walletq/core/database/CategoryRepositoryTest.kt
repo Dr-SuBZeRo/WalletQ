@@ -79,6 +79,8 @@ class CategoryRepositoryTest {
         override suspend fun insertAll(transactions: List<TransactionEntity>) { this.transactions.addAll(transactions) }
         override suspend fun update(transaction: TransactionEntity) {}
         override suspend fun getById(id: String): TransactionEntity? = null
+        override suspend fun getChildrenOf(originalId: String): List<TransactionEntity> = emptyList()
+        override suspend fun delete(transaction: TransactionEntity) {}
         override fun getTransactionFlow(id: String): Flow<TransactionEntity?> = flowOf(null)
         override fun observeAll(): Flow<List<TransactionEntity>> = flowOf(emptyList())
         override fun observeByAccount(accountId: String): Flow<List<TransactionEntity>> = flowOf(emptyList())

@@ -2,12 +2,11 @@ package com.walletq.feature.accounts
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -33,9 +32,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.DragHandle
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.FilterList
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Search
@@ -63,6 +65,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -87,7 +90,11 @@ import com.walletq.feature.accounts.components.AccountDetailsSheet
 import com.walletq.feature.accounts.components.AccountVisuals
 import com.walletq.feature.accounts.components.AddEditAccountSheet
 import com.walletq.feature.accounts.components.AdjustBalanceSheet
-import kotlinx.coroutines.delay
+import com.walletq.feature.activity.components.TransactionDetailsSheet
+import com.walletq.feature.activity.TransactionViewModel
+import com.walletq.feature.activity.ActiveActivitySheet
+import com.walletq.feature.activity.components.AddTransactionSheet
+import com.walletq.feature.activity.components.TransferSheet
 
 @Composable
 fun AccountsScreen(
@@ -100,6 +107,10 @@ fun AccountsScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val accountFormState by viewModel.accountFormState.collectAsStateWithLifecycle()
     val balanceAdjustmentState by viewModel.balanceAdjustmentState.collectAsStateWithLifecycle()
+    val transactionViewModel: TransactionViewModel = hiltViewModel()
+    val transactionUi by transactionViewModel.uiState.collectAsStateWithLifecycle()
+    val transactionForm by transactionViewModel.transactionFormState.collectAsStateWithLifecycle()
+    val transferForm by transactionViewModel.transferFormState.collectAsStateWithLifecycle()
 
     LaunchedEffect(openAddOnStart) {
         if (openAddOnStart) {
@@ -120,10 +131,17 @@ fun AccountsScreen(
         onClearFilters = viewModel::clearFilters,
         onAddAccountClick = viewModel::openAddAccountSheet,
         onAccountClick = viewModel::openAccountDetails,
+        onTransactionClick = viewModel::openTransactionDetails,
+        onEditTransaction = transactionViewModel::openEditTransaction,
         onEditAccountClick = viewModel::openEditAccountSheet,
         onAdjustBalanceClick = viewModel::openAdjustBalanceSheet,
         onArchiveConfirm = viewModel::archiveAccount,
         onUnarchiveClick = viewModel::unarchiveAccount,
+        onDeleteAccountClick = viewModel::deleteAccount,
+        onMoveAccount = viewModel::moveAccount,
+        onReverseSelectedTransaction = viewModel::reverseSelectedTransaction,
+        onDeleteSelectedTransaction = viewModel::deleteSelectedTransaction,
+        onReconcileBalance = viewModel::reconcileSelectedAccountBalance,
         onNameChanged = viewModel::onAccountNameChanged,
         onTypeChanged = viewModel::onAccountTypeChanged,
         onCurrencyChanged = viewModel::onAccountCurrencyChanged,
@@ -140,6 +158,40 @@ fun AccountsScreen(
         onSnackbarConsumed = viewModel::consumeSnackbar,
         modifier = modifier
     )
+
+    if (transactionUi.activeSheet == ActiveActivitySheet.ADD_TRANSACTION) {
+        val selectedAccount = transactionForm.selectedAccountId?.let { transactionUi.accountsById[it] }
+        AddTransactionSheet(
+            formState = transactionForm,
+            accounts = transactionUi.accounts,
+            filteredCategories = transactionUi.categories.filter {
+                it.transactionType == transactionForm.transactionType && transactionViewModel.isCategoryValidForAccount(it, selectedAccount)
+            },
+            onDismiss = transactionViewModel::dismissSheet,
+            onTypeChanged = transactionViewModel::onFormTypeChanged,
+            onAccountSelected = transactionViewModel::onFormAccountSelected,
+            onAmountChanged = transactionViewModel::onFormAmountChanged,
+            onCategorySelected = transactionViewModel::onFormCategorySelected,
+            onDateSelected = transactionViewModel::onFormDateSelected,
+            onDescriptionChanged = transactionViewModel::onFormDescriptionChanged,
+            onNotesChanged = transactionViewModel::onFormNotesChanged,
+            onSubmit = transactionViewModel::submitIncomeOrExpense
+        )
+    }
+    if (transactionUi.activeSheet == ActiveActivitySheet.TRANSFER) {
+        TransferSheet(
+            formState = transferForm,
+            accounts = transactionUi.accounts,
+            onDismiss = transactionViewModel::dismissSheet,
+            onSourceAccountSelected = transactionViewModel::onTransferSourceAccountSelected,
+            onDestinationAccountSelected = transactionViewModel::onTransferDestinationAccountSelected,
+            onAmountChanged = transactionViewModel::onTransferAmountChanged,
+            onExchangeRateChanged = transactionViewModel::onTransferExchangeRateChanged,
+            onDateSelected = transactionViewModel::onTransferDateSelected,
+            onNotesChanged = transactionViewModel::onTransferNotesChanged,
+            onSubmit = transactionViewModel::submitTransfer
+        )
+    }
 }
 
 @Composable
@@ -153,10 +205,13 @@ fun AccountsScreenContent(
     onClearFilters: () -> Unit,
     onAddAccountClick: () -> Unit,
     onAccountClick: (String) -> Unit,
+    onTransactionClick: (String) -> Unit = {},
+    onEditTransaction: (com.walletq.core.model.Transaction) -> Unit = {},
     onEditAccountClick: (Account) -> Unit,
     onAdjustBalanceClick: (Account) -> Unit,
     onArchiveConfirm: (String) -> Unit,
     onUnarchiveClick: (String) -> Unit,
+    onDeleteAccountClick: (String) -> Unit = {},
     onNameChanged: (String) -> Unit,
     onTypeChanged: (AccountType) -> Unit,
     onCurrencyChanged: (String) -> Unit,
@@ -173,7 +228,11 @@ fun AccountsScreenContent(
     onSnackbarConsumed: () -> Unit,
     modifier: Modifier = Modifier,
     onSortOrderSelected: (AccountSortOrder) -> Unit = {},
-    onOpenDrawer: () -> Unit = {}
+    onOpenDrawer: () -> Unit = {},
+    onMoveAccount: (String, Int) -> Unit = { _, _ -> },
+    onReverseSelectedTransaction: (String) -> Unit = {},
+    onDeleteSelectedTransaction: () -> Unit = {},
+    onReconcileBalance: (String) -> Unit = {}
 ) {
     val tokens = WalletQThemeTokens.colors
     val reducedMotion = rememberReducedMotion()
@@ -348,13 +407,17 @@ fun AccountsScreenContent(
                                         Column(
                                             verticalArrangement = Arrangement.spacedBy(Dimensions.spaceMedium)
                                         ) {
-                                            uiState.activeAccounts.forEachIndexed { index, account ->
+                                            uiState.activeAccounts.forEach { account ->
                                                 VibrantAccountCard(
                                                     account = account,
                                                     monthlySummary = uiState.monthlySummariesByAccountId[account.id],
-                                                    staggerIndex = index,
                                                     reducedMotion = reducedMotion,
-                                                    onClick = { onAccountClick(account.id) }
+                                                    onClick = { onAccountClick(account.id) },
+                                                    showReorderControls = uiState.filterState.sortOrder == AccountSortOrder.CUSTOM,
+                                                    canMoveUp = account.sortOrder > 0,
+                                                    canMoveDown = account.sortOrder < uiState.activeAccountCount - 1,
+                                                    onMoveUp = { onMoveAccount(account.id, -1) },
+                                                    onMoveDown = { onMoveAccount(account.id, 1) }
                                                 )
                                             }
                                         }
@@ -381,11 +444,10 @@ fun AccountsScreenContent(
                                         Column(
                                             verticalArrangement = Arrangement.spacedBy(Dimensions.spaceMedium)
                                         ) {
-                                            uiState.archivedAccounts.forEachIndexed { index, account ->
+                                            uiState.archivedAccounts.forEach { account ->
                                                 VibrantAccountCard(
                                                     account = account,
                                                     monthlySummary = uiState.monthlySummariesByAccountId[account.id],
-                                                    staggerIndex = index,
                                                     reducedMotion = reducedMotion,
                                                     onClick = { onAccountClick(account.id) }
                                                 )
@@ -431,7 +493,29 @@ fun AccountsScreenContent(
                     onAdjustBalanceClick = { onAdjustBalanceClick(selected) },
                     onArchiveConfirm = { onArchiveConfirm(selected.id) },
                     onUnarchiveClick = { onUnarchiveClick(selected.id) },
+                    onDeleteClick = { onDeleteAccountClick(selected.id) },
+                    onTransactionClick = onTransactionClick,
+                    onReconcileBalance = onReconcileBalance,
                     onDismiss = onDismissSheet
+                )
+            }
+        }
+
+        ActiveAccountSheet.TRANSACTION_DETAILS -> {
+            val transaction = uiState.selectedTransaction
+            if (transaction != null) {
+                val parent = transaction.originalTransactionId?.let { uiState.transactionsById[it] }
+                TransactionDetailsSheet(
+                    transaction = transaction,
+                    accountsById = uiState.accountsById,
+                    categoriesById = uiState.categoriesById,
+                    ledgerEntries = uiState.selectedTransactionLedgerEntries,
+                    isCompensatingReversal = parent?.reversalTransactionId == transaction.id,
+                    isReversing = false,
+                    onDismiss = onDismissSheet,
+                    onConfirmReversal = { reason -> onReverseSelectedTransaction(reason) },
+                    onConfirmDelete = onDeleteSelectedTransaction,
+                    onEditClick = { onEditTransaction(transaction) }
                 )
             }
         }
@@ -624,9 +708,13 @@ private fun CurrencySummaryRow(
 private fun VibrantAccountCard(
     account: Account,
     monthlySummary: AccountMonthlySummary?,
-    staggerIndex: Int,
     reducedMotion: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    showReorderControls: Boolean = false,
+    canMoveUp: Boolean = false,
+    canMoveDown: Boolean = false,
+    onMoveUp: () -> Unit = {},
+    onMoveDown: () -> Unit = {}
 ) {
     val theme = AccountVisuals.resolveThemeForAccount(
         type = account.type,
@@ -642,22 +730,6 @@ private fun VibrantAccountCard(
         animationSpec = WalletQMotion.fastSpec(reducedMotion),
         label = "account_card_scale"
     )
-    val entranceProgress = remember(account.id, reducedMotion) {
-        Animatable(if (reducedMotion) 1f else 0f)
-    }
-    LaunchedEffect(account.id, reducedMotion) {
-        if (!reducedMotion && entranceProgress.value < 1f) {
-            delay((staggerIndex.coerceAtMost(6) * 35L))
-            entranceProgress.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(
-                    durationMillis = WalletQMotion.STANDARD_DURATION_MS,
-                    easing = WalletQMotion.StandardEasing
-                )
-            )
-        }
-    }
-
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -666,8 +738,6 @@ private fun VibrantAccountCard(
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
-                alpha = entranceProgress.value
-                translationY = (1f - entranceProgress.value) * 18f
             }
             .clip(MaterialTheme.shapes.large)
             .background(
@@ -726,6 +796,27 @@ private fun VibrantAccountCard(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+                }
+
+                if (showReorderControls && !account.isArchived) {
+                    var dragDistance by remember(account.id) { mutableStateOf(0f) }
+                    Icon(
+                        Icons.Outlined.DragHandle,
+                        contentDescription = "Drag to reorder ${account.name}",
+                        tint = theme.contentColor,
+                        modifier = Modifier.pointerInput(account.id, canMoveUp, canMoveDown) {
+                            detectDragGestures(
+                                onDragEnd = { dragDistance = 0f },
+                                onDragCancel = { dragDistance = 0f },
+                                onDrag = { change, amount ->
+                                    change.consume()
+                                    dragDistance += amount.y
+                                    if (dragDistance > 48f && canMoveDown) { onMoveDown(); dragDistance = 0f }
+                                    if (dragDistance < -48f && canMoveUp) { onMoveUp(); dragDistance = 0f }
+                                }
+                            )
+                        }
+                    )
                 }
 
                 Spacer(modifier = Modifier.width(Dimensions.spaceSmall))

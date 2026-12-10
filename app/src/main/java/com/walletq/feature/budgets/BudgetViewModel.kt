@@ -168,7 +168,7 @@ class BudgetViewModel @Inject constructor(
         }
 
         val scopedCategories = data.categories.filter {
-            it.isSystemCategory || it.profileId == data.activeProfileId
+            !it.isSystemCategory && it.profileId == data.activeProfileId
         }
         val categoriesById = scopedCategories.associateBy { it.id }
 
@@ -556,6 +556,15 @@ class BudgetViewModel @Inject constructor(
             budgetRepository.unarchiveBudget(budgetId, profileId)
                 .onSuccess { _snackbarMessage.value = "Budget restored." }
                 .onFailure { _snackbarMessage.value = it.message ?: "Failed to restore budget." }
+        }
+    }
+
+    fun deleteBudget(budgetId: String) {
+        viewModelScope.launch {
+            val profileId = activeProfileIdFlow.first()
+            budgetRepository.deleteBudget(budgetId, profileId)
+                .onSuccess { _snackbarMessage.value = "Budget deleted." }
+                .onFailure { _snackbarMessage.value = it.message ?: "Failed to delete budget." }
         }
     }
 }

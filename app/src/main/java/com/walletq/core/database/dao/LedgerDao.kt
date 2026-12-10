@@ -25,6 +25,9 @@ interface LedgerDao {
     @Query("SELECT * FROM ledger_entries WHERE transactionId = :transactionId ORDER BY timestampEpochMs ASC")
     suspend fun getEntriesForTransaction(transactionId: String): List<LedgerEntryEntity>
 
+    @Query("DELETE FROM ledger_entries WHERE transactionId = :transactionId")
+    suspend fun deleteEntriesForTransaction(transactionId: String)
+
     @Query("SELECT * FROM ledger_entries WHERE transactionId = :transactionId ORDER BY timestampEpochMs ASC")
     fun observeEntriesForTransaction(transactionId: String): Flow<List<LedgerEntryEntity>>
 

@@ -34,7 +34,8 @@ fun AccountEntity.toDomain(): Account = Account(
     openingBalanceDateEpochMs = openingBalanceDateEpochMs,
     description = description,
     iconIdentifier = iconIdentifier,
-    colorIdentifier = colorIdentifier
+    colorIdentifier = colorIdentifier,
+    sortOrder = sortOrder
 )
 
 fun Account.toEntity(): AccountEntity = AccountEntity(
@@ -50,7 +51,8 @@ fun Account.toEntity(): AccountEntity = AccountEntity(
     openingBalanceDateEpochMs = openingBalanceDateEpochMs,
     description = description,
     iconIdentifier = iconIdentifier,
-    colorIdentifier = colorIdentifier
+    colorIdentifier = colorIdentifier,
+    sortOrder = sortOrder
 )
 
 fun CategoryEntity.toDomain(): Category = Category(
@@ -63,7 +65,8 @@ fun CategoryEntity.toDomain(): Category = Category(
     profileId = profileId,
     isSystemCategory = isSystemCategory,
     isArchived = isArchived,
-    createdAtEpochMs = createdAtEpochMs
+    createdAtEpochMs = createdAtEpochMs,
+    sortOrder = sortOrder
 )
 
 fun Category.toEntity(): CategoryEntity = CategoryEntity(
@@ -76,7 +79,8 @@ fun Category.toEntity(): CategoryEntity = CategoryEntity(
     profileId = profileId,
     isSystemCategory = isSystemCategory,
     isArchived = isArchived,
-    createdAtEpochMs = createdAtEpochMs
+    createdAtEpochMs = createdAtEpochMs,
+    sortOrder = sortOrder
 )
 
 fun TransactionEntity.toDomain(): Transaction {

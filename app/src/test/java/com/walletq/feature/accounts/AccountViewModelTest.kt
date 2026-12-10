@@ -3,12 +3,14 @@ package com.walletq.feature.accounts
 import com.walletq.core.database.dao.ProfileDao
 import com.walletq.core.database.entity.ProfileEntity
 import com.walletq.core.database.repository.AccountRepository
+import com.walletq.core.database.repository.CategoryRepository
 import com.walletq.core.database.repository.TransactionRepository
 import com.walletq.core.datastore.PreferencesRepository
 import com.walletq.core.model.Account
 import com.walletq.core.model.AccountReconciliationEngine
 import com.walletq.core.model.AccountReconciliationReport
 import com.walletq.core.model.AccountType
+import com.walletq.core.model.Category
 import com.walletq.core.model.Currency
 import com.walletq.core.model.LedgerEntry
 import com.walletq.core.model.Money
@@ -187,6 +189,18 @@ class AccountViewModelTest {
         viewModel = AccountViewModel(
             accountRepository = accountRepository,
             transactionRepository = transactionRepository,
+            categoryRepository = object : CategoryRepository {
+                override fun getCategories(): Flow<List<Category>> = flowOf(emptyList())
+                override fun getActiveCategories(): Flow<List<Category>> = flowOf(emptyList())
+                override fun getCategoriesByType(type: TransactionType): Flow<List<Category>> = flowOf(emptyList())
+                override fun getCategoriesByProfile(profileId: String): Flow<List<Category>> = flowOf(emptyList())
+                override suspend fun getCategoryById(id: String): Category? = null
+                override suspend fun createCategory(category: Category): Result<Unit> = Result.success(Unit)
+                override suspend fun updateCategory(category: Category): Result<Unit> = Result.success(Unit)
+                override suspend fun archiveCategory(id: String): Result<Unit> = Result.success(Unit)
+                override suspend fun unarchiveCategory(id: String): Result<Unit> = Result.success(Unit)
+                override suspend fun deleteCategory(id: String): Result<Unit> = Result.success(Unit)
+            },
             profileDao = FakeProfileDao(),
             preferencesRepository = FakePreferencesRepository()
         )

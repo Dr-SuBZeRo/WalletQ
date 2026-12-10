@@ -1,13 +1,16 @@
 package com.walletq.feature.accounts.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -16,6 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material3.AlertDialog
@@ -24,12 +28,14 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -55,6 +61,7 @@ import com.walletq.core.model.ReconciliationStatus
 import com.walletq.core.model.Transaction
 import com.walletq.core.model.TransactionStatus
 import com.walletq.core.model.TransactionType
+import com.walletq.feature.activity.MoneyInputParser
 import com.walletq.feature.accounts.AccountMonthlySummary
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -69,10 +76,14 @@ fun AccountDetailsSheet(
     onAdjustBalanceClick: () -> Unit,
     onArchiveConfirm: () -> Unit,
     onUnarchiveClick: () -> Unit,
+    onDeleteClick: () -> Unit,
+    onTransactionClick: (String) -> Unit,
+    onReconcileBalance: (String) -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var showArchiveConfirm by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
 
     val accentColor = AccountVisuals.resolveColor(
         account.colorIdentifier,
@@ -89,6 +100,8 @@ fun AccountDetailsSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .fillMaxHeight()
+                .imePadding()
                 .testTag("account_details_sheet")
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = Dimensions.spaceMedium)
@@ -137,6 +150,17 @@ fun AccountDetailsSheet(
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
+                }
+                IconButton(onClick = {
+                    if (account.isArchived) onUnarchiveClick() else showArchiveConfirm = true
+                }) {
+                    Icon(
+                        if (account.isArchived) Icons.Outlined.Unarchive else Icons.Outlined.Archive,
+                        contentDescription = if (account.isArchived) "Restore account" else "Archive account"
+                    )
+                }
+                IconButton(onClick = { showDeleteConfirm = true }) {
+                    Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete account", tint = MaterialTheme.colorScheme.error)
                 }
             }
 
@@ -248,7 +272,7 @@ fun AccountDetailsSheet(
             }
 
             if (reconciliationReport != null) {
-                AccountReconciliationCard(report = reconciliationReport)
+                AccountReconciliationCard(report = reconciliationReport, onReconcile = onReconcileBalance)
             }
 
             // Actions
@@ -284,37 +308,6 @@ fun AccountDetailsSheet(
                 }
             }
 
-            if (account.isArchived) {
-                Button(
-                    onClick = onUnarchiveClick,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Unarchive,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.size(Dimensions.spaceSmall))
-                    Text("Restore Account")
-                }
-            } else {
-                OutlinedButton(
-                    onClick = { showArchiveConfirm = true },
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Archive,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.size(Dimensions.spaceSmall))
-                    Text("Archive Account")
-                }
-            }
-
             // Account-specific Transaction History
             Text(
                 text = "Transaction History (${transactions.size})",
@@ -330,10 +323,11 @@ fun AccountDetailsSheet(
                 )
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(Dimensions.spaceSmall)) {
-                    transactions.take(30).forEach { tx ->
+                    transactions.forEach { tx ->
                         AccountTransactionRow(
                             transaction = tx,
-                            accountId = account.id
+                            accountId = account.id,
+                            onClick = { onTransactionClick(tx.id) }
                         )
                     }
                 }
@@ -349,8 +343,7 @@ fun AccountDetailsSheet(
             title = { Text("Archive '${account.name}'?") },
             text = {
                 Text(
-                    "Archived accounts cannot be selected for new transactions, " +
-                        "but all historical transactions and ledger entries remain preserved."
+                    "You can restore this account later. Its history stays saved."
                 )
             },
             confirmButton = {
@@ -370,12 +363,27 @@ fun AccountDetailsSheet(
             }
         )
     }
+
+    if (showDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            title = { Text("Delete '${account.name}'?") },
+            text = { Text("Delete cannot be undone. Accounts with transaction history must be archived instead.") },
+            confirmButton = {
+                TextButton(onClick = { showDeleteConfirm = false; onDeleteClick() }) {
+                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { showDeleteConfirm = false }) { Text("Cancel") } }
+        )
+    }
 }
 
 @Composable
 private fun AccountTransactionRow(
     transaction: Transaction,
-    accountId: String
+    accountId: String,
+    onClick: () -> Unit
 ) {
     val isInflow = when (transaction.type) {
         TransactionType.INCOME -> true
@@ -401,7 +409,7 @@ private fun AccountTransactionRow(
     Surface(
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)
     ) {
         Row(
             modifier = Modifier
@@ -436,11 +444,17 @@ private fun AccountTransactionRow(
 }
 
 @Composable
-private fun AccountReconciliationCard(report: AccountReconciliationReport) {
-    val isBalanced = report.status == ReconciliationStatus.BALANCED
+private fun AccountReconciliationCard(report: AccountReconciliationReport, onReconcile: (String) -> Unit) {
+    var actualBalanceInput by remember(report.accountId, report.storedBalanceMinorUnits) {
+        mutableStateOf(Money(report.storedBalanceMinorUnits, report.currency).toBigDecimal().toPlainString())
+    }
     val expectedMoney = Money(report.expectedBalanceMinorUnits, report.currency)
-    val storedMoney = Money(report.storedBalanceMinorUnits, report.currency)
-    val diffMoney = Money(report.differenceMinorUnits, report.currency)
+    val parsedActual = (MoneyInputParser.parseSignedBalance(actualBalanceInput, report.currency) as? MoneyInputParser.ParseResult.Success)?.value
+    val diffMinorUnits = parsedActual?.let { actual ->
+        runCatching { Math.subtractExact(actual.minorUnits, report.expectedBalanceMinorUnits) }.getOrNull()
+    } ?: runCatching { Math.subtractExact(report.storedBalanceMinorUnits, report.expectedBalanceMinorUnits) }.getOrNull()
+    val diffMoney = diffMinorUnits?.let { Money(it, report.currency) }
+    val isBalanced = diffMoney?.minorUnits == 0L && parsedActual != null
 
     WalletQCard {
         Row(
@@ -478,13 +492,10 @@ private fun AccountReconciliationCard(report: AccountReconciliationReport) {
         HorizontalDivider()
         Spacer(modifier = Modifier.height(Dimensions.spaceSmall))
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column {
+        Column(verticalArrangement = Arrangement.spacedBy(Dimensions.spaceSmall)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(
-                    text = "Expected Balance",
+                    text = "Ledger Balance",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -494,32 +505,41 @@ private fun AccountReconciliationCard(report: AccountReconciliationReport) {
                     fontWeight = FontWeight.Medium
                 )
             }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(
-                    text = "Stored Balance",
+                    text = "Actual Balance",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Text(
-                    text = storedMoney.format(),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium
+                OutlinedTextField(
+                    value = actualBalanceInput,
+                    onValueChange = { actualBalanceInput = it },
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f).padding(start = Dimensions.spaceMedium),
+                    placeholder = { Text("Amount you have") }
                 )
             }
-            Column(horizontalAlignment = Alignment.End) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(
                     text = "Difference",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = diffMoney.format(),
+                    text = diffMoney?.format() ?: "Out of range",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (report.differenceMinorUnits == 0L) IncomeGreen else ExpenseRed
+                    color = if (diffMoney?.minorUnits == 0L) IncomeGreen else ExpenseRed
                 )
             }
         }
+
+        OutlinedButton(
+            onClick = { if (parsedActual != null && diffMoney != null && diffMoney.minorUnits != 0L) onReconcile(actualBalanceInput) },
+            enabled = parsedActual != null && diffMoney != null && diffMoney.minorUnits != 0L,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Apply reconciliation") }
 
         if (report.discrepancies.isNotEmpty()) {
             Spacer(modifier = Modifier.height(Dimensions.spaceSmall))

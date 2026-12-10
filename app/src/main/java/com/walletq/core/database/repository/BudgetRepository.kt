@@ -12,4 +12,6 @@ interface BudgetRepository {
     suspend fun updateBudget(budget: Budget, requesterProfileId: String): Result<Budget>
     suspend fun archiveBudget(budgetId: String, requesterProfileId: String): Result<Unit>
     suspend fun unarchiveBudget(budgetId: String, requesterProfileId: String): Result<Unit>
+    suspend fun deleteBudget(budgetId: String, requesterProfileId: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("Budget deletion is not supported."))
 }

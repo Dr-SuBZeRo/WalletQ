@@ -6,11 +6,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Undo
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
@@ -18,6 +21,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -38,7 +42,6 @@ import androidx.compose.ui.unit.dp
 import com.walletq.core.designsystem.Dimensions
 import com.walletq.core.designsystem.ExpenseRed
 import com.walletq.core.designsystem.IncomeGreen
-import com.walletq.core.designsystem.WarningAmber
 import com.walletq.core.model.Account
 import com.walletq.core.model.Category
 import com.walletq.core.model.LedgerEntry
@@ -59,12 +62,16 @@ fun TransactionDetailsSheet(
     accountsById: Map<String, Account>,
     categoriesById: Map<String, Category>,
     ledgerEntries: List<LedgerEntry>,
+    isCompensatingReversal: Boolean,
     isReversing: Boolean,
     onDismiss: () -> Unit,
-    onConfirmReversal: (String) -> Unit
+    onConfirmReversal: (String) -> Unit,
+    onConfirmDelete: () -> Unit,
+    onEditClick: (() -> Unit)? = null
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     var showConfirmDialog by remember { mutableStateOf(false) }
+    var showDeleteDialog by remember { mutableStateOf(false) }
     var reversalReason by remember { mutableStateOf("") }
 
     val sourceAccount = accountsById[transaction.accountId]
@@ -110,19 +117,16 @@ fun TransactionDetailsSheet(
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                 )
-                StatusBadge(
-                    text = transaction.status.name,
-                    containerColor = if (transaction.status == TransactionStatus.POSTED) {
-                        IncomeGreen.copy(alpha = 0.16f)
-                    } else {
-                        WarningAmber.copy(alpha = 0.2f)
-                    },
-                    contentColor = if (transaction.status == TransactionStatus.POSTED) {
-                        IncomeGreen
-                    } else {
-                        WarningAmber
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (onEditClick != null && transaction.status == TransactionStatus.POSTED && !isCompensatingReversal) {
+                        IconButton(onClick = onEditClick) {
+                            Icon(Icons.Outlined.Edit, contentDescription = "Edit transaction")
+                        }
                     }
-                )
+                    IconButton(onClick = { showDeleteDialog = true }) {
+                        Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete transaction permanently", tint = ExpenseRed)
+                    }
+                }
             }
 
             Column {
@@ -197,7 +201,7 @@ fun TransactionDetailsSheet(
             if (ledgerEntries.isNotEmpty()) {
                 HorizontalDivider()
                 Text(
-                    text = "Double-Entry Ledger",
+                    text = "Account Impact",
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -238,8 +242,8 @@ fun TransactionDetailsSheet(
                 }
             }
 
-            // Reversal Action (Only for POSTED transactions; never physically delete)
-            if (transaction.status == TransactionStatus.POSTED) {
+            // Reversal preserves an audit record; permanent deletion removes the entry graph.
+            if (transaction.status == TransactionStatus.POSTED && !isCompensatingReversal) {
                 Spacer(modifier = Modifier.height(Dimensions.spaceSmall))
                 OutlinedButton(
                     onClick = { showConfirmDialog = true },
@@ -258,7 +262,7 @@ fun TransactionDetailsSheet(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.size(8.dp))
-                        Text("Reverse Transaction")
+                        Text("Reverse")
                     }
                 }
             } else {
@@ -268,26 +272,31 @@ fun TransactionDetailsSheet(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "This transaction has been reversed. Financial history is preserved in the immutable ledger.",
+                        text = if (transaction.status == TransactionStatus.REVERSED) {
+                            "This transaction has been reversed. Financial history is preserved in the immutable ledger."
+                        } else if (!isCompensatingReversal) {
+                            "Only posted transactions can be reversed."
+                        } else {
+                            "This reversal is linked to its original transaction."
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(12.dp)
                     )
                 }
             }
+
         }
     }
 
     if (showConfirmDialog) {
         AlertDialog(
+            modifier = Modifier.imePadding(),
             onDismissRequest = { showConfirmDialog = false },
-            title = { Text("Confirm Transaction Reversal") },
+            title = { Text("Reverse transaction?") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(Dimensions.spaceSmall)) {
-                    Text(
-                        text = "Reversing will create a compensating ledger entry to restore account balances while keeping the original record intact for auditability.",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
+                    Text("Posts an equal opposite entry to restore the account balance. Both entries stay in history for auditing.")
                     OutlinedTextField(
                         value = reversalReason,
                         onValueChange = { reversalReason = it },
@@ -304,13 +313,34 @@ fun TransactionDetailsSheet(
                         onConfirmReversal(reversalReason)
                     }
                 ) {
-                    Text("Confirm Reversal", color = ExpenseRed)
+                    Text("Reverse", color = ExpenseRed)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showConfirmDialog = false }) {
                     Text("Cancel")
                 }
+            }
+        )
+    }
+
+    if (showDeleteDialog) {
+        AlertDialog(
+            modifier = Modifier.imePadding(),
+            onDismissRequest = { showDeleteDialog = false },
+            title = { Text("Delete transaction?") },
+            text = { Text("Permanently deletes this transaction and linked corrections. This cannot be undone.") },
+            confirmButton = {
+                TextButton(
+                    enabled = !isReversing,
+                    onClick = {
+                        showDeleteDialog = false
+                        onConfirmDelete()
+                    }
+                ) { Text("Delete Permanently", color = ExpenseRed) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteDialog = false }) { Text("Cancel") }
             }
         )
     }
