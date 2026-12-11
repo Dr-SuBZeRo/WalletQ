@@ -191,15 +191,94 @@ class ProfileRepositoryTest {
     }
 
     @Test
-    fun deleteProfile_refusesWhenProfileOwnsFinancialRecords() = runTest {
+    fun deleteProfile_removesOwnedFinancialRecordsInFkSafeOrderAndPreservesOtherProfiles() = runTest {
         val p1 = repository.createProfile("Personal", ProfileType.PERSONAL, null, null, "INR", true).getOrThrow()
-        repository.createProfile("Business", ProfileType.BUSINESS, null, null, "USD", false).getOrThrow()
+        val p2 = repository.createProfile("Business", ProfileType.BUSINESS, null, null, "USD", false).getOrThrow()
 
         accountDao.insert(
             AccountEntity("acc-1", p1.id, "Cash", AccountType.CASH, "INR", 0L, 0L, isArchived = true, createdAtEpochMs = 1000L)
         )
+        accountDao.insert(
+            AccountEntity("acc-2", p2.id, "Biz Bank", AccountType.BANK, "USD", 5000L, 5000L, isArchived = false, createdAtEpochMs = 1000L)
+        )
 
-        assertTrue(repository.deleteProfile(p1.id).isFailure)
+        val cleanupCalls = mutableListOf<String>()
+        val trackingRepo = ProfileRepositoryImpl(
+            transactionRunner = object : TransactionRunner {
+                override suspend fun <T> invoke(block: suspend () -> T): T = block()
+            },
+            profileDao = profileDao,
+            categoryDao = FakeCategoryDao(),
+            currencyDao = FakeCurrencyDao(),
+            accountDao = accountDao,
+            transactionDao = FakeTransactionDao(),
+            profileCleanupDao = object : ProfileCleanupDao {
+                override suspend fun deleteLedgerEntriesForProfile(profileId: String) { cleanupCalls += "ledger:$profileId" }
+                override suspend fun clearTransactionAuditLinksForProfile(profileId: String) { cleanupCalls += "txLinks:$profileId" }
+                override suspend fun deleteTransactionsForProfile(profileId: String) { cleanupCalls += "tx:$profileId" }
+                override suspend fun deleteBudgetsForProfile(profileId: String) { cleanupCalls += "budgets:$profileId" }
+                override suspend fun deleteAccountsForProfile(profileId: String) {
+                    cleanupCalls += "accounts:$profileId"
+                    accountDao.accounts.removeAll { it.profileId == profileId }
+                }
+                override suspend fun clearParentCategoriesForProfile(profileId: String) { cleanupCalls += "catParents:$profileId" }
+                override suspend fun deleteCustomCategoriesForProfile(profileId: String) { cleanupCalls += "cats:$profileId" }
+            },
+            preferencesRepository = prefsRepo
+        )
+
+        assertTrue(trackingRepo.deleteProfile(p1.id).isSuccess)
+        assertEquals(
+            listOf(
+                "ledger:${p1.id}",
+                "txLinks:${p1.id}",
+                "tx:${p1.id}",
+                "budgets:${p1.id}",
+                "accounts:${p1.id}",
+                "catParents:${p1.id}",
+                "cats:${p1.id}"
+            ),
+            cleanupCalls
+        )
+        assertEquals(1, profileDao.getCount())
+        assertEquals(p2.id, prefsRepo.prefs.value.activeProfileId)
+        assertEquals("USD", prefsRepo.prefs.value.defaultCurrencyCode)
+        assertEquals(1, accountDao.accounts.size)
+        assertEquals(p2.id, accountDao.accounts.single().profileId)
+    }
+
+    @Test
+    fun deleteProfile_rollsBackActivePreferencesOnFailure() = runTest {
+        val p1 = repository.createProfile("Personal", ProfileType.PERSONAL, null, null, "INR", true).getOrThrow()
+        val p2 = repository.createProfile("Business", ProfileType.BUSINESS, null, null, "USD", false).getOrThrow()
+
+        val failingRepo = ProfileRepositoryImpl(
+            transactionRunner = object : TransactionRunner {
+                override suspend fun <T> invoke(block: suspend () -> T): T = block()
+            },
+            profileDao = profileDao,
+            categoryDao = FakeCategoryDao(),
+            currencyDao = FakeCurrencyDao(),
+            accountDao = accountDao,
+            transactionDao = FakeTransactionDao(),
+            profileCleanupDao = object : ProfileCleanupDao {
+                override suspend fun deleteLedgerEntriesForProfile(profileId: String) {}
+                override suspend fun clearTransactionAuditLinksForProfile(profileId: String) {}
+                override suspend fun deleteTransactionsForProfile(profileId: String) {
+                    throw IllegalStateException("Simulated FK failure")
+                }
+                override suspend fun deleteBudgetsForProfile(profileId: String) {}
+                override suspend fun deleteAccountsForProfile(profileId: String) {}
+                override suspend fun clearParentCategoriesForProfile(profileId: String) {}
+                override suspend fun deleteCustomCategoriesForProfile(profileId: String) {}
+            },
+            preferencesRepository = prefsRepo
+        )
+
+        assertTrue(failingRepo.deleteProfile(p1.id).isFailure)
+        assertEquals(2, profileDao.getCount())
+        assertEquals(p1.id, prefsRepo.prefs.value.activeProfileId)
+        assertEquals("INR", prefsRepo.prefs.value.defaultCurrencyCode)
     }
 
     @Test

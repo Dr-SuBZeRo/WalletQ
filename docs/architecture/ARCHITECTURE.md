@@ -194,7 +194,8 @@ The presentation layer connects `TransactionRepository`, `CategoryRepository`, a
 3. **Navigation & Side Drawer (`WalletQApp.kt`, `WalletQBottomBar.kt`, `WalletQDrawerContent.kt`):**
    - 4 primary bottom-navigation tabs (`Home`, `Activity`, `Accounts`, `Reports`) with the central `+` Quick Action button.
    - Fixed `Home` navigation using `popBackStack(HOME.route, inclusive = false)` to prevent duplicate `Home` back-stack entries and guarantee reliable return from all tabs and secondary routes.
-   - `ModalNavigationDrawer` hosts profile switching, `Manage Profiles` (`ROUTE_PROFILES`), `Monthly Budgets` (`ROUTE_BUDGETS`), `Reports`, and `Settings, Privacy & About` (`ROUTE_SETTINGS`).
+   - `ModalNavigationDrawer` hosts profile switching, `Manage Profiles` (`ROUTE_PROFILES`), `Categories` (`ROUTE_CATEGORIES`), `Monthly Budgets` (`ROUTE_BUDGETS`), `Reports`, and `Settings, Privacy & About` (`ROUTE_SETTINGS`).
+   - Dedicated full-screen detail routes (`ROUTE_ACCOUNT_DETAILS` -> `AccountDetailsScreen`, `ROUTE_TRANSACTION_DETAILS` -> `TransactionDetailsScreen`) preserve the caller's back stack and scroll position across `Home`, `Activity`, and `AccountDetails`.
 
 ---
 

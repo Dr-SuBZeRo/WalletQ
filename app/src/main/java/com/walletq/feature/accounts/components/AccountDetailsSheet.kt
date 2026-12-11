@@ -97,17 +97,62 @@ fun AccountDetailsSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState
     ) {
-        Column(
+        AccountDetailsContent(
+            account = account,
+            monthlySummary = monthlySummary,
+            ledgerDerivedBalanceMinorUnits = ledgerDerivedBalanceMinorUnits,
+            reconciliationReport = reconciliationReport,
+            transactions = transactions,
+            onEditClick = onEditClick,
+            onAdjustBalanceClick = onAdjustBalanceClick,
+            onArchiveConfirm = onArchiveConfirm,
+            onUnarchiveClick = onUnarchiveClick,
+            onDeleteClick = onDeleteClick,
+            onTransactionClick = onTransactionClick,
+            onReconcileBalance = onReconcileBalance,
             modifier = Modifier
                 .fillMaxWidth()
                 .fillMaxHeight()
                 .imePadding()
                 .testTag("account_details_sheet")
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = Dimensions.spaceMedium)
-                .padding(bottom = Dimensions.spaceLarge),
-            verticalArrangement = Arrangement.spacedBy(Dimensions.spaceMedium)
-        ) {
+        )
+    }
+}
+
+@Composable
+fun AccountDetailsContent(
+    account: Account,
+    monthlySummary: AccountMonthlySummary? = null,
+    ledgerDerivedBalanceMinorUnits: Long?,
+    reconciliationReport: AccountReconciliationReport?,
+    transactions: List<Transaction>,
+    onEditClick: () -> Unit,
+    onAdjustBalanceClick: () -> Unit,
+    onArchiveConfirm: () -> Unit,
+    onUnarchiveClick: () -> Unit,
+    onDeleteClick: () -> Unit,
+    onTransactionClick: (String) -> Unit,
+    onReconcileBalance: (String) -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    var showArchiveConfirm by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
+
+    val accentColor = AccountVisuals.resolveColor(
+        account.colorIdentifier,
+        MaterialTheme.colorScheme.primary
+    )
+    val displayBalanceMinor = ledgerDerivedBalanceMinorUnits ?: account.currentBalanceMinorUnits
+    val currentMoney = Money(displayBalanceMinor, account.currency)
+    val openingMoney = Money(account.initialBalanceMinorUnits, account.currency)
+
+    Column(
+        modifier = modifier
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = Dimensions.spaceMedium)
+            .padding(bottom = Dimensions.spaceLarge),
+        verticalArrangement = Arrangement.spacedBy(Dimensions.spaceMedium)
+    ) {
             // Header
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -335,7 +380,6 @@ fun AccountDetailsSheet(
 
             Spacer(modifier = Modifier.height(Dimensions.spaceSmall))
         }
-    }
 
     if (showArchiveConfirm) {
         AlertDialog(

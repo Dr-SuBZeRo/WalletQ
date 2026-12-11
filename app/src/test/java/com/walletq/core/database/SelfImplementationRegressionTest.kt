@@ -27,6 +27,7 @@ import com.walletq.core.model.ThemeMode
 import com.walletq.core.model.Transaction
 import com.walletq.core.model.TransactionStatus
 import com.walletq.core.model.TransactionType
+import com.walletq.core.model.TransferDetails
 import com.walletq.core.model.UserPreferences
 import com.walletq.feature.activity.MoneyInputParser
 import kotlinx.coroutines.flow.Flow
@@ -232,5 +233,111 @@ class SelfImplementationRegressionTest {
         // Shared system template deletion blocked
         assertTrue(repo.deleteCategory("sys-1").isFailure)
         assertNull(cats.value["p1-c"])
+    }
+
+    @Test
+    fun deleteTransfer_recalculatesBothAccountsAndRejectsDuplicateDelete() = runTest {
+        val accounts = MutableStateFlow(
+            mapOf(
+                "src" to AccountEntity("src", "prof-1", "Checking", AccountType.BANK, "USD", 10_000L, 10_000L, false, 1000L),
+                "dst" to AccountEntity("dst", "prof-1", "Savings", AccountType.SAVINGS, "USD", 2_000L, 2_000L, false, 1000L)
+            )
+        )
+        val txs = linkedMapOf<String, TransactionEntity>()
+        val entries = mutableListOf<LedgerEntryEntity>()
+        val txDao = object : TransactionDao {
+            override suspend fun insert(transaction: TransactionEntity) { txs[transaction.id] = transaction }
+            override suspend fun insertAll(transactions: List<TransactionEntity>) { transactions.forEach { txs[it.id] = it } }
+            override suspend fun update(transaction: TransactionEntity) { txs[transaction.id] = transaction }
+            override suspend fun getById(id: String): TransactionEntity? = txs[id]
+            override suspend fun getChildrenOf(originalId: String): List<TransactionEntity> =
+                txs.values.filter { it.originalTransactionId == originalId }
+            override suspend fun delete(transaction: TransactionEntity) { txs.remove(transaction.id) }
+            override fun getTransactionFlow(id: String): Flow<TransactionEntity?> = flowOf(txs[id])
+            override fun observeAll(): Flow<List<TransactionEntity>> = flowOf(txs.values.toList())
+            override fun observeByAccount(accountId: String): Flow<List<TransactionEntity>> = flowOf(emptyList())
+            override fun observeByProfile(profileId: String): Flow<List<TransactionEntity>> = flowOf(emptyList())
+            override fun observeByDateRange(startDateEpochMs: Long, endDateEpochMs: Long): Flow<List<TransactionEntity>> = flowOf(emptyList())
+            override fun observeByType(type: TransactionType): Flow<List<TransactionEntity>> = flowOf(emptyList())
+            override fun search(query: String): Flow<List<TransactionEntity>> = flowOf(emptyList())
+            override suspend fun updateReversalStatus(id: String, status: TransactionStatus, reversalTransactionId: String, updatedAtEpochMs: Long) {}
+            override suspend fun countTransactionsUsingCategory(categoryId: String): Int = 0
+            override suspend fun countTransactionsForAccount(accountId: String): Int = 0
+            override suspend fun getCount(): Int = txs.size
+        }
+        val ledgerDao = object : LedgerDao {
+            override suspend fun insert(entry: LedgerEntryEntity) { entries.add(entry) }
+            override suspend fun insertAll(entries: List<LedgerEntryEntity>) { entries.forEach { this@SelfImplementationRegressionTest.let { _ -> }; addEntry(it) } }
+            private fun addEntry(e: LedgerEntryEntity) { entries.add(e) }
+            override fun observeAccountLedger(accountId: String): Flow<List<LedgerEntryEntity>> = flowOf(emptyList())
+            override suspend fun getEntriesForAccount(accountId: String): List<LedgerEntryEntity> = entries.filter { it.accountId == accountId }
+            override suspend fun getEntriesForTransaction(transactionId: String): List<LedgerEntryEntity> = entries.filter { it.transactionId == transactionId }
+            override suspend fun deleteEntriesForTransaction(transactionId: String) { entries.removeAll { it.transactionId == transactionId } }
+            override fun observeEntriesForTransaction(transactionId: String): Flow<List<LedgerEntryEntity>> = flowOf(emptyList())
+            override suspend fun calculateAccountBalanceDelta(accountId: String): Long =
+                entries.filter { it.accountId == accountId }.sumOf { it.signedMinorUnits }
+            override suspend fun calculateBalanceDeltaAtTimestamp(accountId: String, timestampEpochMs: Long): Long = 0L
+            override fun observeAccountBalanceDelta(accountId: String): Flow<Long> = flowOf(0L)
+            override suspend fun getCount(): Int = entries.size
+        }
+        val accountDao = object : AccountDao {
+            override suspend fun insert(account: AccountEntity) {}
+            override suspend fun update(account: AccountEntity) {}
+            override suspend fun delete(account: AccountEntity) {}
+            override suspend fun getById(id: String): AccountEntity? = accounts.value[id]
+            override fun getAccountsByProfileFlow(profileId: String): Flow<List<AccountEntity>> = flowOf(emptyList())
+            override fun getAllActiveAccountsFlow(): Flow<List<AccountEntity>> = flowOf(emptyList())
+            override fun observeAllAccountsFlow(): Flow<List<AccountEntity>> = accounts.map { it.values.toList() }
+            override fun observeAccountByIdFlow(id: String): Flow<AccountEntity?> = accounts.map { it[id] }
+            override suspend fun findByNameInProfile(profileId: String, name: String): AccountEntity? = null
+            override suspend fun getCount(): Int = accounts.value.size
+            override suspend fun getMaxSortOrder(profileId: String): Int = 0
+            override suspend fun setSortOrder(id: String, sortOrder: Int) {}
+            override suspend fun updateCurrentBalance(id: String, balance: Long) {
+                accounts.value[id]?.let { accounts.value = accounts.value + (id to it.copy(currentBalanceMinorUnits = balance)) }
+            }
+            override suspend fun setArchived(id: String, isArchived: Boolean) {}
+        }
+        val catDao = object : CategoryDao {
+            override suspend fun insert(category: CategoryEntity): Long = 1L
+            override suspend fun insertAll(categories: List<CategoryEntity>) {}
+            override suspend fun update(category: CategoryEntity) {}
+            override suspend fun delete(category: CategoryEntity) {}
+            override suspend fun getById(id: String): CategoryEntity? = null
+            override fun observeAll(): Flow<List<CategoryEntity>> = flowOf(emptyList())
+            override fun observeActive(): Flow<List<CategoryEntity>> = flowOf(emptyList())
+            override fun observeByType(type: TransactionType): Flow<List<CategoryEntity>> = flowOf(emptyList())
+            override fun observeSystemCategories(): Flow<List<CategoryEntity>> = flowOf(emptyList())
+            override fun observeByProfile(profileId: String): Flow<List<CategoryEntity>> = flowOf(emptyList())
+            override suspend fun setArchived(id: String, isArchived: Boolean) {}
+            override suspend fun getCount(): Int = 0
+        }
+        val repo = TransactionRepositoryImpl(
+            transactionRunner = object : TransactionRunner { override suspend fun <T> invoke(block: suspend () -> T): T = block() },
+            transactionDao = txDao,
+            ledgerDao = ledgerDao,
+            accountDao = accountDao,
+            categoryDao = catDao
+        )
+
+        val transfer = Transaction(
+            id = "tr-1", type = TransactionType.TRANSFER, amount = Money(3_500L, Currency.USD),
+            accountId = "src", categoryId = null, transactionDateEpochMs = 2000L,
+            description = "Transfer to Savings", ownerProfileId = "prof-1",
+            transferDetails = TransferDetails("dst", Money(3_500L, Currency.USD)),
+            createdAtEpochMs = 2000L, updatedAtEpochMs = 2000L
+        )
+        assertTrue(repo.recordTransaction(transfer).isSuccess)
+        assertEquals(6_500L, accounts.value["src"]?.currentBalanceMinorUnits)
+        assertEquals(5_500L, accounts.value["dst"]?.currentBalanceMinorUnits)
+
+        assertTrue(repo.deleteTransaction("tr-1").isSuccess)
+        assertTrue(txs.isEmpty())
+        assertTrue(entries.isEmpty())
+        assertEquals(10_000L, accounts.value["src"]?.currentBalanceMinorUnits)
+        assertEquals(2_000L, accounts.value["dst"]?.currentBalanceMinorUnits)
+
+        // Duplicate deletion fails cleanly
+        assertTrue(repo.deleteTransaction("tr-1").isFailure)
     }
 }

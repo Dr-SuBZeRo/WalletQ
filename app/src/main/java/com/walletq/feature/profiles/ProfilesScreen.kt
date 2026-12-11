@@ -67,7 +67,6 @@ fun ProfilesScreen(
     val formState by viewModel.formState.collectAsStateWithLifecycle()
     val tokens = WalletQThemeTokens.colors
     val snackbarHostState = remember { SnackbarHostState() }
-    var deleteCandidate by remember { mutableStateOf<Profile?>(null) }
 
     LaunchedEffect(uiState.snackbarMessage) {
         val msg = uiState.snackbarMessage
@@ -182,7 +181,7 @@ fun ProfilesScreen(
                                     Text("Edit")
                                 }
                                 if (uiState.profiles.size > 1) {
-                                    TextButton(onClick = { deleteCandidate = profile }) {
+                                    TextButton(onClick = { viewModel.requestDeleteProfile(profile) }) {
                                         Text("Delete", color = tokens.error)
                                     }
                                 }
@@ -281,17 +280,28 @@ fun ProfilesScreen(
         }
     }
 
-    deleteCandidate?.let { candidate ->
+    uiState.deletionPreview?.let { preview ->
+        val p = preview.profile
+        val typeLabel = if (p.profileType == ProfileType.CUSTOM && !p.customTypeLabel.isNullOrBlank()) {
+            "${p.profileType.displayName} (${p.customTypeLabel})"
+        } else {
+            p.profileType.displayName
+        }
         WalletQConfirmDialog(
-            title = "Delete '${candidate.name}'?",
-            message = "Profiles with existing accounts or transactions cannot be deleted to protect financial history.",
-            confirmLabel = "Delete",
-            isDestructive = true,
-            onConfirm = {
-                deleteCandidate = null
-                viewModel.deleteProfile(candidate.id)
+            title = "Permanently Delete '${p.name}'?",
+            message = buildString {
+                append("Type: $typeLabel • Currency: ${p.defaultCurrencyCode}\n\n")
+                append("This will permanently delete:\n")
+                append("• ${preview.accountCount} account(s)\n")
+                append("• ${preview.transactionCount} transaction(s) & ledger entries\n")
+                append("• ${preview.categoryCount} category/categories\n")
+                append("• ${preview.budgetCount} budget(s) & allocations\n\n")
+                append("Warning: This action cannot be undone. Other profiles and shared system templates will not be affected.")
             },
-            onDismiss = { deleteCandidate = null }
+            confirmLabel = "Delete Profile & Data",
+            isDestructive = true,
+            onConfirm = { viewModel.deleteProfile(p.id) },
+            onDismiss = viewModel::dismissDeleteProfile
         )
     }
 }

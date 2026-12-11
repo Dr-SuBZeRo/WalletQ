@@ -206,6 +206,12 @@ class SingleProfileImporter @Inject constructor(
         return problems
     }
 
+    suspend fun getTargetCategoriesForMapping(targetProfileId: String): List<CategoryEntity> = withContext(Dispatchers.IO) {
+        backupDao.getAllCategoriesOnce()
+            .filter { !it.isSystemCategory && it.profileId == targetProfileId }
+            .sortedWith(compareBy({ it.transactionType.name }, { it.sortOrder }, { it.name.lowercase() }))
+    }
+
     suspend fun analyzeStrategy(
         prepared: PreparedProfileImport,
         strategy: ProfileImportStrategy,

@@ -361,9 +361,11 @@ class BackupViewModel @Inject constructor(
         _uiState.update {
             it.copy(
                 selectedProfileImportStrategy = strategy,
+                explicitCategoryMappings = emptyMap(),
                 restoreError = null
             )
         }
+        refreshTargetCategoryOptions(state.selectedTargetProfileId, strategy)
         recomputeStrategyPlan()
     }
 
@@ -373,10 +375,52 @@ class BackupViewModel @Inject constructor(
         _uiState.update {
             it.copy(
                 selectedTargetProfileId = profileId,
+                explicitCategoryMappings = emptyMap(),
+                restoreError = null
+            )
+        }
+        refreshTargetCategoryOptions(profileId, state.selectedProfileImportStrategy)
+        recomputeStrategyPlan()
+    }
+
+    fun setExplicitCategoryMapping(sourceCategoryId: String, targetOptionId: String?) {
+        val state = _uiState.value
+        if (state.isBusy || state.profileRestorePreview == null) return
+        val updated = state.explicitCategoryMappings.toMutableMap()
+        if (targetOptionId.isNullOrBlank()) {
+            updated.remove(sourceCategoryId)
+        } else {
+            updated[sourceCategoryId] = targetOptionId
+        }
+        _uiState.update {
+            it.copy(
+                explicitCategoryMappings = updated,
                 restoreError = null
             )
         }
         recomputeStrategyPlan()
+    }
+
+    private fun refreshTargetCategoryOptions(targetProfileId: String?, strategy: ProfileImportStrategy?) {
+        if (strategy != ProfileImportStrategy.MERGE || targetProfileId.isNullOrBlank()) {
+            _uiState.update { it.copy(targetCategoryOptions = emptyList()) }
+            return
+        }
+        viewModelScope.launch {
+            val cats = singleProfileImporter.getTargetCategoriesForMapping(targetProfileId)
+            val options = cats.map {
+                CategoryMappingOption(id = it.id, name = it.name, transactionType = it.transactionType)
+            }
+            _uiState.update { current ->
+                if (current.selectedTargetProfileId == targetProfileId &&
+                    current.selectedProfileImportStrategy == ProfileImportStrategy.MERGE
+                ) {
+                    current.copy(targetCategoryOptions = options)
+                } else {
+                    current
+                }
+            }
+        }
     }
 
     fun onRenameNewProfileNameChanged(name: String) {
@@ -400,7 +444,8 @@ class BackupViewModel @Inject constructor(
                 prepared = prepared,
                 strategy = strategy,
                 targetProfileId = state.selectedTargetProfileId,
-                newProfileName = state.renameNewProfileName
+                newProfileName = state.renameNewProfileName,
+                explicitCategoryMappings = state.explicitCategoryMappings
             )
             _uiState.update { current ->
                 if (current.selectedProfileImportStrategy == strategy) {
@@ -504,6 +549,7 @@ class BackupViewModel @Inject constructor(
                 strategy = strategy,
                 targetProfileId = state.selectedTargetProfileId,
                 newProfileName = state.renameNewProfileName,
+                explicitCategoryMappings = state.explicitCategoryMappings,
                 onProgress = { progress, message ->
                     _uiState.update {
                         it.copy(restoreProgress = progress, restoreStatusMessage = message)
@@ -529,6 +575,8 @@ class BackupViewModel @Inject constructor(
                         profileRestorePreview = null,
                         selectedProfileImportStrategy = null,
                         selectedTargetProfileId = null,
+                        explicitCategoryMappings = emptyMap(),
+                        targetCategoryOptions = emptyList(),
                         strategyPlanSummary = null,
                         restoreSuccess = summaryMsg
                     )

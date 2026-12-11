@@ -1,16 +1,21 @@
 package com.walletq.core.navigation
 
+import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.navArgument
 import com.walletq.core.designsystem.WalletQMotion
 import com.walletq.core.designsystem.rememberReducedMotion
 import com.walletq.core.model.ThemeMode
 import com.walletq.core.model.UserPreferences
+import com.walletq.feature.accounts.AccountDetailsScreen
 import com.walletq.feature.accounts.AccountsScreen
 import com.walletq.feature.activity.ActivityScreen
+import com.walletq.feature.activity.TransactionDetailsScreen
 import com.walletq.feature.backup.BackupScreen
 import com.walletq.feature.categories.CategoriesScreen
 import com.walletq.feature.budgets.BudgetsScreen
@@ -26,6 +31,11 @@ const val ROUTE_BACKUP = "backup"
 const val ROUTE_EXCHANGE_RATES = "exchange_rates"
 const val ROUTE_PROFILES = "profiles"
 const val ROUTE_SETTINGS = "settings"
+const val ROUTE_ACCOUNT_DETAILS = "account_details/{accountId}"
+const val ROUTE_TRANSACTION_DETAILS = "transaction_details/{transactionId}"
+
+fun accountDetailsRoute(accountId: String): String = "account_details/${Uri.encode(accountId)}"
+fun transactionDetailsRoute(transactionId: String): String = "transaction_details/${Uri.encode(transactionId)}"
 
 @Composable
 fun WalletQNavHost(
@@ -76,14 +86,18 @@ fun WalletQNavHost(
                 initialTransactionId = pendingTransactionId,
                 onInitialActionConsumed = onActivityActionConsumed,
                 onInitialTransactionConsumed = onTransactionConsumed,
-                onOpenDrawer = onOpenDrawer
+                onOpenDrawer = onOpenDrawer,
+                onNavigateToTransactionDetails = onLaunchTransactionDetails
             )
         }
         composable(TopLevelDestination.ACCOUNTS.route) {
             AccountsScreen(
                 openAddOnStart = pendingAddAccount,
                 onOpenAddConsumed = onAddAccountConsumed,
-                onOpenDrawer = onOpenDrawer
+                onOpenDrawer = onOpenDrawer,
+                onOpenAccountDetails = { accountId ->
+                    navController.navigate(accountDetailsRoute(accountId)) { launchSingleTop = true }
+                }
             )
         }
         composable(TopLevelDestination.REPORTS.route) {
@@ -118,6 +132,27 @@ fun WalletQNavHost(
         }
         composable(ROUTE_PROFILES) {
             ProfilesScreen(onBackClick = { navController.popBackStack() })
+        }
+        composable(
+            route = ROUTE_ACCOUNT_DETAILS,
+            arguments = listOf(navArgument("accountId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val accountId = Uri.decode(backStackEntry.arguments?.getString("accountId").orEmpty())
+            AccountDetailsScreen(
+                accountId = accountId,
+                onBackClick = { navController.popBackStack() },
+                onOpenTransaction = onLaunchTransactionDetails
+            )
+        }
+        composable(
+            route = ROUTE_TRANSACTION_DETAILS,
+            arguments = listOf(navArgument("transactionId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val transactionId = Uri.decode(backStackEntry.arguments?.getString("transactionId").orEmpty())
+            TransactionDetailsScreen(
+                transactionId = transactionId,
+                onBackClick = { navController.popBackStack() }
+            )
         }
     }
 }

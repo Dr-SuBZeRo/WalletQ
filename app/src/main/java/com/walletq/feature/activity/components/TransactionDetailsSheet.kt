@@ -69,7 +69,39 @@ fun TransactionDetailsSheet(
     onConfirmDelete: () -> Unit,
     onEditClick: (() -> Unit)? = null
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState
+    ) {
+        TransactionDetailsContent(
+            transaction = transaction,
+            accountsById = accountsById,
+            categoriesById = categoriesById,
+            ledgerEntries = ledgerEntries,
+            isCompensatingReversal = isCompensatingReversal,
+            isReversing = isReversing,
+            onConfirmReversal = onConfirmReversal,
+            onConfirmDelete = onConfirmDelete,
+            onEditClick = onEditClick,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+@Composable
+fun TransactionDetailsContent(
+    transaction: Transaction,
+    accountsById: Map<String, Account>,
+    categoriesById: Map<String, Category>,
+    ledgerEntries: List<LedgerEntry>,
+    isCompensatingReversal: Boolean,
+    isReversing: Boolean,
+    onConfirmReversal: (String) -> Unit,
+    onConfirmDelete: () -> Unit,
+    onEditClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
     var showConfirmDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var reversalReason by remember { mutableStateOf("") }
@@ -94,18 +126,13 @@ fun TransactionDetailsSheet(
         else -> MaterialTheme.colorScheme.primary
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState
+    Column(
+        modifier = modifier
+            .padding(horizontal = Dimensions.spaceMedium)
+            .padding(bottom = Dimensions.spaceLarge)
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(Dimensions.spaceMedium)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = Dimensions.spaceMedium)
-                .padding(bottom = Dimensions.spaceLarge)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(Dimensions.spaceMedium)
-        ) {
             // Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -287,7 +314,6 @@ fun TransactionDetailsSheet(
             }
 
         }
-    }
 
     if (showConfirmDialog) {
         AlertDialog(
@@ -325,11 +351,26 @@ fun TransactionDetailsSheet(
     }
 
     if (showDeleteDialog) {
+        val affectedAccountsText = buildList {
+            add(sourceAccount?.name ?: transaction.accountId)
+            destAccount?.let { add(it.name) }
+        }.joinToString(" → ")
         AlertDialog(
             modifier = Modifier.imePadding(),
             onDismissRequest = { showDeleteDialog = false },
-            title = { Text("Delete transaction?") },
-            text = { Text("Permanently deletes this transaction and linked corrections. This cannot be undone.") },
+            title = { Text("Delete transaction permanently?") },
+            text = {
+                Text(
+                    buildString {
+                        append("Type: ${transaction.type.name}\n")
+                        append("Description: ${transaction.description}\n")
+                        append("Amount: ${transaction.amount.format()}\n")
+                        append("Date: $formattedDate\n")
+                        append("Affected account(s): $affectedAccountsText\n\n")
+                        append("This permanently deletes this transaction, any linked reversal/replacement history, and its ledger entries, and recalculates affected account balances. To preserve an audit trail instead, use Reverse.")
+                    }
+                )
+            },
             confirmButton = {
                 TextButton(
                     enabled = !isReversing,

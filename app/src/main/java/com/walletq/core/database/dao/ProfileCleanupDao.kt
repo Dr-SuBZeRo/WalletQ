@@ -13,10 +13,21 @@ interface ProfileCleanupDao {
     @Query("DELETE FROM ledger_entries WHERE accountId IN (SELECT id FROM accounts WHERE profileId = :profileId)")
     suspend fun deleteLedgerEntriesForProfile(profileId: String)
 
-    @Query("UPDATE transactions SET originalTransactionId = NULL, reversalTransactionId = NULL WHERE profileId = :profileId")
+    @Query("""
+        UPDATE transactions
+        SET originalTransactionId = NULL, reversalTransactionId = NULL
+        WHERE profileId = :profileId
+           OR sourceAccountId IN (SELECT id FROM accounts WHERE profileId = :profileId)
+           OR destinationAccountId IN (SELECT id FROM accounts WHERE profileId = :profileId)
+    """)
     suspend fun clearTransactionAuditLinksForProfile(profileId: String)
 
-    @Query("DELETE FROM transactions WHERE profileId = :profileId")
+    @Query("""
+        DELETE FROM transactions
+        WHERE profileId = :profileId
+           OR sourceAccountId IN (SELECT id FROM accounts WHERE profileId = :profileId)
+           OR destinationAccountId IN (SELECT id FROM accounts WHERE profileId = :profileId)
+    """)
     suspend fun deleteTransactionsForProfile(profileId: String)
 
     @Query("DELETE FROM budgets WHERE profileId = :profileId")

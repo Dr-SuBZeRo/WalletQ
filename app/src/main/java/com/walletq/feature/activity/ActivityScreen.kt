@@ -73,6 +73,7 @@ fun ActivityScreen(
     onInitialActionConsumed: () -> Unit = {},
     onInitialTransactionConsumed: () -> Unit = {},
     onOpenDrawer: () -> Unit = {},
+    onNavigateToTransactionDetails: ((String) -> Unit)? = null,
     viewModel: TransactionViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -129,7 +130,13 @@ fun ActivityScreen(
         onClearFilters = viewModel::clearFilters,
         onOpenAddTransaction = { viewModel.openAddTransactionSheet(TransactionType.EXPENSE) },
         onOpenTransfer = viewModel::openTransferSheet,
-        onOpenTransactionDetails = viewModel::openTransactionDetails,
+        onOpenTransactionDetails = { txId ->
+            if (onNavigateToTransactionDetails != null) {
+                onNavigateToTransactionDetails(txId)
+            } else {
+                viewModel.openTransactionDetails(txId)
+            }
+        },
         onEditTransaction = viewModel::openEditTransaction,
         onDismissSheet = viewModel::dismissSheet,
         onSnackbarShown = viewModel::clearSnackbarMessage,

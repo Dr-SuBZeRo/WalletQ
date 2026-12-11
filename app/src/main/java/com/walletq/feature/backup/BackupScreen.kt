@@ -60,7 +60,9 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.walletq.core.backup.BackupType
+import com.walletq.core.backup.CategoryMappingStatus
 import com.walletq.core.backup.DetectedBackupType
+import com.walletq.core.backup.ProfileImportPlanner
 import com.walletq.core.backup.ProfileImportStrategy
 import com.walletq.core.backup.RestoreStartupOutcome
 import com.walletq.core.designsystem.Dimensions
@@ -132,6 +134,7 @@ fun BackupScreen(
         onSelectProfileImportStrategy = viewModel::selectProfileImportStrategy,
         onSelectTargetProfile = viewModel::selectTargetProfile,
         onRenameNewProfileNameChanged = viewModel::onRenameNewProfileNameChanged,
+        onSetExplicitCategoryMapping = viewModel::setExplicitCategoryMapping,
         onRequestRestoreConfirmation = viewModel::requestRestoreConfirmation,
         onDismissRestoreConfirmation = viewModel::dismissRestoreConfirmation,
         onConfirmRestore = viewModel::confirmAndExecuteRestore,
@@ -164,6 +167,7 @@ fun BackupScreenContent(
     onSelectProfileImportStrategy: (ProfileImportStrategy) -> Unit,
     onSelectTargetProfile: (String) -> Unit,
     onRenameNewProfileNameChanged: (String) -> Unit,
+    onSetExplicitCategoryMapping: (String, String?) -> Unit = { _, _ -> },
     onRequestRestoreConfirmation: () -> Unit,
     onDismissRestoreConfirmation: () -> Unit,
     onConfirmRestore: () -> Unit,
@@ -738,6 +742,79 @@ fun BackupScreenContent(
                                                 fontWeight = FontWeight.Medium,
                                                 color = MaterialTheme.colorScheme.error
                                             )
+                                        }
+                                    }
+                                    val unresolvedOrOverridden = plan.categoryDecisions.filter { decision ->
+                                        !decision.isSystemCategory && (
+                                            decision.status == CategoryMappingStatus.CONFLICT ||
+                                                decision.status == CategoryMappingStatus.EXPLICIT_OVERRIDE ||
+                                                uiState.explicitCategoryMappings.containsKey(decision.sourceCategoryId)
+                                            )
+                                    }
+                                    if (uiState.selectedProfileImportStrategy == ProfileImportStrategy.MERGE &&
+                                        unresolvedOrOverridden.isNotEmpty()
+                                    ) {
+                                        Spacer(modifier = Modifier.height(Dimensions.spaceSmall))
+                                        Text(
+                                            text = "Category Mapping Resolution",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = tokens.primaryText
+                                        )
+                                        unresolvedOrOverridden.forEach { decision ->
+                                            val compatibleOptions = uiState.targetCategoryOptions.filter {
+                                                it.transactionType == decision.transactionType
+                                            }
+                                            var menuExpanded by remember(decision.sourceCategoryId) { mutableStateOf(false) }
+                                            val selectedOptionId = uiState.explicitCategoryMappings[decision.sourceCategoryId]
+                                            val currentLabel = when (selectedOptionId) {
+                                                null -> "Unresolved (${decision.transactionType})"
+                                                ProfileImportPlanner.CREATE_NEW_CATEGORY_SENTINEL -> "Create as new custom category"
+                                                else -> compatibleOptions.firstOrNull { it.id == selectedOptionId }?.name
+                                                    ?: decision.resolvedCategoryName
+                                            }
+                                            Spacer(modifier = Modifier.height(4.dp))
+                                            ExposedDropdownMenuBox(
+                                                expanded = menuExpanded,
+                                                onExpandedChange = { menuExpanded = !menuExpanded }
+                                            ) {
+                                                OutlinedTextField(
+                                                    value = currentLabel,
+                                                    onValueChange = {},
+                                                    readOnly = true,
+                                                    singleLine = true,
+                                                    label = { Text("Map '${decision.sourceCategoryName}' (${decision.transactionType})") },
+                                                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = menuExpanded) },
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                                                )
+                                                ExposedDropdownMenu(
+                                                    expanded = menuExpanded,
+                                                    onDismissRequest = { menuExpanded = false },
+                                                    modifier = Modifier.heightIn(max = 240.dp)
+                                                ) {
+                                                    DropdownMenuItem(
+                                                        text = { Text("Create as new custom category") },
+                                                        onClick = {
+                                                            menuExpanded = false
+                                                            onSetExplicitCategoryMapping(
+                                                                decision.sourceCategoryId,
+                                                                ProfileImportPlanner.CREATE_NEW_CATEGORY_SENTINEL
+                                                            )
+                                                        }
+                                                    )
+                                                    compatibleOptions.forEach { option ->
+                                                        DropdownMenuItem(
+                                                            text = { Text("${option.name} (${option.transactionType})") },
+                                                            onClick = {
+                                                                menuExpanded = false
+                                                                onSetExplicitCategoryMapping(decision.sourceCategoryId, option.id)
+                                                            }
+                                                        )
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
                                     if (plan.blockingCategories.isNotEmpty() || plan.categoryDecisions.isNotEmpty()) {

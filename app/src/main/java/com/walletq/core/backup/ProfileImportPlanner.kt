@@ -92,6 +92,7 @@ internal class DiagnosticCollector(
 }
 
 internal object ProfileImportPlanner {
+    const val CREATE_NEW_CATEGORY_SENTINEL = "__CREATE_NEW__"
 
     fun buildTargetPlan(
         strategy: ProfileImportStrategy,
@@ -291,14 +292,47 @@ internal object ProfileImportPlanner {
         }
 
         for (cat in validated.customCategoriesOrdered) {
+            val resolvedParentId = cat.parentCategoryId?.let { categoryIdMap[it] ?: it }
             val explicitTargetId = explicitCategoryMappings[cat.id]
             if (explicitTargetId != null) {
+                if (isMerge && explicitTargetId == CREATE_NEW_CATEGORY_SENTINEL) {
+                    val existingById = existingCatsById[cat.id]
+                    val newId = if (existingById != null) {
+                        remappedCount++
+                        UUID.randomUUID().toString()
+                    } else {
+                        cat.id
+                    }
+                    categoryIdMap[cat.id] = newId
+                    categoriesToInsert.add(
+                        cat.copy(
+                            id = newId,
+                            parentCategoryId = resolvedParentId,
+                            profileId = targetProfileId,
+                            isSystemCategory = false
+                        )
+                    )
+                    categoryDecisions.add(
+                        CategoryMappingDecision(
+                            sourceCategoryId = cat.id,
+                            sourceCategoryName = cat.name,
+                            transactionType = cat.transactionType,
+                            isSystemCategory = false,
+                            resolvedCategoryId = newId,
+                            resolvedCategoryName = cat.name,
+                            status = if (existingById != null) CategoryMappingStatus.REMAPPED_NEW_ID else CategoryMappingStatus.CREATED_ORIGINAL_ID,
+                            note = "Explicitly created as new custom category"
+                        )
+                    )
+                    continue
+                }
                 val targetCat = existingCatsById[explicitTargetId]
-                val validOwner = targetCat != null && (targetCat.isSystemCategory || targetCat.profileId == targetProfileId)
-                if (targetCat != null && validOwner && targetCat.transactionType == cat.transactionType && (isMerge || targetCat.isSystemCategory)) {
+                val validOwner = targetCat != null && !targetCat.isSystemCategory && targetCat.profileId == targetProfileId
+                if (targetCat != null && validOwner && targetCat.transactionType == cat.transactionType && isMerge) {
                     categoryIdMap[cat.id] = targetCat.id
                     matchedCount++
                     skippedCount++
+                    if (targetCat.id != cat.id) remappedCount++
                     categoryDecisions.add(
                         CategoryMappingDecision(
                             sourceCategoryId = cat.id,
@@ -332,7 +366,6 @@ internal object ProfileImportPlanner {
             }
 
             val existingById = existingCatsById[cat.id]
-            val resolvedParentId = cat.parentCategoryId?.let { categoryIdMap[it] ?: it }
 
             if (isMerge) {
                 if (existingById != null && existingById.profileId == targetProfileId) {
@@ -360,13 +393,19 @@ internal object ProfileImportPlanner {
                         )
                     }
                 } else {
-                    // Check compatible same-name + same-type custom categories in target profile
-                    val nameMatches = targetAccessibleCats.filter { candidate ->
+                    // Check compatible same-name + same-type custom categories in target profile (narrowing by parent if needed)
+                    val allNameMatches = targetAccessibleCats.filter { candidate ->
                         !candidate.isSystemCategory &&
                             candidate.profileId == targetProfileId &&
                             candidate.transactionType == cat.transactionType &&
                             candidate.name.trim().equals(cat.name.trim(), ignoreCase = true)
                     }
+                    val hierarchyMatches = if (allNameMatches.size > 1 && resolvedParentId != null) {
+                        allNameMatches.filter { it.parentCategoryId == resolvedParentId }
+                    } else {
+                        emptyList()
+                    }
+                    val nameMatches = if (hierarchyMatches.size == 1) hierarchyMatches else allNameMatches
                     when {
                         nameMatches.size == 1 -> {
                             val matched = nameMatches.single()

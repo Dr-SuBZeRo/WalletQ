@@ -182,17 +182,14 @@ class ProfileRepositoryImpl @Inject constructor(
             require(profileDao.getCount() > 1) {
                 "Cannot delete the only remaining profile."
             }
-            val hasAccounts = accountDao.observeAllAccountsFlow().first().any { it.profileId == profileId }
-            val hasTransactions = transactionDao.observeByProfile(profileId).first().isNotEmpty()
-            if (hasAccounts || hasTransactions) {
-                throw IllegalStateException(
-                    "Cannot delete profile '${existing.name}' because it still owns financial records."
-                )
-            }
 
-            // Empty profiles can still own budgets and nested custom categories.
-            // Remove restrictive references before profile-level cascade deletion.
+            // Delete all profile-owned financial records in foreign-key-safe order
+            // without affecting system categories or unrelated profiles.
+            profileCleanupDao.deleteLedgerEntriesForProfile(profileId)
+            profileCleanupDao.clearTransactionAuditLinksForProfile(profileId)
+            profileCleanupDao.deleteTransactionsForProfile(profileId)
             profileCleanupDao.deleteBudgetsForProfile(profileId)
+            profileCleanupDao.deleteAccountsForProfile(profileId)
             profileCleanupDao.clearParentCategoriesForProfile(profileId)
             profileCleanupDao.deleteCustomCategoriesForProfile(profileId)
             profileDao.delete(existing)

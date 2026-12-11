@@ -8,6 +8,13 @@ import com.walletq.core.backup.ProfileImportStrategy
 import com.walletq.core.backup.RestoreStartupOutcome
 import com.walletq.core.backup.StrategyPlanSummary
 import com.walletq.core.model.Profile
+import com.walletq.core.model.TransactionType
+
+data class CategoryMappingOption(
+    val id: String,
+    val name: String,
+    val transactionType: TransactionType
+)
 
 data class SelectedBackupFile(
     val displayName: String
@@ -43,6 +50,8 @@ data class BackupUiState(
     val selectedProfileImportStrategy: ProfileImportStrategy? = null,
     val selectedTargetProfileId: String? = null,
     val renameNewProfileName: String = "",
+    val explicitCategoryMappings: Map<String, String> = emptyMap(),
+    val targetCategoryOptions: List<CategoryMappingOption> = emptyList(),
     val strategyPlanSummary: StrategyPlanSummary? = null,
     val showConfirmDialog: Boolean = false,
     val isRestoring: Boolean = false,

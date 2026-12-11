@@ -58,6 +58,7 @@ import com.walletq.core.navigation.TopLevelDestination
 import com.walletq.core.navigation.WalletQBottomBar
 import com.walletq.core.navigation.WalletQDrawerContent
 import com.walletq.core.navigation.WalletQNavHost
+import com.walletq.core.navigation.transactionDetailsRoute
 import com.walletq.feature.onboarding.OnboardingScreen
 import kotlinx.coroutines.launch
 
@@ -179,8 +180,9 @@ private fun WalletQMainShell(
                 onOpenDrawer = { scope.launch { drawerState.open() } },
                 onNavigateToDestination = onNavigateTopLevel,
                 onLaunchTransactionDetails = { transactionId ->
-                    pendingTransactionId = transactionId
-                    onNavigateTopLevel(TopLevelDestination.ACTIVITY)
+                    navController.navigate(transactionDetailsRoute(transactionId)) {
+                        launchSingleTop = true
+                    }
                 },
                 onLaunchActivityAction = { action ->
                     pendingActivityAction = action

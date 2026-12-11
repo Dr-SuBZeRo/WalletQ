@@ -776,4 +776,109 @@ class SingleProfileBackupAndImportTest {
         assertNotNull(store.accounts["existing-acc"]) // Restored by rollback!
         assertNull(store.accounts["acc-usd"])
     }
+
+    @Test
+    fun ambiguousDuplicateCategories_blockUntilExplicitlyMappedOrCreated_andRejectForeignProfile() = runTest {
+        store.profiles["target-p"] = ProfileEntity("target-p", "Target", ProfileType.PERSONAL, true, 100L, defaultCurrencyCode = "USD")
+        store.profiles["other-p"] = ProfileEntity("other-p", "Other", ProfileType.BUSINESS, false, 100L, defaultCurrencyCode = "USD")
+
+        // Two same-name EXPENSE categories in target-p make "Custom Living" ambiguous
+        store.categories["t-living-1"] = CategoryEntity(
+            id = "t-living-1", name = "Custom Living", transactionType = TransactionType.EXPENSE,
+            iconIdentifier = "home", colorIdentifier = "blue", profileId = "target-p", isSystemCategory = false, createdAtEpochMs = 100L
+        )
+        store.categories["t-living-2"] = CategoryEntity(
+            id = "t-living-2", name = "Custom Living", transactionType = TransactionType.EXPENSE,
+            iconIdentifier = "home", colorIdentifier = "green", profileId = "target-p", isSystemCategory = false, createdAtEpochMs = 100L
+        )
+        // Foreign profile category (must be rejected if explicitly targeted)
+        store.categories["other-living"] = CategoryEntity(
+            id = "other-living", name = "Custom Living", transactionType = TransactionType.EXPENSE,
+            iconIdentifier = "home", colorIdentifier = "red", profileId = "other-p", isSystemCategory = false, createdAtEpochMs = 100L
+        )
+
+        val prepared = prepareFromPayload(buildRichProfilePayload("src-p"))
+
+        // 1. Unresolved ambiguity blocks confirmation
+        val ambiguousPlan = importer.analyzeStrategy(prepared, ProfileImportStrategy.MERGE, "target-p", null)
+        assertFalse(ambiguousPlan.canConfirm)
+        assertTrue(ambiguousPlan.categoryDecisions.any { it.sourceCategoryId == "cat-parent" && it.status == CategoryMappingStatus.CONFLICT })
+
+        // 2. Explicit mapping to a category owned by another profile is rejected
+        val foreignPlan = importer.analyzeStrategy(
+            prepared = prepared,
+            strategy = ProfileImportStrategy.MERGE,
+            targetProfileId = "target-p",
+            newProfileName = null,
+            explicitCategoryMappings = mapOf("cat-parent" to "other-living")
+        )
+        assertFalse(foreignPlan.canConfirm)
+
+        // 3. Explicit mapping to CREATE_NEW_CATEGORY_SENTINEL resolves ambiguity and creates a new custom category
+        val createNewPlan = importer.analyzeStrategy(
+            prepared = prepared,
+            strategy = ProfileImportStrategy.MERGE,
+            targetProfileId = "target-p",
+            newProfileName = null,
+            explicitCategoryMappings = mapOf("cat-parent" to ProfileImportPlanner.CREATE_NEW_CATEGORY_SENTINEL)
+        )
+        assertTrue(createNewPlan.canConfirm)
+
+        // 4. Explicit mapping to a valid target category succeeds and remaps child parentCategoryId + allocations
+        val mappedPlan = importer.analyzeStrategy(
+            prepared = prepared,
+            strategy = ProfileImportStrategy.MERGE,
+            targetProfileId = "target-p",
+            newProfileName = null,
+            explicitCategoryMappings = mapOf("cat-parent" to "t-living-1")
+        )
+        assertTrue(mappedPlan.canConfirm)
+        assertTrue(mappedPlan.categoryDecisions.any {
+            it.sourceCategoryId == "cat-parent" && it.resolvedCategoryId == "t-living-1" && it.status == CategoryMappingStatus.EXPLICIT_OVERRIDE
+        })
+
+        val mergeRes = importer.executeImport(
+            prepared = prepared,
+            strategy = ProfileImportStrategy.MERGE,
+            targetProfileId = "target-p",
+            newProfileName = null,
+            explicitCategoryMappings = mapOf("cat-parent" to "t-living-1")
+        ) { _, _ -> }
+        assertTrue(mergeRes.isSuccess)
+
+        val childCat = store.categories.values.first { it.profileId == "target-p" && it.name == "Utilities" }
+        assertEquals("t-living-1", childCat.parentCategoryId)
+        assertNotNull(store.categories["other-living"])
+    }
+
+    @Test
+    fun hierarchicalSameNameCategories_disambiguateByParent() = runTest {
+        store.profiles["target-p"] = ProfileEntity("target-p", "Target", ProfileType.PERSONAL, true, 100L, defaultCurrencyCode = "USD")
+        store.categories["t-parent"] = CategoryEntity(
+            id = "t-parent", name = "Custom Living", transactionType = TransactionType.EXPENSE,
+            iconIdentifier = "home", colorIdentifier = "blue", profileId = "target-p", isSystemCategory = false, createdAtEpochMs = 100L
+        )
+        store.categories["t-other-parent"] = CategoryEntity(
+            id = "t-other-parent", name = "Other Parent", transactionType = TransactionType.EXPENSE,
+            iconIdentifier = "home", colorIdentifier = "gray", profileId = "target-p", isSystemCategory = false, createdAtEpochMs = 100L
+        )
+        // Two "Utilities" subcategories under different parents in target-p
+        store.categories["t-util-living"] = CategoryEntity(
+            id = "t-util-living", name = "Utilities", transactionType = TransactionType.EXPENSE,
+            iconIdentifier = "bolt", colorIdentifier = "yellow", parentCategoryId = "t-parent",
+            profileId = "target-p", isSystemCategory = false, createdAtEpochMs = 100L
+        )
+        store.categories["t-util-other"] = CategoryEntity(
+            id = "t-util-other", name = "Utilities", transactionType = TransactionType.EXPENSE,
+            iconIdentifier = "bolt", colorIdentifier = "orange", parentCategoryId = "t-other-parent",
+            profileId = "target-p", isSystemCategory = false, createdAtEpochMs = 100L
+        )
+
+        val prepared = prepareFromPayload(buildRichProfilePayload("src-p"))
+        val plan = importer.analyzeStrategy(prepared, ProfileImportStrategy.MERGE, "target-p", null)
+        assertTrue(plan.canConfirm)
+        val utilDecision = plan.categoryDecisions.first { it.sourceCategoryId == "cat-child" }
+        assertEquals("t-util-living", utilDecision.resolvedCategoryId)
+        assertEquals(CategoryMappingStatus.MATCHED_EXISTING, utilDecision.status)
+    }
 }

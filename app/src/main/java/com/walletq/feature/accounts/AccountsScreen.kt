@@ -102,6 +102,7 @@ fun AccountsScreen(
     openAddOnStart: Boolean = false,
     onOpenAddConsumed: () -> Unit = {},
     onOpenDrawer: () -> Unit = {},
+    onOpenAccountDetails: ((String) -> Unit)? = null,
     viewModel: AccountViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -130,7 +131,13 @@ fun AccountsScreen(
         onSortOrderSelected = viewModel::onSortOrderSelected,
         onClearFilters = viewModel::clearFilters,
         onAddAccountClick = viewModel::openAddAccountSheet,
-        onAccountClick = viewModel::openAccountDetails,
+        onAccountClick = { accountId ->
+            if (onOpenAccountDetails != null) {
+                onOpenAccountDetails(accountId)
+            } else {
+                viewModel.openAccountDetails(accountId)
+            }
+        },
         onTransactionClick = viewModel::openTransactionDetails,
         onEditTransaction = transactionViewModel::openEditTransaction,
         onEditAccountClick = viewModel::openEditAccountSheet,

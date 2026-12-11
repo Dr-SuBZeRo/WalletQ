@@ -133,7 +133,7 @@ fun HomeScreen(
         onToggleAmountVisibility = viewModel::onToggleAmountVisibility,
         onNavigateToAccounts = onNavigateToAccounts,
         onNavigateToActivity = onNavigateToActivity,
-        onOpenTransaction = transactionViewModel::openTransactionDetails,
+        onOpenTransaction = onOpenTransaction,
         onNavigateToBudgets = onNavigateToBudgets,
         onQuickExpense = onQuickExpense,
         onQuickIncome = onQuickIncome,

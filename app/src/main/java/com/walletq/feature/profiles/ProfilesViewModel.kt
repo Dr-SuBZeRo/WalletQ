@@ -2,6 +2,10 @@ package com.walletq.feature.profiles
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.walletq.core.database.dao.AccountDao
+import com.walletq.core.database.dao.BudgetDao
+import com.walletq.core.database.dao.CategoryDao
+import com.walletq.core.database.dao.TransactionDao
 import com.walletq.core.database.repository.ProfileRepository
 import com.walletq.core.model.Currency
 import com.walletq.core.model.Profile
@@ -12,6 +16,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -30,21 +35,35 @@ data class ProfileFormState(
     val isEditing: Boolean get() = editingProfileId != null
 }
 
+data class ProfileDeletionPreview(
+    val profile: Profile,
+    val accountCount: Int,
+    val transactionCount: Int,
+    val categoryCount: Int,
+    val budgetCount: Int
+)
+
 data class ProfilesUiState(
     val isLoading: Boolean = true,
     val profiles: List<Profile> = emptyList(),
     val activeProfileId: String? = null,
     val isFormSheetOpen: Boolean = false,
+    val deletionPreview: ProfileDeletionPreview? = null,
     val snackbarMessage: String? = null
 )
 
 @HiltViewModel
 class ProfilesViewModel @Inject constructor(
-    private val profileRepository: ProfileRepository
+    private val profileRepository: ProfileRepository,
+    private val accountDao: AccountDao,
+    private val transactionDao: TransactionDao,
+    private val categoryDao: CategoryDao,
+    private val budgetDao: BudgetDao
 ) : ViewModel() {
 
     private val _isFormSheetOpen = MutableStateFlow(false)
     private val _snackbarMessage = MutableStateFlow<String?>(null)
+    private val _deletionPreview = MutableStateFlow<ProfileDeletionPreview?>(null)
     private val _formState = MutableStateFlow(ProfileFormState())
     val formState: StateFlow<ProfileFormState> = _formState.asStateFlow()
 
@@ -52,13 +71,15 @@ class ProfilesViewModel @Inject constructor(
         profileRepository.observeAllProfiles(),
         profileRepository.observeActiveProfile(),
         _isFormSheetOpen,
+        _deletionPreview,
         _snackbarMessage
-    ) { profiles, active, isOpen, snackbar ->
+    ) { profiles, active, isOpen, deletionPreview, snackbar ->
         ProfilesUiState(
             isLoading = false,
             profiles = profiles,
             activeProfileId = active?.id,
             isFormSheetOpen = isOpen,
+            deletionPreview = deletionPreview,
             snackbarMessage = snackbar
         )
     }.stateIn(
@@ -170,10 +191,34 @@ class ProfilesViewModel @Inject constructor(
         }
     }
 
+    fun requestDeleteProfile(profile: Profile) {
+        viewModelScope.launch {
+            val accounts = accountDao.observeAllAccountsFlow().first().filter { it.profileId == profile.id }
+            val accountIds = accounts.mapTo(mutableSetOf()) { it.id }
+            val txCount = transactionDao.observeAll().first().count {
+                it.profileId == profile.id || it.sourceAccountId in accountIds || it.destinationAccountId in accountIds
+            }
+            val catCount = categoryDao.observeByProfile(profile.id).first().count { !it.isSystemCategory }
+            val budgetCount = budgetDao.observeAllBudgetsWithAllocations().first().count { it.budget.profileId == profile.id }
+            _deletionPreview.value = ProfileDeletionPreview(
+                profile = profile,
+                accountCount = accounts.size,
+                transactionCount = txCount,
+                categoryCount = catCount,
+                budgetCount = budgetCount
+            )
+        }
+    }
+
+    fun dismissDeleteProfile() {
+        _deletionPreview.value = null
+    }
+
     fun deleteProfile(profileId: String) {
+        _deletionPreview.value = null
         viewModelScope.launch {
             profileRepository.deleteProfile(profileId)
-                .onSuccess { _snackbarMessage.value = "Profile deleted." }
+                .onSuccess { _snackbarMessage.value = "Profile and its owned data permanently deleted." }
                 .onFailure { _snackbarMessage.value = it.message ?: "Cannot delete profile." }
         }
     }
