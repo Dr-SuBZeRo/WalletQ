@@ -2,6 +2,31 @@
 
 All notable changes to **WalletQ** are documented in this file.
 
+## [1.1.0] — 2026-12-11
+
+Stability, backup/restore reliability, safe deletion, and navigation release (`versionCode = 5`, `versionName = "1.1.0"`).
+
+### Added
+- **Interactive Category Mapping & Restore Reliability (Phase 5B.6, Issues #2 & #5):**
+  - Added deterministic per-import ID remapping and interactive category dependency resolution in `ProfileImportPlanner`, `SingleProfileImporter`, `BackupViewModel`, and `BackupScreen` for `Merge` and `Replace` profile imports.
+  - Enforced cross-profile ownership isolation, category transaction-type compatibility, parent-before-child resolution, and post-import `AccountReconciliationEngine` verification.
+- **Full-Screen Account & Transaction Details Navigation:**
+  - Replaced modal detail sheets with dedicated `AccountDetailsScreen` (`account_details/{accountId}`) and `TransactionDetailsScreen` (`transaction_details/{transactionId}`) routes in `WalletQNavHost`, preserving caller back-stack and scroll state with single-Back pop behavior.
+- **Category Management & Room v8–v9 (Issue #9):**
+  - Added `sortOrder` on categories and accounts (`MIGRATION_7_8`, `MIGRATION_8_9`), profile-owned editable starter categories, `CategoriesScreen` hierarchy/reordering/archival/guarded deletion, and `v7`/`v8` -> `v9` backup starter-category materialization.
+
+### Changed
+- **Safe Transaction Deletion (Issue #13):**
+  - Added independent-void guards for reversal/non-posted entries, detailed permanent-deletion confirmation showing affected accounts and balance impact, and atomic permanent deletion of correction chains with ledger balance recalculation.
+- **Safe Profile Deletion With Financial Records (Issue #26):**
+  - Enabled deletion of profiles containing accounts, transactions, ledger entries, budgets, and nested categories in foreign-key-safe order with record-count confirmation preview and atomic active-profile fallback.
+- **Keyboard & Form Accessibility (Issue #8):**
+  - Improved `imePadding`, window insets handling, and scrollable form layouts across bottom sheets and screens.
+
+### Fixed
+- **Regression Coverage:**
+  - Added regression tests in `SingleProfileBackupAndImportTest`, `ProfileRepositoryTest`, and `SelfImplementationRegressionTest` covering category mapping, ownership isolation, safe profile/transaction deletion, and account reconciliation.
+
 ## [1.0.3] — 2026-12-06
 
 Encrypted complete application backup & restore release (`versionCode = 4`, `versionName = "1.0.3"`).

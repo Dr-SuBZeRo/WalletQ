@@ -3,7 +3,7 @@
 **Project:** WalletQ  
 **Developer:** SuBZeRo  
 **Methodology:** Incremental Clean Architecture  
-**Current Checkpoint:** Phase 6 Release Engineering & Distribution Readiness Complete (`v1.0.3`, `versionCode = 4`)  
+**Current Checkpoint:** WalletQ `v1.1.0` (`versionCode = 5`) — Backup/Restore Reliability, Safe Deletion & Navigation Release
 **Release Schedule:** Public release postponed for 3 months until **9 March 2027** (prioritizing stability, issue resolution, code quality, and documentation)  
 **Next Milestone:** Stability/issue maintenance through 9 March 2027, followed by public store & GitHub release publication
 
@@ -93,7 +93,7 @@
   - **Custom ProGuard Rules (`app/proguard-rules.pro`):** Minimal targeted rules preserving `SourceFile,LineNumberTable` (renamed to `SourceFile`) for crash retracing, `RoomDatabase` subclass no-arg `<init>()` for `WalletQDatabase_Impl` instantiation, and `*Annotation*,InnerClasses` for `kotlinx.serialization` models; relies on Room, Hilt, and `kotlinx.serialization` consumer rules.
   - **Release APK Size:** Baseline `13,497,921` bytes (~12.87 MiB) -> Optimized `2,790,099` bytes (~2.66 MiB) (**79.33% reduction**).
   - **Verification:** `testDebugUnitTest`, `testReleaseUnitTest`, `assembleDebug`, `assembleRelease`, and `lintDebug` all **PASS**; physical-device validation completed by developer.
-- [x] Release signing and open-source distribution (`v1.0.0`, `v1.0.1`, `v1.0.2`, `v1.0.3`).
+- [x] Release signing and open-source distribution (`v1.0.0`, `v1.0.1`, `v1.0.2`, `v1.0.3`, `v1.1.0`).
 
 ---
 
@@ -105,7 +105,7 @@
 - [ ] **Publication (Postponed Until 9 March 2027 — Pending Developer Approval):**
   - Store graphics/screenshots, Play Console internal testing upload, F-Droid metadata submission, and tagged release publication are deferred until **9 March 2027** while prioritizing stability, issue resolution, code quality, and documentation. Release configuration and signing credentials remain intact.
 
-### Post-1.0.3 Maintenance & Self-Implementation Stabilization (Uncommitted / Automated Checks PASS; Physical-Device Testing Pending)
+### v1.1.0 Stabilization, Restore Reliability, Safe Deletion & Navigation (Complete)
 - **Room v8–v9 & Category Management (Issue #9):** Added `sortOrder` for categories & accounts (`MIGRATION_7_8`, `MIGRATION_8_9`), profile-owned editable starter categories, `CategoriesScreen` hierarchy/reordering/archival/guarded deletion, unified ViewModel category scoping, and `v7`/`v8` -> `v9` backup starter-category materialization.
 - **Transaction Lifecycle (Issue #13):** Added independent-void guards for reversal/non-posted entries, detailed permanent-deletion confirmation (type, description, amount, date, affected accounts, balance impact), and atomic permanent deletion of correction chains with ledger balance recalculation.
 - **Profile Deletion (Issue #26), Budgets & Reconciliation:** Enabled full profile deletion (including accounts, transactions, ledger entries, budgets, and nested categories) in FK-safe order with record-count confirmation preview and atomic active-profile fallback; permanent budget deletion; signed-balance reconciliation (`parseSignedBalance`).

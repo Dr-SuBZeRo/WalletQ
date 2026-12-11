@@ -6,8 +6,8 @@ This document defines the repeatable build, verification, and release procedure 
 
 ## 1. Versioning Rules
 
-- `versionCode` (`app/build.gradle.kts`): Strictly monotonically increasing integer (`4` for `1.0.3`).
-- `versionName` (`app/build.gradle.kts`): Semantic Version `MAJOR.MINOR.PATCH` (`1.0.3`).
+- `versionCode` (`app/build.gradle.kts`): Strictly monotonically increasing integer (`5` for `1.1.0`).
+- `versionName` (`app/build.gradle.kts`): Semantic Version `MAJOR.MINOR.PATCH` (`1.1.0`).
 - Never modify `versionCode` or `versionName` until a new release is explicitly approved.
 
 ---

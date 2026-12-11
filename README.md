@@ -51,14 +51,13 @@ Financial records are stored locally on your device. You decide when to export a
 
 ## Download
 
-<sub>Latest stable release: <strong>v1.0.3</strong> · Android 8.0 (API 26) or newer</sub>
+<sub>Latest stable release: <strong>v1.1.0</strong> · Android 8.0 (API 26) or newer</sub>
 
 | Download | Purpose |
 |---|---|
-| **[Release APK](https://github.com/Dr-SuBZeRo/WalletQ/releases/download/v1.0.3/WalletQ-v1.0.3.apk)** | Recommended for normal installation. Signed with the WalletQ production certificate. |
-| [Debug APK](https://github.com/Dr-SuBZeRo/WalletQ/releases/download/v1.0.3/WalletQ-v1.0.3-debug.apk) | Testing only. Contains debug-only demo data tools; not for normal use. |
-| [Android App Bundle](https://github.com/Dr-SuBZeRo/WalletQ/releases/download/v1.0.3/WalletQ-v1.0.3.aab) | Distribution artifact for app-store workflows. |
-| [SHA-256 checksums](https://github.com/Dr-SuBZeRo/WalletQ/releases/download/v1.0.3/SHA256SUMS.txt) | Verify downloaded release artifacts. |
+| **[Release APK](https://github.com/Dr-SuBZeRo/WalletQ/releases/download/v1.1.0/WalletQ-v1.1.0-release.apk)** | Recommended for normal installation. Signed with the WalletQ production certificate. |
+| [Debug APK](https://github.com/Dr-SuBZeRo/WalletQ/releases/download/v1.1.0/WalletQ-v1.1.0-debug.apk) | Testing only. Contains debug-only demo data tools; not for normal use. |
+| [SHA-256 checksums](https://github.com/Dr-SuBZeRo/WalletQ/releases/download/v1.1.0/SHA256SUMS.txt) | Verify downloaded release artifacts. |
 
 For release history and future versions, visit **[GitHub Releases](https://github.com/Dr-SuBZeRo/WalletQ/releases)**.
 
@@ -211,7 +210,7 @@ For full setup details, low-memory Gradle flags, and production signing, read [D
 
 ## Project status
 
-The latest published release is **v1.0.3** (`versionCode = 4`). Public release and store publication are postponed for three months until **9 March 2027** to prioritize stability, issue resolution, code quality, and documentation. See the [development roadmap](docs/project/ROADMAP.md) for details.
+The latest published release is **v1.1.0** (`versionCode = 5`). See the [development roadmap](docs/project/ROADMAP.md) for details.
 
 | Area | Status |
 |---|---|

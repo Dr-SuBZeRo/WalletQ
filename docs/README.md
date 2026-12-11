@@ -2,7 +2,7 @@
 
 Central index for WalletQ (`com.walletq`) technical specifications, development guides, security policies, and release engineering documentation.
 
-- **Current Version:** `1.0.3` (`versionCode = 4`)
+- **Current Version:** `1.1.0` (`versionCode = 5`)
 - **Public Release Status:** Engineering & distribution readiness complete; next public release postponed until **9 March 2027** (see [ROADMAP.md](project/ROADMAP.md)).
 
 ## Documentation Index
