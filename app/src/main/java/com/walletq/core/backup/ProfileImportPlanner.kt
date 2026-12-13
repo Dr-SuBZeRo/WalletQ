@@ -6,8 +6,14 @@ import com.walletq.core.database.entity.BudgetEntity
 import com.walletq.core.database.entity.CategoryEntity
 import com.walletq.core.database.entity.ExchangeRateEntity
 import com.walletq.core.database.entity.LedgerEntryEntity
+import com.walletq.core.database.entity.PlannedPaymentEntity
+import com.walletq.core.database.entity.PlannedPaymentOccurrenceEntity
 import com.walletq.core.database.entity.ProfileEntity
+import com.walletq.core.database.entity.SavingsGoalEntity
+import com.walletq.core.database.entity.SavingsGoalEntryEntity
 import com.walletq.core.database.entity.TransactionEntity
+import com.walletq.core.database.entity.TransactionTagCrossRef
+import com.walletq.core.database.entity.TransactionTagEntity
 import com.walletq.core.model.TransactionType
 import java.util.UUID
 
@@ -42,6 +48,12 @@ data class TargetProfileImportPlan(
     val ledgerEntriesToInsert: List<LedgerEntryEntity>,
     val budgetsToInsert: List<BudgetEntity>,
     val allocationsToInsert: List<BudgetCategoryAllocationEntity>,
+    val tagsToInsert: List<TransactionTagEntity> = emptyList(),
+    val tagCrossRefsToInsert: List<TransactionTagCrossRef> = emptyList(),
+    val plannedPaymentsToInsert: List<PlannedPaymentEntity> = emptyList(),
+    val plannedOccurrencesToInsert: List<PlannedPaymentOccurrenceEntity> = emptyList(),
+    val savingsGoalsToInsert: List<SavingsGoalEntity> = emptyList(),
+    val savingsGoalEntriesToInsert: List<SavingsGoalEntryEntity> = emptyList(),
     val recordsToReplaceCount: Int
 )
 
@@ -107,7 +119,13 @@ internal object ProfileImportPlanner {
         existingEntriesById: Map<String, LedgerEntryEntity>,
         existingBudgetsById: Map<String, BudgetEntity>,
         existingAllocsById: Map<String, BudgetCategoryAllocationEntity>,
-        explicitCategoryMappings: Map<String, String> = emptyMap()
+        explicitCategoryMappings: Map<String, String> = emptyMap(),
+        existingTagsById: Map<String, TransactionTagEntity> = emptyMap(),
+        existingTagCrossRefs: Set<Pair<String, String>> = emptySet(),
+        existingPlannedPaymentsById: Map<String, PlannedPaymentEntity> = emptyMap(),
+        existingPlannedOccurrencesById: Map<String, PlannedPaymentOccurrenceEntity> = emptyMap(),
+        existingSavingsGoalsById: Map<String, SavingsGoalEntity> = emptyMap(),
+        existingSavingsEntriesById: Map<String, SavingsGoalEntryEntity> = emptyMap()
     ): TargetProfileImportPlan {
         require(strategy == ProfileImportStrategy.MERGE || strategy == ProfileImportStrategy.OVERRIDE)
         val isMerge = strategy == ProfileImportStrategy.MERGE
@@ -765,15 +783,248 @@ internal object ProfileImportPlanner {
             }
         }
 
+        val tagIdMap = mutableMapOf<String, String>()
+        val tagsToInsert = mutableListOf<TransactionTagEntity>()
+        val existingTargetTagsByNorm = if (isMerge) {
+            existingTagsById.values
+                .filter { it.profileId == targetProfileId }
+                .associateBy { it.normalizedName }
+        } else {
+            emptyMap()
+        }
+
+        for (tag in validated.tags) {
+            if (isMerge) {
+                val existingTargetTag = existingTargetTagsByNorm[tag.normalizedName]
+                if (existingTargetTag != null) {
+                    tagIdMap[tag.id] = existingTargetTag.id
+                    skippedCount++
+                    if (existingTargetTag.id != tag.id) remappedCount++
+                } else {
+                    val collides = existingTagsById.containsKey(tag.id)
+                    val resolvedTagId = if (collides) {
+                        remappedCount++
+                        UUID.randomUUID().toString()
+                    } else {
+                        tag.id
+                    }
+                    tagIdMap[tag.id] = resolvedTagId
+                    tagsToInsert.add(tag.copy(id = resolvedTagId, profileId = targetProfileId))
+                }
+            } else {
+                val existingOwner = existingTagsById[tag.id]?.profileId
+                val collidesWithOther = existingOwner != null && existingOwner != targetProfileId
+                val resolvedTagId = if (collidesWithOther) {
+                    remappedCount++
+                    UUID.randomUUID().toString()
+                } else {
+                    tag.id
+                }
+                tagIdMap[tag.id] = resolvedTagId
+                tagsToInsert.add(tag.copy(id = resolvedTagId, profileId = targetProfileId))
+            }
+        }
+
+        val tagCrossRefsToInsert = mutableListOf<TransactionTagCrossRef>()
+        val seenCrossRefs = mutableSetOf<Pair<String, String>>()
+        for (ref in validated.tagCrossRefs) {
+            val resolvedTxId = txIdMap[ref.transactionId] ?: ref.transactionId
+            val resolvedTagId = tagIdMap[ref.tagId] ?: ref.tagId
+            val pair = resolvedTxId to resolvedTagId
+            if (!seenCrossRefs.add(pair)) continue
+            if (isMerge && pair in existingTagCrossRefs) {
+                skippedCount++
+            } else {
+                tagCrossRefsToInsert.add(TransactionTagCrossRef(transactionId = resolvedTxId, tagId = resolvedTagId))
+            }
+        }
+
+        val planIdMap = mutableMapOf<String, String>()
+        val plannedPaymentsToInsert = mutableListOf<PlannedPaymentEntity>()
+        val existingTargetPlans = if (isMerge) {
+            existingPlannedPaymentsById.values.filter { it.profileId == targetProfileId }
+        } else {
+            emptyList()
+        }
+        for (plan in validated.plannedPayments) {
+            val remappedSourceAcc = accountIdMap[plan.sourceAccountId] ?: plan.sourceAccountId
+            val remappedDestAcc = plan.destinationAccountId?.let { accountIdMap[it] ?: it }
+            val remappedCat = plan.categoryId?.let { categoryIdMap[it] ?: it }
+            val existingById = existingPlannedPaymentsById[plan.id]
+            val remappedCandidate = plan.copy(
+                profileId = targetProfileId,
+                sourceAccountId = remappedSourceAcc,
+                destinationAccountId = remappedDestAcc,
+                categoryId = remappedCat
+            )
+            val matchedTargetPlan = if (!isMerge) null else {
+                existingById?.takeIf { it.profileId == targetProfileId && it == remappedCandidate }
+                    ?: existingTargetPlans.firstOrNull { existing ->
+                        existing.transactionType == remappedCandidate.transactionType &&
+                            existing.amountMinorUnits == remappedCandidate.amountMinorUnits &&
+                            existing.currencyCode == remappedCandidate.currencyCode &&
+                            existing.sourceAccountId == remappedCandidate.sourceAccountId &&
+                            existing.description == remappedCandidate.description &&
+                            existing.startLocalDate == remappedCandidate.startLocalDate &&
+                            existing.isRecurring == remappedCandidate.isRecurring
+                    }
+            }
+            if (matchedTargetPlan != null) {
+                planIdMap[plan.id] = matchedTargetPlan.id
+                skippedCount++
+            } else {
+                val collides = if (isMerge) existingById != null else (existingById != null && existingById.profileId != targetProfileId)
+                val resolvedId = if (collides) {
+                    remappedCount++
+                    UUID.randomUUID().toString()
+                } else {
+                    plan.id
+                }
+                planIdMap[plan.id] = resolvedId
+                plannedPaymentsToInsert.add(remappedCandidate.copy(id = resolvedId))
+            }
+        }
+
+        val existingOccByPlanSeq = if (isMerge) {
+            existingPlannedOccurrencesById.values
+                .filter { it.profileId == targetProfileId }
+                .associateBy { it.plannedPaymentId to it.sequenceNumber }
+        } else {
+            emptyMap()
+        }
+        val plannedOccurrencesToInsert = mutableListOf<PlannedPaymentOccurrenceEntity>()
+        for (occ in validated.plannedPaymentOccurrences) {
+            val resolvedPlanId = planIdMap[occ.plannedPaymentId] ?: occ.plannedPaymentId
+            val remappedSourceAcc = accountIdMap[occ.sourceAccountId] ?: occ.sourceAccountId
+            val remappedDestAcc = occ.destinationAccountId?.let { accountIdMap[it] ?: it }
+            val remappedCat = occ.categoryId?.let { categoryIdMap[it] ?: it }
+            val remappedLinkedTx = occ.linkedTransactionId?.let { txIdMap[it] ?: it }
+            val existingByPlanSeq = existingOccByPlanSeq[resolvedPlanId to occ.sequenceNumber]
+            if (isMerge && existingByPlanSeq != null) {
+                skippedCount++
+            } else {
+                val existingById = existingPlannedOccurrencesById[occ.id]
+                val collides = if (isMerge) existingById != null else (existingById != null && existingById.profileId != targetProfileId)
+                val resolvedId = if (collides) {
+                    remappedCount++
+                    UUID.randomUUID().toString()
+                } else {
+                    occ.id
+                }
+                plannedOccurrencesToInsert.add(
+                    occ.copy(
+                        id = resolvedId,
+                        plannedPaymentId = resolvedPlanId,
+                        profileId = targetProfileId,
+                        sourceAccountId = remappedSourceAcc,
+                        destinationAccountId = remappedDestAcc,
+                        categoryId = remappedCat,
+                        linkedTransactionId = remappedLinkedTx
+                    )
+                )
+            }
+        }
+
+        val goalIdMap = mutableMapOf<String, String>()
+        val savingsGoalsToInsert = mutableListOf<SavingsGoalEntity>()
+        val existingTargetGoals = if (isMerge) {
+            existingSavingsGoalsById.values.filter { it.profileId == targetProfileId }
+        } else {
+            emptyList()
+        }
+        for (goal in validated.savingsGoals) {
+            val remappedLinkedAcc = goal.linkedAccountId?.let { accountIdMap[it] ?: it }
+            val existingById = existingSavingsGoalsById[goal.id]
+            val remappedCandidate = goal.copy(
+                profileId = targetProfileId,
+                linkedAccountId = remappedLinkedAcc
+            )
+            val matchedTargetGoal = if (!isMerge) null else {
+                existingById?.takeIf { it.profileId == targetProfileId && it == remappedCandidate }
+                    ?: existingTargetGoals.firstOrNull { existing ->
+                        existing.name.equals(remappedCandidate.name, ignoreCase = true) &&
+                            existing.currencyCode == remappedCandidate.currencyCode &&
+                            existing.targetAmountMinorUnits == remappedCandidate.targetAmountMinorUnits
+                    }
+            }
+            if (matchedTargetGoal != null) {
+                goalIdMap[goal.id] = matchedTargetGoal.id
+                skippedCount++
+            } else {
+                val collides = if (isMerge) existingById != null else (existingById != null && existingById.profileId != targetProfileId)
+                val resolvedId = if (collides) {
+                    remappedCount++
+                    UUID.randomUUID().toString()
+                } else {
+                    goal.id
+                }
+                goalIdMap[goal.id] = resolvedId
+                savingsGoalsToInsert.add(remappedCandidate.copy(id = resolvedId))
+            }
+        }
+
+        val entryIdMap = mutableMapOf<String, String>()
+        val savingsGoalEntriesToInsert = mutableListOf<SavingsGoalEntryEntity>()
+        val existingTargetEntries = if (isMerge) {
+            existingSavingsEntriesById.values.filter { it.profileId == targetProfileId }
+        } else {
+            emptyList()
+        }
+        for (entry in validated.savingsGoalEntries) {
+            val resolvedGoalId = goalIdMap[entry.goalId] ?: entry.goalId
+            val remappedLinkedAcc = entry.linkedAccountId?.let { accountIdMap[it] ?: it }
+            val remappedLinkedTx = entry.linkedTransactionId?.let { txIdMap[it] ?: it }
+            val remappedRevOf = entry.reversalOfEntryId?.let { entryIdMap[it] ?: it }
+            val existingById = existingSavingsEntriesById[entry.id]
+            val remappedCandidate = entry.copy(
+                goalId = resolvedGoalId,
+                profileId = targetProfileId,
+                linkedAccountId = remappedLinkedAcc,
+                linkedTransactionId = remappedLinkedTx,
+                reversalOfEntryId = remappedRevOf
+            )
+            val matchedTargetEntry = if (!isMerge) null else {
+                existingById?.takeIf { it.profileId == targetProfileId && it == remappedCandidate }
+                    ?: existingTargetEntries.firstOrNull { existing ->
+                        existing.goalId == resolvedGoalId &&
+                            existing.entryType == remappedCandidate.entryType &&
+                            existing.amountMinorUnits == remappedCandidate.amountMinorUnits &&
+                            existing.entryDateEpochMs == remappedCandidate.entryDateEpochMs &&
+                            existing.description == remappedCandidate.description
+                    }
+            }
+            if (matchedTargetEntry != null) {
+                entryIdMap[entry.id] = matchedTargetEntry.id
+                skippedCount++
+            } else {
+                val collides = if (isMerge) existingById != null else (existingById != null && existingById.profileId != targetProfileId)
+                val resolvedId = if (collides) {
+                    remappedCount++
+                    UUID.randomUUID().toString()
+                } else {
+                    entry.id
+                }
+                entryIdMap[entry.id] = resolvedId
+                savingsGoalEntriesToInsert.add(remappedCandidate.copy(id = resolvedId))
+            }
+        }
+
         val targetAccountIds = existingAccountsById.values.filter { it.profileId == targetProfileId }.mapTo(mutableSetOf()) { it.id }
         val targetBudgetIds = existingBudgetsById.values.filter { it.profileId == targetProfileId }.mapTo(mutableSetOf()) { it.id }
+        val targetTagIds = existingTagsById.values.filter { it.profileId == targetProfileId }.mapTo(mutableSetOf()) { it.id }
         val replaceCount = if (isMerge) 0 else {
             existingCatsById.values.count { it.profileId == targetProfileId && !it.isSystemCategory } +
                 targetAccountIds.size +
                 existingTxsById.values.count { it.profileId == targetProfileId } +
                 existingEntriesById.values.count { it.accountId in targetAccountIds } +
                 targetBudgetIds.size +
-                existingAllocsById.values.count { it.budgetId in targetBudgetIds }
+                existingAllocsById.values.count { it.budgetId in targetBudgetIds } +
+                targetTagIds.size +
+                existingTagCrossRefs.count { (_, tId) -> tId in targetTagIds } +
+                existingPlannedPaymentsById.values.count { it.profileId == targetProfileId } +
+                existingPlannedOccurrencesById.values.count { it.profileId == targetProfileId } +
+                existingSavingsGoalsById.values.count { it.profileId == targetProfileId } +
+                existingSavingsEntriesById.values.count { it.profileId == targetProfileId }
         }
 
         val insertCount = ratesToInsert.size +
@@ -782,7 +1033,13 @@ internal object ProfileImportPlanner {
             transactionsToInsert.size +
             ledgerEntriesToInsert.size +
             budgetsToInsert.size +
-            allocationsToInsert.size
+            allocationsToInsert.size +
+            tagsToInsert.size +
+            tagCrossRefsToInsert.size +
+            plannedPaymentsToInsert.size +
+            plannedOccurrencesToInsert.size +
+            savingsGoalsToInsert.size +
+            savingsGoalEntriesToInsert.size
 
         val summaries = diagnostics.summaries()
         val summary = StrategyPlanSummary(
@@ -816,6 +1073,12 @@ internal object ProfileImportPlanner {
             ledgerEntriesToInsert = ledgerEntriesToInsert,
             budgetsToInsert = budgetsToInsert,
             allocationsToInsert = allocationsToInsert,
+            tagsToInsert = tagsToInsert,
+            tagCrossRefsToInsert = tagCrossRefsToInsert,
+            plannedPaymentsToInsert = plannedPaymentsToInsert,
+            plannedOccurrencesToInsert = plannedOccurrencesToInsert,
+            savingsGoalsToInsert = savingsGoalsToInsert,
+            savingsGoalEntriesToInsert = savingsGoalEntriesToInsert,
             recordsToReplaceCount = replaceCount
         )
     }

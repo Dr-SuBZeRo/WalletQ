@@ -58,6 +58,7 @@ import com.walletq.core.designsystem.component.WalletQTextField
 import com.walletq.core.designsystem.component.WalletQTopBar
 import com.walletq.core.designsystem.rememberReducedMotion
 import com.walletq.core.model.Money
+import com.walletq.core.model.TagMatchMode
 import com.walletq.core.model.TransactionType
 import com.walletq.feature.activity.components.ActivityFilterSheet
 import com.walletq.feature.activity.components.AddTransactionSheet
@@ -127,6 +128,8 @@ fun ActivityScreen(
         onAccountFilterChanged = viewModel::onAccountFilterChanged,
         onCategoryFilterChanged = viewModel::onCategoryFilterChanged,
         onDateRangeFilterChanged = viewModel::onDateRangeFilterChanged,
+        onTagFilterToggled = viewModel::onTagFilterToggled,
+        onTagMatchModeChanged = viewModel::onTagMatchModeChanged,
         onClearFilters = viewModel::clearFilters,
         onOpenAddTransaction = { viewModel.openAddTransactionSheet(TransactionType.EXPENSE) },
         onOpenTransfer = viewModel::openTransferSheet,
@@ -147,6 +150,7 @@ fun ActivityScreen(
         onFormDateSelected = viewModel::onFormDateSelected,
         onFormDescriptionChanged = viewModel::onFormDescriptionChanged,
         onFormNotesChanged = viewModel::onFormNotesChanged,
+        onFormTagToggled = viewModel::onFormTagToggled,
         onSubmitTransaction = viewModel::submitIncomeOrExpense,
         onTransferSourceSelected = viewModel::onTransferSourceAccountSelected,
         onTransferDestinationSelected = viewModel::onTransferDestinationAccountSelected,
@@ -154,9 +158,11 @@ fun ActivityScreen(
         onTransferExchangeRateChanged = viewModel::onTransferExchangeRateChanged,
         onTransferDateSelected = viewModel::onTransferDateSelected,
         onTransferNotesChanged = viewModel::onTransferNotesChanged,
+        onTransferTagToggled = viewModel::onTransferTagToggled,
         onSubmitTransfer = viewModel::submitTransfer,
         onConfirmReversal = viewModel::reverseSelectedTransaction,
         onConfirmDelete = viewModel::deleteSelectedTransaction,
+        onSaveTransactionTags = viewModel::updateTransactionTags,
         modifier = modifier
     )
 }
@@ -197,6 +203,11 @@ fun ActivityScreenContent(
     onConfirmDelete: () -> Unit = {},
     modifier: Modifier = Modifier,
     onCategoryFilterChanged: (String?) -> Unit = {},
+    onTagFilterToggled: (String) -> Unit = {},
+    onTagMatchModeChanged: (TagMatchMode) -> Unit = {},
+    onFormTagToggled: (String) -> Unit = {},
+    onTransferTagToggled: (String) -> Unit = {},
+    onSaveTransactionTags: (String, List<String>) -> Unit = { _, _ -> },
     onOpenDrawer: () -> Unit = {}
 ) {
     val tokens = WalletQThemeTokens.colors
@@ -419,6 +430,7 @@ fun ActivityScreenContent(
                                     sourceAccount = sourceAccount,
                                     destinationAccount = destAccount,
                                     category = category,
+                                    tags = uiState.tagsByTransactionId[transaction.id].orEmpty(),
                                     onClick = { onOpenTransactionDetails(transaction.id) }
                                 )
                             }
@@ -439,12 +451,19 @@ fun ActivityScreenContent(
             onAccountFilterChanged = onAccountFilterChanged,
             onCategoryFilterChanged = onCategoryFilterChanged,
             onClearAll = onClearFilters,
-            onDismiss = { showFilterSheet = false }
+            onDismiss = { showFilterSheet = false },
+            tags = uiState.tags,
+            onTagFilterToggled = onTagFilterToggled,
+            onTagMatchModeChanged = onTagMatchModeChanged
         )
     }
 
     when (uiState.activeSheet) {
         ActiveActivitySheet.ADD_TRANSACTION -> {
+            val existingAssigned = transactionFormState.editingTransactionId
+                ?.let { uiState.tagsByTransactionId[it].orEmpty() }
+                .orEmpty()
+            val availableTagsForForm = (uiState.activeTags + existingAssigned).distinctBy { it.id }
             AddTransactionSheet(
                 formState = transactionFormState,
                 accounts = uiState.accounts,
@@ -457,11 +476,17 @@ fun ActivityScreenContent(
                 onDateSelected = onFormDateSelected,
                 onDescriptionChanged = onFormDescriptionChanged,
                 onNotesChanged = onFormNotesChanged,
-                onSubmit = onSubmitTransaction
+                onSubmit = onSubmitTransaction,
+                availableTags = availableTagsForForm,
+                onTagToggled = onFormTagToggled
             )
         }
 
         ActiveActivitySheet.TRANSFER -> {
+            val existingAssigned = transferFormState.editingTransactionId
+                ?.let { uiState.tagsByTransactionId[it].orEmpty() }
+                .orEmpty()
+            val availableTagsForTransfer = (uiState.activeTags + existingAssigned).distinctBy { it.id }
             TransferSheet(
                 formState = transferFormState,
                 accounts = uiState.accounts,
@@ -472,7 +497,9 @@ fun ActivityScreenContent(
                 onExchangeRateChanged = onTransferExchangeRateChanged,
                 onDateSelected = onTransferDateSelected,
                 onNotesChanged = onTransferNotesChanged,
-                onSubmit = onSubmitTransfer
+                onSubmit = onSubmitTransfer,
+                availableTags = availableTagsForTransfer,
+                onTagToggled = onTransferTagToggled
             )
         }
 
@@ -493,7 +520,10 @@ fun ActivityScreenContent(
                     onDismiss = onDismissSheet,
                     onConfirmReversal = { reason -> onConfirmReversal(reason) },
                     onConfirmDelete = onConfirmDelete,
-                    onEditClick = { onEditTransaction(selectedTx) }
+                    onEditClick = { onEditTransaction(selectedTx) },
+                    assignedTags = uiState.selectedTransactionTags,
+                    availableTags = uiState.activeTags,
+                    onSaveTags = { tagIds -> onSaveTransactionTags(selectedTx.id, tagIds) }
                 )
             }
         }

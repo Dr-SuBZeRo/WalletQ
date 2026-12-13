@@ -166,7 +166,21 @@ class OnboardingViewModelTest {
 
     @Test
     fun mainViewModel_freshInstallRequiresOnboarding_existingInstallSkipsOnboarding() = runTest {
-        val mainVm = MainViewModel(prefsRepo, profileRepo)
+        val fakePlannedRepo = object : com.walletq.core.database.repository.PlannedPaymentRepository {
+            override fun observePlannedPaymentsForProfile(profileId: String) = kotlinx.coroutines.flow.flowOf(emptyList<com.walletq.core.model.PlannedPayment>())
+            override fun observeOccurrencesForProfile(profileId: String) = kotlinx.coroutines.flow.flowOf(emptyList<com.walletq.core.model.PlannedPaymentOccurrence>())
+            override suspend fun createPlannedPayment(profileId: String, transactionType: com.walletq.core.model.TransactionType, amountMinorUnits: Long, currencyCode: String, sourceAccountId: String, destinationAccountId: String?, categoryId: String?, destinationAmountMinorUnits: Long?, exchangeRate: String?, description: String, notes: String?, isRecurring: Boolean, startLocalDate: java.time.LocalDate, endLocalDate: java.time.LocalDate?, recurrenceFrequency: com.walletq.core.model.RecurrenceFrequency?, recurrenceInterval: Int, reminderEnabled: Boolean, reminderDaysBefore: Int, remindWhenOverdue: Boolean) = Result.failure<com.walletq.core.model.PlannedPayment>(UnsupportedOperationException())
+            override suspend fun updatePlannedPayment(plannedPaymentId: String, profileId: String, amountMinorUnits: Long, sourceAccountId: String, destinationAccountId: String?, categoryId: String?, destinationAmountMinorUnits: Long?, exchangeRate: String?, description: String, notes: String?, startLocalDate: java.time.LocalDate, endLocalDate: java.time.LocalDate?, recurrenceFrequency: com.walletq.core.model.RecurrenceFrequency?, recurrenceInterval: Int, reminderEnabled: Boolean, reminderDaysBefore: Int, remindWhenOverdue: Boolean) = Result.failure<com.walletq.core.model.PlannedPayment>(UnsupportedOperationException())
+            override suspend fun pauseSchedule(plannedPaymentId: String, profileId: String) = Result.success(Unit)
+            override suspend fun resumeSchedule(plannedPaymentId: String, profileId: String) = Result.success(Unit)
+            override suspend fun cancelSchedule(plannedPaymentId: String, profileId: String) = Result.success(Unit)
+            override suspend fun generatePendingOccurrences(today: java.time.LocalDate, horizonDays: Long) = Result.success(0)
+            override suspend fun skipOccurrence(occurrenceId: String, profileId: String) = Result.success(Unit)
+            override suspend fun markOccurrencePaidByCreatingTransaction(occurrenceId: String, profileId: String, amountMinorUnits: Long, sourceAccountId: String, destinationAccountId: String?, categoryId: String?, destinationAmountMinorUnits: Long?, exchangeRate: String?, description: String, notes: String?, transactionDateEpochMs: Long) = Result.failure<com.walletq.core.model.Transaction>(UnsupportedOperationException())
+            override suspend fun markOccurrencePaidByLinkingTransaction(occurrenceId: String, profileId: String, transactionId: String) = Result.success(Unit)
+            override suspend fun rescheduleAllActiveReminders() {}
+        }
+        val mainVm = MainViewModel(prefsRepo, profileRepo, fakePlannedRepo)
         val job = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             mainVm.appState.collect()
         }

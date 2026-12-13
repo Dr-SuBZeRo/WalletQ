@@ -155,6 +155,12 @@ class ProfileRepositoryTest {
             accountDao = accountDao,
             transactionDao = FakeTransactionDao(),
             profileCleanupDao = object : ProfileCleanupDao {
+                override suspend fun deleteTransactionTagCrossRefsForProfile(profileId: String) {}
+                override suspend fun deleteTransactionTagsForProfile(profileId: String) {}
+                override suspend fun deletePlannedPaymentOccurrencesForProfile(profileId: String) {}
+                override suspend fun deletePlannedPaymentsForProfile(profileId: String) {}
+                override suspend fun deleteSavingsGoalEntriesForProfile(profileId: String) {}
+                override suspend fun deleteSavingsGoalsForProfile(profileId: String) {}
                 override suspend fun deleteLedgerEntriesForProfile(profileId: String) {}
                 override suspend fun clearTransactionAuditLinksForProfile(profileId: String) {}
                 override suspend fun deleteTransactionsForProfile(profileId: String) {}
@@ -213,6 +219,12 @@ class ProfileRepositoryTest {
             accountDao = accountDao,
             transactionDao = FakeTransactionDao(),
             profileCleanupDao = object : ProfileCleanupDao {
+                override suspend fun deleteTransactionTagCrossRefsForProfile(profileId: String) { cleanupCalls += "tagRefs:$profileId" }
+                override suspend fun deleteTransactionTagsForProfile(profileId: String) { cleanupCalls += "tags:$profileId" }
+                override suspend fun deletePlannedPaymentOccurrencesForProfile(profileId: String) { cleanupCalls += "plannedOcc:$profileId" }
+                override suspend fun deletePlannedPaymentsForProfile(profileId: String) { cleanupCalls += "planned:$profileId" }
+                override suspend fun deleteSavingsGoalEntriesForProfile(profileId: String) { cleanupCalls += "goalEntries:$profileId" }
+                override suspend fun deleteSavingsGoalsForProfile(profileId: String) { cleanupCalls += "goals:$profileId" }
                 override suspend fun deleteLedgerEntriesForProfile(profileId: String) { cleanupCalls += "ledger:$profileId" }
                 override suspend fun clearTransactionAuditLinksForProfile(profileId: String) { cleanupCalls += "txLinks:$profileId" }
                 override suspend fun deleteTransactionsForProfile(profileId: String) { cleanupCalls += "tx:$profileId" }
@@ -230,9 +242,15 @@ class ProfileRepositoryTest {
         assertTrue(trackingRepo.deleteProfile(p1.id).isSuccess)
         assertEquals(
             listOf(
+                "tagRefs:${p1.id}",
+                "plannedOcc:${p1.id}",
+                "planned:${p1.id}",
+                "goalEntries:${p1.id}",
+                "goals:${p1.id}",
                 "ledger:${p1.id}",
                 "txLinks:${p1.id}",
                 "tx:${p1.id}",
+                "tags:${p1.id}",
                 "budgets:${p1.id}",
                 "accounts:${p1.id}",
                 "catParents:${p1.id}",
@@ -262,6 +280,12 @@ class ProfileRepositoryTest {
             accountDao = accountDao,
             transactionDao = FakeTransactionDao(),
             profileCleanupDao = object : ProfileCleanupDao {
+                override suspend fun deleteTransactionTagCrossRefsForProfile(profileId: String) {}
+                override suspend fun deleteTransactionTagsForProfile(profileId: String) {}
+                override suspend fun deletePlannedPaymentOccurrencesForProfile(profileId: String) {}
+                override suspend fun deletePlannedPaymentsForProfile(profileId: String) {}
+                override suspend fun deleteSavingsGoalEntriesForProfile(profileId: String) {}
+                override suspend fun deleteSavingsGoalsForProfile(profileId: String) {}
                 override suspend fun deleteLedgerEntriesForProfile(profileId: String) {}
                 override suspend fun clearTransactionAuditLinksForProfile(profileId: String) {}
                 override suspend fun deleteTransactionsForProfile(profileId: String) {

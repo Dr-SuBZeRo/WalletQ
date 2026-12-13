@@ -24,6 +24,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,8 +53,11 @@ import com.walletq.core.designsystem.component.WalletQLoadingState
 import com.walletq.core.model.UserPreferences
 import com.walletq.core.navigation.ROUTE_BUDGETS
 import com.walletq.core.navigation.ROUTE_CATEGORIES
+import com.walletq.core.navigation.ROUTE_PLANNED_PAYMENTS
 import com.walletq.core.navigation.ROUTE_PROFILES
+import com.walletq.core.navigation.ROUTE_SAVINGS_GOALS
 import com.walletq.core.navigation.ROUTE_SETTINGS
+import com.walletq.core.navigation.ROUTE_TAGS
 import com.walletq.core.navigation.TopLevelDestination
 import com.walletq.core.navigation.WalletQBottomBar
 import com.walletq.core.navigation.WalletQDrawerContent
@@ -66,7 +70,8 @@ import kotlinx.coroutines.launch
 fun WalletQApp(
     userPreferences: UserPreferences,
     viewModel: MainViewModel,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    initialPlannedOccurrenceId: String? = null
 ) {
     val appState by viewModel.appState.collectAsStateWithLifecycle()
 
@@ -86,6 +91,7 @@ fun WalletQApp(
             WalletQMainShell(
                 appState = appState,
                 viewModel = viewModel,
+                initialPlannedOccurrenceId = initialPlannedOccurrenceId,
                 modifier = modifier
             )
         }
@@ -96,9 +102,17 @@ fun WalletQApp(
 private fun WalletQMainShell(
     appState: MainAppState,
     viewModel: MainViewModel,
+    initialPlannedOccurrenceId: String? = null,
     modifier: Modifier = Modifier
 ) {
     val navController = rememberNavController()
+    var handledPlannedId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(initialPlannedOccurrenceId) {
+        if (initialPlannedOccurrenceId != null && handledPlannedId != initialPlannedOccurrenceId) {
+            handledPlannedId = initialPlannedOccurrenceId
+            navController.navigate(ROUTE_PLANNED_PAYMENTS) { launchSingleTop = true }
+        }
+    }
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
     val currentRoute = currentDestination?.route
@@ -137,6 +151,18 @@ private fun WalletQMainShell(
                 onNavigateToCategories = {
                     scope.launch { drawerState.close() }
                     navController.navigate(ROUTE_CATEGORIES) { launchSingleTop = true }
+                },
+                onNavigateToTags = {
+                    scope.launch { drawerState.close() }
+                    navController.navigate(ROUTE_TAGS) { launchSingleTop = true }
+                },
+                onNavigateToPlannedPayments = {
+                    scope.launch { drawerState.close() }
+                    navController.navigate(ROUTE_PLANNED_PAYMENTS) { launchSingleTop = true }
+                },
+                onNavigateToSavingsGoals = {
+                    scope.launch { drawerState.close() }
+                    navController.navigate(ROUTE_SAVINGS_GOALS) { launchSingleTop = true }
                 },
                 onNavigateToReports = {
                     scope.launch { drawerState.close() }

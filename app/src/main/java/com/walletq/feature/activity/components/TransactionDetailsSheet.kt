@@ -2,6 +2,8 @@ package com.walletq.feature.activity.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,6 +12,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -49,6 +52,7 @@ import com.walletq.core.model.LedgerEntryType
 import com.walletq.core.model.Money
 import com.walletq.core.model.Transaction
 import com.walletq.core.model.TransactionStatus
+import com.walletq.core.model.TransactionTag
 import com.walletq.core.model.TransactionType
 import java.time.Instant
 import java.time.ZoneId
@@ -67,7 +71,10 @@ fun TransactionDetailsSheet(
     onDismiss: () -> Unit,
     onConfirmReversal: (String) -> Unit,
     onConfirmDelete: () -> Unit,
-    onEditClick: (() -> Unit)? = null
+    onEditClick: (() -> Unit)? = null,
+    assignedTags: List<TransactionTag> = emptyList(),
+    availableTags: List<TransactionTag> = emptyList(),
+    onSaveTags: ((List<String>) -> Unit)? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
@@ -84,11 +91,15 @@ fun TransactionDetailsSheet(
             onConfirmReversal = onConfirmReversal,
             onConfirmDelete = onConfirmDelete,
             onEditClick = onEditClick,
+            assignedTags = assignedTags,
+            availableTags = availableTags,
+            onSaveTags = onSaveTags,
             modifier = Modifier.fillMaxWidth()
         )
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TransactionDetailsContent(
     transaction: Transaction,
@@ -100,9 +111,16 @@ fun TransactionDetailsContent(
     onConfirmReversal: (String) -> Unit,
     onConfirmDelete: () -> Unit,
     onEditClick: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    assignedTags: List<TransactionTag> = emptyList(),
+    availableTags: List<TransactionTag> = emptyList(),
+    onSaveTags: ((List<String>) -> Unit)? = null
 ) {
     var showConfirmDialog by remember { mutableStateOf(false) }
+    var showEditTagsDialog by remember { mutableStateOf(false) }
+    var draftTagIds by remember(transaction.id, assignedTags) {
+        mutableStateOf(assignedTags.map { it.id })
+    }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var reversalReason by remember { mutableStateOf("") }
 
@@ -206,6 +224,55 @@ fun TransactionDetailsContent(
 
             if (!transaction.notes.isNullOrBlank()) {
                 DetailRow(label = "Notes", value = transaction.notes)
+            }
+
+            // Tags Section
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Tags",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (onSaveTags != null) {
+                    TextButton(
+                        onClick = {
+                            draftTagIds = assignedTags.map { it.id }
+                            showEditTagsDialog = true
+                        }
+                    ) {
+                        Text(if (assignedTags.isEmpty()) "Add Tags" else "Edit Tags")
+                    }
+                }
+            }
+            if (assignedTags.isEmpty()) {
+                Text(
+                    text = "None",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    assignedTags.forEach { tag ->
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer
+                        ) {
+                            Text(
+                                text = if (tag.isArchived) "${tag.name} (Archived)" else tag.name,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
             }
 
             // Audit & Reversal References
@@ -382,6 +449,37 @@ fun TransactionDetailsContent(
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (showEditTagsDialog && onSaveTags != null) {
+        val editableTags = (availableTags + assignedTags).distinctBy { it.id }
+        AlertDialog(
+            onDismissRequest = { showEditTagsDialog = false },
+            title = { Text("Assign Tags") },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    TagSelectorSection(
+                        availableTags = editableTags,
+                        selectedTagIds = draftTagIds,
+                        onToggleTag = { tagId ->
+                            draftTagIds = if (tagId in draftTagIds) draftTagIds - tagId else draftTagIds + tagId
+                        },
+                        title = "Select tags for this transaction"
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showEditTagsDialog = false
+                        onSaveTags(draftTagIds)
+                    }
+                ) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEditTagsDialog = false }) { Text("Cancel") }
             }
         )
     }

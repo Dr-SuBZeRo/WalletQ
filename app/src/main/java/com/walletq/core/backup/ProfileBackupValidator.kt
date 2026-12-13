@@ -7,14 +7,21 @@ import com.walletq.core.database.entity.CategoryEntity
 import com.walletq.core.database.entity.CurrencyEntity
 import com.walletq.core.database.entity.ExchangeRateEntity
 import com.walletq.core.database.entity.LedgerEntryEntity
+import com.walletq.core.database.entity.PlannedPaymentEntity
+import com.walletq.core.database.entity.PlannedPaymentOccurrenceEntity
 import com.walletq.core.database.entity.ProfileEntity
+import com.walletq.core.database.entity.SavingsGoalEntity
+import com.walletq.core.database.entity.SavingsGoalEntryEntity
 import com.walletq.core.database.entity.TransactionEntity
+import com.walletq.core.database.entity.TransactionTagCrossRef
+import com.walletq.core.database.entity.TransactionTagEntity
 import com.walletq.core.database.mapper.toDomain
 import com.walletq.core.model.AccountReconciliationEngine
 import com.walletq.core.model.Currency
 import com.walletq.core.model.LedgerEngine
 import com.walletq.core.model.ReconciliationStatus
 import com.walletq.core.model.TransactionStatus
+import com.walletq.core.model.TransactionTag
 import com.walletq.core.model.TransactionType
 import java.math.BigDecimal
 
@@ -29,7 +36,13 @@ data class ValidatedProfilePayload(
     val transactionsOrdered: List<TransactionEntity>,
     val ledgerEntries: List<LedgerEntryEntity>,
     val budgets: List<BudgetEntity>,
-    val budgetCategoryAllocations: List<BudgetCategoryAllocationEntity>
+    val budgetCategoryAllocations: List<BudgetCategoryAllocationEntity>,
+    val tags: List<TransactionTagEntity> = emptyList(),
+    val tagCrossRefs: List<TransactionTagCrossRef> = emptyList(),
+    val plannedPayments: List<PlannedPaymentEntity> = emptyList(),
+    val plannedPaymentOccurrences: List<PlannedPaymentOccurrenceEntity> = emptyList(),
+    val savingsGoals: List<SavingsGoalEntity> = emptyList(),
+    val savingsGoalEntries: List<SavingsGoalEntryEntity> = emptyList()
 )
 
 /**
@@ -281,6 +294,101 @@ object ProfileBackupValidator {
             }
         }
 
+        val tags = payload.tags.map { it.toEntity() }
+        val tagById = linkedMapOf<String, TransactionTagEntity>()
+        val normalizedTagNames = mutableSetOf<String>()
+        for (tag in tags) {
+            require(tag.id.isNotBlank() && tagById.put(tag.id, tag) == null) {
+                "Duplicate or blank tag ID '${tag.id}'."
+            }
+            require(tag.profileId == profile.id) {
+                "Tag '${tag.id}' belongs to profile '${tag.profileId}' instead of '${profile.id}'."
+            }
+            val cleanName = TransactionTag.cleanDisplayName(tag.name)
+            require(cleanName.isNotEmpty() && cleanName.length <= ProfileBackupPayload.MAX_FIELD_LENGTH) {
+                "Tag '${tag.id}' has an invalid name."
+            }
+            val expectedNormalized = TransactionTag.normalizeName(cleanName)
+            require(tag.normalizedName == expectedNormalized) {
+                "Tag '${tag.id}' normalizedName does not match '${tag.name}'."
+            }
+            require(normalizedTagNames.add(expectedNormalized)) {
+                "Duplicate normalized tag name '${tag.normalizedName}' in profile '${profile.id}'."
+            }
+            require(tag.createdAtEpochMs > 0L && tag.updatedAtEpochMs >= tag.createdAtEpochMs) {
+                "Tag '${tag.id}' has invalid timestamps."
+            }
+        }
+
+        val tagCrossRefs = payload.transactionTagCrossRefs.map { it.toEntity() }
+        val crossRefPairs = mutableSetOf<Pair<String, String>>()
+        val txIdsSet = transactionsOrdered.mapTo(mutableSetOf()) { it.id }
+        for (ref in tagCrossRefs) {
+            require(ref.transactionId.isNotBlank() && ref.tagId.isNotBlank()) {
+                "Transaction tag association contains blank IDs."
+            }
+            require(ref.transactionId in txIdsSet) {
+                "Transaction tag association references missing transaction '${ref.transactionId}'."
+            }
+            require(tagById.containsKey(ref.tagId)) {
+                "Transaction tag association references missing tag '${ref.tagId}'."
+            }
+            require(crossRefPairs.add(ref.transactionId to ref.tagId)) {
+                "Duplicate transaction tag association (${ref.transactionId}, ${ref.tagId})."
+            }
+        }
+
+        val plannedPayments = payload.plannedPayments.map { it.toEntity() }
+        val planById = linkedMapOf<String, PlannedPaymentEntity>()
+        for (plan in plannedPayments) {
+            require(plan.id.isNotBlank() && planById.put(plan.id, plan) == null) {
+                "Duplicate or blank planned payment ID '${plan.id}'."
+            }
+            require(plan.profileId == profile.id) { "Planned payment '${plan.id}' belongs to another profile." }
+            require(plan.amountMinorUnits > 0L) { "Planned payment '${plan.id}' amount must be positive." }
+            require(accountById.containsKey(plan.sourceAccountId)) { "Planned payment '${plan.id}' references missing source account." }
+        }
+
+        val plannedOccurrences = payload.plannedPaymentOccurrences.map { it.toEntity() }
+        val occIds = mutableSetOf<String>()
+        val planSeqPairs = mutableSetOf<Pair<String, Int>>()
+        for (occ in plannedOccurrences) {
+            require(occ.id.isNotBlank() && occIds.add(occ.id)) {
+                "Duplicate or blank planned occurrence ID '${occ.id}'."
+            }
+            require(occ.profileId == profile.id) { "Planned occurrence '${occ.id}' belongs to another profile." }
+            require(planById.containsKey(occ.plannedPaymentId)) { "Planned occurrence '${occ.id}' references missing plan." }
+            require(planSeqPairs.add(occ.plannedPaymentId to occ.sequenceNumber)) {
+                "Duplicate occurrence sequence (${occ.plannedPaymentId}, ${occ.sequenceNumber})."
+            }
+            if (occ.linkedTransactionId != null) {
+                require(occ.linkedTransactionId in txIdsSet) {
+                    "Planned occurrence '${occ.id}' references missing transaction '${occ.linkedTransactionId}'."
+                }
+            }
+        }
+
+        val savingsGoals = payload.savingsGoals.map { it.toEntity() }
+        val goalById = linkedMapOf<String, SavingsGoalEntity>()
+        for (goal in savingsGoals) {
+            require(goal.id.isNotBlank() && goalById.put(goal.id, goal) == null) {
+                "Duplicate or blank savings goal ID '${goal.id}'."
+            }
+            require(goal.profileId == profile.id) { "Savings goal '${goal.id}' belongs to another profile." }
+            require(goal.targetAmountMinorUnits > 0L) { "Savings goal '${goal.id}' target must be positive." }
+        }
+
+        val savingsEntries = payload.savingsGoalEntries.map { it.toEntity() }
+        val savingsEntryIds = mutableSetOf<String>()
+        for (entry in savingsEntries) {
+            require(entry.id.isNotBlank() && savingsEntryIds.add(entry.id)) {
+                "Duplicate or blank savings goal entry ID '${entry.id}'."
+            }
+            require(entry.profileId == profile.id) { "Savings goal entry '${entry.id}' belongs to another profile." }
+            require(goalById.containsKey(entry.goalId)) { "Savings goal entry '${entry.id}' references missing goal." }
+            require(entry.amountMinorUnits > 0L) { "Savings goal entry '${entry.id}' amount must be positive." }
+        }
+
         return ValidatedProfilePayload(
             exportedAtEpochMs = payload.exportedAtEpochMs,
             profile = profile,
@@ -292,7 +400,13 @@ object ProfileBackupValidator {
             transactionsOrdered = transactionsOrdered,
             ledgerEntries = ledgerEntries,
             budgets = budgets,
-            budgetCategoryAllocations = allocations
+            budgetCategoryAllocations = allocations,
+            tags = tags,
+            tagCrossRefs = tagCrossRefs,
+            plannedPayments = plannedPayments,
+            plannedPaymentOccurrences = plannedOccurrences,
+            savingsGoals = savingsGoals,
+            savingsGoalEntries = savingsEntries
         )
     }
 
@@ -306,6 +420,12 @@ object ProfileBackupValidator {
         require(payload.ledgerEntries.size <= max) { "Too many ledger entry records." }
         require(payload.budgets.size <= max) { "Too many budget records." }
         require(payload.budgetCategoryAllocations.size <= max) { "Too many budget allocation records." }
+        require(payload.tags.size <= max) { "Too many tag records." }
+        require(payload.transactionTagCrossRefs.size <= max) { "Too many tag association records." }
+        require(payload.plannedPayments.size <= max) { "Too many planned payment records." }
+        require(payload.plannedPaymentOccurrences.size <= max) { "Too many planned occurrence records." }
+        require(payload.savingsGoals.size <= max) { "Too many savings goal records." }
+        require(payload.savingsGoalEntries.size <= max) { "Too many savings goal entry records." }
     }
 
     private fun requireSupportedCurrency(code: String, context: String): Currency {

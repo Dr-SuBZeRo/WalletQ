@@ -23,6 +23,9 @@ class MainActivity : ComponentActivity() {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val initialPlannedOccurrenceId = intent?.getStringExtra(
+            com.walletq.core.reminder.PlannedPaymentReminderWorker.EXTRA_PLANNED_OCCURRENCE_ID
+        )
 
         setContent {
             val userPreferences by viewModel.userPreferences.collectAsStateWithLifecycle()
@@ -34,7 +37,8 @@ class MainActivity : ComponentActivity() {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     WalletQApp(
                         userPreferences = userPreferences,
-                        viewModel = viewModel
+                        viewModel = viewModel,
+                        initialPlannedOccurrenceId = initialPlannedOccurrenceId
                     )
                 }
             }

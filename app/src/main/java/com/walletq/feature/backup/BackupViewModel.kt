@@ -15,6 +15,7 @@ import com.walletq.core.backup.SingleProfileImporter
 import com.walletq.core.backup.UnifiedBackupRouter
 import com.walletq.core.backup.UnifiedExportResult
 import com.walletq.core.backup.VerifiedBackupPayload
+import com.walletq.core.database.repository.PlannedPaymentRepository
 import com.walletq.core.database.repository.ProfileRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -31,7 +32,8 @@ class BackupViewModel @Inject constructor(
     private val router: UnifiedBackupRouter,
     private val completeRestorer: CompleteBackupRestorer,
     private val singleProfileImporter: SingleProfileImporter,
-    private val profileRepository: ProfileRepository
+    private val profileRepository: ProfileRepository,
+    private val plannedPaymentRepository: PlannedPaymentRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -557,6 +559,7 @@ class BackupViewModel @Inject constructor(
                 }
             )
             result.onSuccess { importResult ->
+                runCatching { plannedPaymentRepository.rescheduleAllActiveReminders() }
                 val summaryMsg = when (importResult.strategy) {
                     ProfileImportStrategy.MERGE ->
                         "Merged into '${importResult.targetProfileName}': ${importResult.insertedCount} inserted, ${importResult.skippedCount} identical skipped."

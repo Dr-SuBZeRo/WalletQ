@@ -11,7 +11,10 @@ import com.walletq.core.database.dao.CategoryDao
 import com.walletq.core.database.dao.CurrencyDao
 import com.walletq.core.database.dao.ExchangeRateDao
 import com.walletq.core.database.dao.LedgerDao
+import com.walletq.core.database.dao.PlannedPaymentDao
 import com.walletq.core.database.dao.ProfileDao
+import com.walletq.core.database.dao.SavingsGoalDao
+import com.walletq.core.database.dao.TagDao
 import com.walletq.core.database.dao.TransactionDao
 import com.walletq.core.database.entity.AccountEntity
 import com.walletq.core.database.entity.BudgetCategoryAllocationEntity
@@ -20,8 +23,14 @@ import com.walletq.core.database.entity.CategoryEntity
 import com.walletq.core.database.entity.CurrencyEntity
 import com.walletq.core.database.entity.ExchangeRateEntity
 import com.walletq.core.database.entity.LedgerEntryEntity
+import com.walletq.core.database.entity.PlannedPaymentEntity
+import com.walletq.core.database.entity.PlannedPaymentOccurrenceEntity
 import com.walletq.core.database.entity.ProfileEntity
+import com.walletq.core.database.entity.SavingsGoalEntity
+import com.walletq.core.database.entity.SavingsGoalEntryEntity
 import com.walletq.core.database.entity.TransactionEntity
+import com.walletq.core.database.entity.TransactionTagCrossRef
+import com.walletq.core.database.entity.TransactionTagEntity
 import com.walletq.core.model.Category
 
 @Database(
@@ -34,9 +43,15 @@ import com.walletq.core.model.Category
         TransactionEntity::class,
         LedgerEntryEntity::class,
         BudgetEntity::class,
-        BudgetCategoryAllocationEntity::class
+        BudgetCategoryAllocationEntity::class,
+        TransactionTagEntity::class,
+        TransactionTagCrossRef::class,
+        PlannedPaymentEntity::class,
+        PlannedPaymentOccurrenceEntity::class,
+        SavingsGoalEntity::class,
+        SavingsGoalEntryEntity::class
     ],
-    version = 9,
+    version = 11,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -52,6 +67,9 @@ abstract class WalletQDatabase : RoomDatabase() {
     abstract fun budgetDao(): BudgetDao
     abstract fun profileCleanupDao(): com.walletq.core.database.dao.ProfileCleanupDao
     abstract fun profileBackupDao(): com.walletq.core.database.dao.ProfileBackupDao
+    abstract fun tagDao(): TagDao
+    abstract fun plannedPaymentDao(): PlannedPaymentDao
+    abstract fun savingsGoalDao(): SavingsGoalDao
 
     companion object {
         const val DATABASE_NAME = "walletq.db"
@@ -665,6 +683,195 @@ abstract class WalletQDatabase : RoomDatabase() {
                       AND `profileId` IS NOT NULL
                       AND `parentCategoryId` IN (SELECT `id` FROM `categories` WHERE `isSystemCategory` = 1)
                 """.trimIndent())
+            }
+        }
+
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `transaction_tags` (
+                        `id` TEXT NOT NULL,
+                        `profileId` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `normalizedName` TEXT NOT NULL,
+                        `createdAtEpochMs` INTEGER NOT NULL,
+                        `updatedAtEpochMs` INTEGER NOT NULL,
+                        `archivedAtEpochMs` INTEGER,
+                        PRIMARY KEY(`id`),
+                        FOREIGN KEY(`profileId`) REFERENCES `profiles`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_transaction_tags_profileId` ON `transaction_tags` (`profileId`)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_transaction_tags_profileId_normalizedName` ON `transaction_tags` (`profileId`, `normalizedName`)")
+
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `transaction_tag_cross_refs` (
+                        `transactionId` TEXT NOT NULL,
+                        `tagId` TEXT NOT NULL,
+                        PRIMARY KEY(`transactionId`, `tagId`),
+                        FOREIGN KEY(`transactionId`) REFERENCES `transactions`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE,
+                        FOREIGN KEY(`tagId`) REFERENCES `transaction_tags`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_transaction_tag_cross_refs_transactionId` ON `transaction_tag_cross_refs` (`transactionId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_transaction_tag_cross_refs_tagId` ON `transaction_tag_cross_refs` (`tagId`)")
+            }
+        }
+
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `planned_payments` (
+                        `id` TEXT NOT NULL,
+                        `profileId` TEXT NOT NULL,
+                        `transactionType` TEXT NOT NULL,
+                        `amountMinorUnits` INTEGER NOT NULL,
+                        `currencyCode` TEXT NOT NULL,
+                        `sourceAccountId` TEXT NOT NULL,
+                        `destinationAccountId` TEXT,
+                        `categoryId` TEXT,
+                        `destinationAmountMinorUnits` INTEGER,
+                        `destinationCurrencyCode` TEXT,
+                        `exchangeRate` TEXT,
+                        `description` TEXT NOT NULL,
+                        `notes` TEXT,
+                        `isRecurring` INTEGER NOT NULL,
+                        `startLocalDate` TEXT NOT NULL,
+                        `endLocalDate` TEXT,
+                        `recurrenceFrequency` TEXT,
+                        `recurrenceInterval` INTEGER NOT NULL,
+                        `anchorDayOfMonth` INTEGER,
+                        `nextDueLocalDate` TEXT,
+                        `reminderEnabled` INTEGER NOT NULL,
+                        `reminderDaysBefore` INTEGER NOT NULL,
+                        `remindWhenOverdue` INTEGER NOT NULL,
+                        `scheduleStatus` TEXT NOT NULL,
+                        `createdAtEpochMs` INTEGER NOT NULL,
+                        `updatedAtEpochMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`),
+                        FOREIGN KEY(`profileId`) REFERENCES `profiles`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                        FOREIGN KEY(`currencyCode`) REFERENCES `currencies`(`code`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                        FOREIGN KEY(`sourceAccountId`) REFERENCES `accounts`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                        FOREIGN KEY(`destinationAccountId`) REFERENCES `accounts`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                        FOREIGN KEY(`categoryId`) REFERENCES `categories`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                        FOREIGN KEY(`destinationCurrencyCode`) REFERENCES `currencies`(`code`) ON UPDATE NO ACTION ON DELETE RESTRICT
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_planned_payments_profileId` ON `planned_payments` (`profileId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_planned_payments_currencyCode` ON `planned_payments` (`currencyCode`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_planned_payments_sourceAccountId` ON `planned_payments` (`sourceAccountId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_planned_payments_destinationAccountId` ON `planned_payments` (`destinationAccountId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_planned_payments_categoryId` ON `planned_payments` (`categoryId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_planned_payments_destinationCurrencyCode` ON `planned_payments` (`destinationCurrencyCode`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_planned_payments_scheduleStatus` ON `planned_payments` (`scheduleStatus`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_planned_payments_nextDueLocalDate` ON `planned_payments` (`nextDueLocalDate`)")
+
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `planned_payment_occurrences` (
+                        `id` TEXT NOT NULL,
+                        `plannedPaymentId` TEXT NOT NULL,
+                        `profileId` TEXT NOT NULL,
+                        `sequenceNumber` INTEGER NOT NULL,
+                        `dueLocalDate` TEXT NOT NULL,
+                        `amountMinorUnits` INTEGER NOT NULL,
+                        `currencyCode` TEXT NOT NULL,
+                        `sourceAccountId` TEXT NOT NULL,
+                        `destinationAccountId` TEXT,
+                        `categoryId` TEXT,
+                        `destinationAmountMinorUnits` INTEGER,
+                        `destinationCurrencyCode` TEXT,
+                        `exchangeRate` TEXT,
+                        `description` TEXT NOT NULL,
+                        `notes` TEXT,
+                        `status` TEXT NOT NULL,
+                        `linkedTransactionId` TEXT,
+                        `paidAtEpochMs` INTEGER,
+                        `skippedAtEpochMs` INTEGER,
+                        `cancelledAtEpochMs` INTEGER,
+                        `createdAtEpochMs` INTEGER NOT NULL,
+                        `updatedAtEpochMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`),
+                        FOREIGN KEY(`plannedPaymentId`) REFERENCES `planned_payments`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE,
+                        FOREIGN KEY(`profileId`) REFERENCES `profiles`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                        FOREIGN KEY(`currencyCode`) REFERENCES `currencies`(`code`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                        FOREIGN KEY(`sourceAccountId`) REFERENCES `accounts`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                        FOREIGN KEY(`destinationAccountId`) REFERENCES `accounts`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                        FOREIGN KEY(`categoryId`) REFERENCES `categories`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                        FOREIGN KEY(`destinationCurrencyCode`) REFERENCES `currencies`(`code`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                        FOREIGN KEY(`linkedTransactionId`) REFERENCES `transactions`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_planned_payment_occurrences_plannedPaymentId_sequenceNumber` ON `planned_payment_occurrences` (`plannedPaymentId`, `sequenceNumber`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_planned_payment_occurrences_profileId` ON `planned_payment_occurrences` (`profileId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_planned_payment_occurrences_currencyCode` ON `planned_payment_occurrences` (`currencyCode`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_planned_payment_occurrences_sourceAccountId` ON `planned_payment_occurrences` (`sourceAccountId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_planned_payment_occurrences_destinationAccountId` ON `planned_payment_occurrences` (`destinationAccountId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_planned_payment_occurrences_categoryId` ON `planned_payment_occurrences` (`categoryId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_planned_payment_occurrences_destinationCurrencyCode` ON `planned_payment_occurrences` (`destinationCurrencyCode`)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_planned_payment_occurrences_linkedTransactionId` ON `planned_payment_occurrences` (`linkedTransactionId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_planned_payment_occurrences_status` ON `planned_payment_occurrences` (`status`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_planned_payment_occurrences_dueLocalDate` ON `planned_payment_occurrences` (`dueLocalDate`)")
+
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `savings_goals` (
+                        `id` TEXT NOT NULL,
+                        `profileId` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `targetAmountMinorUnits` INTEGER NOT NULL,
+                        `currencyCode` TEXT NOT NULL,
+                        `targetLocalDate` TEXT,
+                        `description` TEXT,
+                        `linkedAccountId` TEXT,
+                        `status` TEXT NOT NULL,
+                        `createdAtEpochMs` INTEGER NOT NULL,
+                        `updatedAtEpochMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`),
+                        FOREIGN KEY(`profileId`) REFERENCES `profiles`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                        FOREIGN KEY(`currencyCode`) REFERENCES `currencies`(`code`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                        FOREIGN KEY(`linkedAccountId`) REFERENCES `accounts`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_savings_goals_profileId` ON `savings_goals` (`profileId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_savings_goals_currencyCode` ON `savings_goals` (`currencyCode`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_savings_goals_linkedAccountId` ON `savings_goals` (`linkedAccountId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_savings_goals_status` ON `savings_goals` (`status`)")
+
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `savings_goal_entries` (
+                        `id` TEXT NOT NULL,
+                        `goalId` TEXT NOT NULL,
+                        `profileId` TEXT NOT NULL,
+                        `entryType` TEXT NOT NULL,
+                        `amountMinorUnits` INTEGER NOT NULL,
+                        `currencyCode` TEXT NOT NULL,
+                        `sourceAmountMinorUnits` INTEGER,
+                        `sourceCurrencyCode` TEXT,
+                        `appliedExchangeRate` TEXT,
+                        `entryDateEpochMs` INTEGER NOT NULL,
+                        `description` TEXT,
+                        `notes` TEXT,
+                        `linkedAccountId` TEXT,
+                        `linkedTransactionId` TEXT,
+                        `isReversed` INTEGER NOT NULL,
+                        `reversalOfEntryId` TEXT,
+                        `createdAtEpochMs` INTEGER NOT NULL,
+                        `updatedAtEpochMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`),
+                        FOREIGN KEY(`goalId`) REFERENCES `savings_goals`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE,
+                        FOREIGN KEY(`profileId`) REFERENCES `profiles`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                        FOREIGN KEY(`currencyCode`) REFERENCES `currencies`(`code`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                        FOREIGN KEY(`sourceCurrencyCode`) REFERENCES `currencies`(`code`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                        FOREIGN KEY(`linkedAccountId`) REFERENCES `accounts`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL,
+                        FOREIGN KEY(`linkedTransactionId`) REFERENCES `transactions`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_savings_goal_entries_goalId` ON `savings_goal_entries` (`goalId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_savings_goal_entries_profileId` ON `savings_goal_entries` (`profileId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_savings_goal_entries_currencyCode` ON `savings_goal_entries` (`currencyCode`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_savings_goal_entries_sourceCurrencyCode` ON `savings_goal_entries` (`sourceCurrencyCode`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_savings_goal_entries_linkedAccountId` ON `savings_goal_entries` (`linkedAccountId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_savings_goal_entries_linkedTransactionId` ON `savings_goal_entries` (`linkedTransactionId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_savings_goal_entries_entryDateEpochMs` ON `savings_goal_entries` (`entryDateEpochMs`)")
             }
         }
     }

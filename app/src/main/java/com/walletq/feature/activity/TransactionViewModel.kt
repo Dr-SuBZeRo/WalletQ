@@ -7,6 +7,7 @@ import com.walletq.core.database.dao.ExchangeRateDao
 import com.walletq.core.database.dao.ProfileDao
 import com.walletq.core.database.mapper.toDomain
 import com.walletq.core.database.repository.CategoryRepository
+import com.walletq.core.database.repository.TagRepository
 import com.walletq.core.database.repository.TransactionRepository
 import com.walletq.core.datastore.PreferencesRepository
 import com.walletq.core.model.Account
@@ -14,8 +15,10 @@ import com.walletq.core.model.BudgetCalculationEngine
 import com.walletq.core.model.Category
 import com.walletq.core.model.Currency
 import com.walletq.core.model.LedgerEntry
+import com.walletq.core.model.TagMatchMode
 import com.walletq.core.model.Transaction
 import com.walletq.core.model.TransactionStatus
+import com.walletq.core.model.TransactionTag
 import com.walletq.core.model.TransactionType
 import com.walletq.core.model.TransferDetails
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -48,6 +51,7 @@ import javax.inject.Inject
 class TransactionViewModel @Inject constructor(
     private val transactionRepository: TransactionRepository,
     private val categoryRepository: CategoryRepository,
+    private val tagRepository: TagRepository,
     private val accountDao: AccountDao,
     private val profileDao: ProfileDao,
     private val exchangeRateDao: ExchangeRateDao,
@@ -77,6 +81,8 @@ class TransactionViewModel @Inject constructor(
         val transactions: List<Transaction>,
         val accounts: List<Account>,
         val categories: List<Category>,
+        val tags: List<TransactionTag>,
+        val tagsByTransactionId: Map<String, List<TransactionTag>>,
         val activeProfileId: String
     )
 
@@ -90,12 +96,34 @@ class TransactionViewModel @Inject constructor(
         active?.id ?: "default-personal"
     }
 
+    private val profileTagsFlow: Flow<List<TransactionTag>> = activeProfileIdFlow.flatMapLatest { profileId ->
+        tagRepository.observeTagsForProfile(profileId)
+    }
+
+    private val profileTagsByTxFlow: Flow<Map<String, List<TransactionTag>>> = activeProfileIdFlow.flatMapLatest { profileId ->
+        tagRepository.observeTagsByTransactionForProfile(profileId)
+    }
+
     private val coreDataFlow: Flow<CoreDataBundle> = combine(
         transactionRepository.getTransactions(),
         accountDao.observeAllAccountsFlow().map { list -> list.map { it.toDomain() } },
         categoryRepository.getActiveCategories(),
+        profileTagsFlow,
+        profileTagsByTxFlow,
         activeProfileIdFlow
-    ) { transactions, accounts, categories, profileId ->
+    ) { values ->
+        @Suppress("UNCHECKED_CAST")
+        val transactions = values[0] as List<Transaction>
+        @Suppress("UNCHECKED_CAST")
+        val accounts = values[1] as List<Account>
+        @Suppress("UNCHECKED_CAST")
+        val categories = values[2] as List<Category>
+        @Suppress("UNCHECKED_CAST")
+        val tags = values[3] as List<TransactionTag>
+        @Suppress("UNCHECKED_CAST")
+        val tagsByTx = values[4] as Map<String, List<TransactionTag>>
+        val profileId = values[5] as String
+
         val scopedAccounts = accounts.filter { it.profileId == profileId }
         val scopedTransactions = transactions.filter { it.ownerProfileId == profileId }
         val scopedCategories = categories.filter { !it.isSystemCategory && it.profileId == profileId }
@@ -103,6 +131,8 @@ class TransactionViewModel @Inject constructor(
             transactions = scopedTransactions,
             accounts = scopedAccounts,
             categories = scopedCategories,
+            tags = tags,
+            tagsByTransactionId = tagsByTx,
             activeProfileId = profileId
         )
     }
@@ -147,13 +177,15 @@ class TransactionViewModel @Inject constructor(
             transactions = data.transactions,
             filter = meta.filterState,
             accountsById = accountsById,
-            categoriesById = categoriesById
+            categoriesById = categoriesById,
+            tagsByTransactionId = data.tagsByTransactionId
         )
 
         val grouped = groupTransactionsByDate(filtered)
         val selectedTx = meta.selectedTransactionId?.let { id ->
             data.transactions.find { it.id == id }
         }
+        val selectedTxTags = selectedTx?.let { data.tagsByTransactionId[it.id] }.orEmpty()
         val monthlySummary = computeMonthlySummary(
             allTransactions = data.transactions,
             filter = meta.filterState,
@@ -169,10 +201,14 @@ class TransactionViewModel @Inject constructor(
             accountsById = accountsById,
             categories = data.categories,
             categoriesById = categoriesById,
+            tags = data.tags,
+            activeTags = data.tags.filter { !it.isArchived },
+            tagsByTransactionId = data.tagsByTransactionId,
             activeProfileId = data.activeProfileId,
             filterState = meta.filterState,
             monthlySummary = monthlySummary,
             selectedTransaction = selectedTx,
+            selectedTransactionTags = selectedTxTags,
             selectedTransactionLedgerEntries = meta.selectedLedgerEntries,
             isReversing = meta.isReversing,
             activeSheet = meta.activeSheet,
@@ -213,6 +249,21 @@ class TransactionViewModel @Inject constructor(
 
     fun onDateRangeFilterChanged(dateRangeFilter: DateRangeFilter) {
         _filterState.update { it.copy(dateRangeFilter = dateRangeFilter) }
+    }
+
+    fun onTagFilterToggled(tagId: String) {
+        _filterState.update { current ->
+            val updated = if (tagId in current.selectedTagIds) {
+                current.selectedTagIds - tagId
+            } else {
+                current.selectedTagIds + tagId
+            }
+            current.copy(selectedTagIds = updated)
+        }
+    }
+
+    fun onTagMatchModeChanged(mode: TagMatchMode) {
+        _filterState.update { it.copy(tagMatchMode = mode) }
     }
 
     fun clearFilters() {
@@ -273,6 +324,7 @@ class TransactionViewModel @Inject constructor(
 
     fun openEditTransaction(transaction: Transaction) {
         if (transaction.status != TransactionStatus.POSTED) return
+        val existingTagIds = uiState.value.tagsByTransactionId[transaction.id]?.map { it.id }.orEmpty()
         if (transaction.type == TransactionType.TRANSFER) {
             val details = transaction.transferDetails ?: return
             val source = uiState.value.accountsById[transaction.accountId] ?: return
@@ -287,7 +339,8 @@ class TransactionViewModel @Inject constructor(
                 dateEpochMs = transaction.transactionDateEpochMs,
                 notes = transaction.notes.orEmpty(),
                 isCrossCurrency = source.currency.code != destination.currency.code,
-                destinationPreview = details.destinationAmount
+                destinationPreview = details.destinationAmount,
+                selectedTagIds = existingTagIds
             )
             _activeSheet.value = ActiveActivitySheet.TRANSFER
             return
@@ -300,7 +353,8 @@ class TransactionViewModel @Inject constructor(
             selectedCategoryId = transaction.categoryId,
             dateEpochMs = transaction.transactionDateEpochMs,
             description = transaction.description,
-            notes = transaction.notes.orEmpty()
+            notes = transaction.notes.orEmpty(),
+            selectedTagIds = existingTagIds
         )
         _activeSheet.value = ActiveActivitySheet.ADD_TRANSACTION
     }
@@ -335,6 +389,17 @@ class TransactionViewModel @Inject constructor(
 
     fun onFormAmountChanged(input: String) {
         _transactionFormState.update { it.copy(amountInput = input, validationError = null) }
+    }
+
+    fun onFormTagToggled(tagId: String) {
+        _transactionFormState.update { form ->
+            val updated = if (tagId in form.selectedTagIds) {
+                form.selectedTagIds - tagId
+            } else {
+                form.selectedTagIds + tagId
+            }
+            form.copy(selectedTagIds = updated, validationError = null)
+        }
     }
 
     fun onFormAccountSelected(accountId: String) {
@@ -433,12 +498,20 @@ class TransactionViewModel @Inject constructor(
                 transactionRepository.replaceTransaction(originalId, transaction, "Edited by user").map { it.replacementTransaction }
             } ?: transactionRepository.recordTransaction(transaction)
             result.fold(
-                onSuccess = {
+                onSuccess = { savedTx ->
+                    val tagSaveResult = if (form.selectedTagIds.isNotEmpty() || form.editingTransactionId != null) {
+                        tagRepository.setTransactionTags(savedTx.id, form.selectedTagIds, account.profileId)
+                    } else {
+                        Result.success(Unit)
+                    }
                     _transactionFormState.update { it.copy(isSubmitting = false) }
                     _activeSheet.value = ActiveActivitySheet.NONE
                     _selectedTransactionId.value = null
                     val label = if (form.editingTransactionId != null) "Transaction updated" else if (transaction.type == TransactionType.INCOME) "Income recorded" else "Expense recorded"
-                    _snackbarMessage.value = "$label: ${money.format()}"
+                    _snackbarMessage.value = tagSaveResult.fold(
+                        onSuccess = { "$label: ${money.format()}" },
+                        onFailure = { "$label, but tags could not be updated: ${it.message}" }
+                    )
                 },
                 onFailure = { error ->
                     _transactionFormState.update {
@@ -518,6 +591,17 @@ class TransactionViewModel @Inject constructor(
 
     fun onTransferNotesChanged(notes: String) {
         _transferFormState.update { it.copy(notes = notes, validationError = null) }
+    }
+
+    fun onTransferTagToggled(tagId: String) {
+        _transferFormState.update { form ->
+            val updated = if (tagId in form.selectedTagIds) {
+                form.selectedTagIds - tagId
+            } else {
+                form.selectedTagIds + tagId
+            }
+            form.copy(selectedTagIds = updated, validationError = null)
+        }
     }
 
     private fun prefillLatestExchangeRate(baseCode: String, targetCode: String) {
@@ -642,11 +726,19 @@ class TransactionViewModel @Inject constructor(
                 transactionRepository.replaceTransaction(originalId, transaction, "Edited by user").map { it.replacementTransaction }
             } ?: transactionRepository.recordTransaction(transaction)
             result.fold(
-                onSuccess = {
+                onSuccess = { savedTx ->
+                    val tagSaveResult = if (form.selectedTagIds.isNotEmpty() || form.editingTransactionId != null) {
+                        tagRepository.setTransactionTags(savedTx.id, form.selectedTagIds, sourceAccount.profileId)
+                    } else {
+                        Result.success(Unit)
+                    }
                     _transferFormState.update { it.copy(isSubmitting = false) }
                     _activeSheet.value = ActiveActivitySheet.NONE
                     _selectedTransactionId.value = null
-                    _snackbarMessage.value = "Transfer completed: ${sourceMoney.format()}"
+                    _snackbarMessage.value = tagSaveResult.fold(
+                        onSuccess = { "Transfer completed: ${sourceMoney.format()}" },
+                        onFailure = { "Transfer completed, but tags could not be updated: ${it.message}" }
+                    )
                 },
                 onFailure = { error ->
                     _transferFormState.update {
@@ -655,6 +747,20 @@ class TransactionViewModel @Inject constructor(
                             validationError = error.message ?: "Transfer validation failed."
                         )
                     }
+                }
+            )
+        }
+    }
+
+    fun updateTransactionTags(transactionId: String, tagIds: List<String>) {
+        val activeProfileId = uiState.value.activeProfileId
+        viewModelScope.launch {
+            tagRepository.setTransactionTags(transactionId, tagIds, activeProfileId).fold(
+                onSuccess = {
+                    _snackbarMessage.value = "Transaction tags updated."
+                },
+                onFailure = { error ->
+                    _snackbarMessage.value = error.message ?: "Failed to update transaction tags."
                 }
             )
         }
@@ -726,7 +832,8 @@ class TransactionViewModel @Inject constructor(
         transactions: List<Transaction>,
         filter: TransactionFilterState,
         accountsById: Map<String, Account>,
-        categoriesById: Map<String, Category>
+        categoriesById: Map<String, Category>,
+        tagsByTransactionId: Map<String, List<TransactionTag>>
     ): List<Transaction> {
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
@@ -754,6 +861,15 @@ class TransactionViewModel @Inject constructor(
                 return@filter false
             }
 
+            if (filter.selectedTagIds.isNotEmpty()) {
+                val txTagIds = tagsByTransactionId[tx.id]?.map { it.id }?.toSet().orEmpty()
+                val matchesTags = when (filter.tagMatchMode) {
+                    TagMatchMode.ANY -> filter.selectedTagIds.any { it in txTagIds }
+                    TagMatchMode.ALL -> filter.selectedTagIds.all { it in txTagIds }
+                }
+                if (!matchesTags) return@filter false
+            }
+
             val matchesDate = when (filter.dateRangeFilter) {
                 DateRangeFilter.ALL -> true
                 DateRangeFilter.TODAY -> tx.transactionDateEpochMs in startOfTodayMs until startOfTomorrowMs
@@ -766,11 +882,13 @@ class TransactionViewModel @Inject constructor(
                 val accountName = accountsById[tx.accountId]?.name.orEmpty()
                 val destName = tx.transferDetails?.destinationAccountId?.let { accountsById[it]?.name }.orEmpty()
                 val catName = tx.categoryId?.let { categoriesById[it]?.name }.orEmpty()
+                val tagNames = tagsByTransactionId[tx.id].orEmpty()
                 val matchesText = tx.description.contains(query, ignoreCase = true) ||
                     (tx.notes?.contains(query, ignoreCase = true) == true) ||
                     accountName.contains(query, ignoreCase = true) ||
                     destName.contains(query, ignoreCase = true) ||
-                    catName.contains(query, ignoreCase = true)
+                    catName.contains(query, ignoreCase = true) ||
+                    tagNames.any { it.name.contains(query, ignoreCase = true) }
                 if (!matchesText) return@filter false
             }
 

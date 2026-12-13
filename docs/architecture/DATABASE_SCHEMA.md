@@ -3,8 +3,8 @@
 **Application:** WalletQ  
 **Lead Architect:** SuBZeRo  
 **Database File:** `walletq.db`  
-**Current Version:** 9  
-**Export Location:** `app/schemas/com.walletq.core.database.WalletQDatabase/9.json`  
+**Current Version:** 11  
+**Export Location:** `app/schemas/com.walletq.core.database.WalletQDatabase/11.json`  
 
 ---
 
@@ -208,4 +208,14 @@ Atomic double-entry bookkeeping records.
 ### Migration 8 $\rightarrow$ 9 (`MIGRATION_8_9`)
 - Added `sortOrder INTEGER NOT NULL DEFAULT 0` to `accounts` and initialized per-profile ordering.
 - Seeded any new `Category.DEFAULT_CATEGORIES` templates (`isSystemCategory = 1`), materialized editable profile-owned starter categories (`starter-<profileId>-<starterId>`, `isSystemCategory = 0`) for existing profiles, and remapped existing `transactions.categoryId`, `budget_category_allocations.categoryId`, and custom `categories.parentCategoryId` references to those profile-owned starter IDs.
-- Exported schemas `1.json` through `9.json` are tracked under `app/schemas/com.walletq.core.database.WalletQDatabase/`.
+
+### Migration 9 $\rightarrow$ 10 (`MIGRATION_9_10`)
+- Created `transaction_tags` (`id`, `profileId`, `name`, `normalizedName`, `createdAtEpochMs`, `updatedAtEpochMs`, `archivedAtEpochMs`) with `FOREIGN KEY(profileId) REFERENCES profiles(id) ON DELETE RESTRICT`, `index_transaction_tags_profileId`, and `UNIQUE INDEX index_transaction_tags_profileId_normalizedName`.
+- Created `transaction_tag_cross_refs` (`transactionId`, `tagId`, composite PK `(transactionId, tagId)`) with `ON DELETE CASCADE` on `transactionId` and `ON DELETE RESTRICT` on `tagId`.
+- Preserved all existing transactions, accounts, profiles, categories, budgets, and ledger entries (existing transactions start with zero tags).
+
+### Migration 10 $\rightarrow$ 11 (`MIGRATION_10_11`)
+- Created `planned_payments` and `planned_payment_occurrences` (with `UNIQUE(plannedPaymentId, sequenceNumber)` for idempotent generation, `UNIQUE(linkedTransactionId)` `ON DELETE SET NULL` to prevent duplicate transaction linking, and `ON DELETE CASCADE` from `planned_payments` to `planned_payment_occurrences`).
+- Created `savings_goals` and `savings_goal_entries` (with `ON DELETE CASCADE` from `savings_goals` to `savings_goal_entries`, `ON DELETE SET NULL` on `linkedAccountId` and `linkedTransactionId`).
+- Preserved all existing v10 tables, including `transaction_tags` and `transaction_tag_cross_refs`.
+- Exported schemas `1.json` through `11.json` are tracked under `app/schemas/com.walletq.core.database.WalletQDatabase/`.

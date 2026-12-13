@@ -27,6 +27,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.walletq.core.designsystem.Dimensions
 import com.walletq.core.model.Account
+import com.walletq.core.model.TransactionTag
 import com.walletq.feature.activity.TransferFormState
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -41,7 +42,9 @@ fun TransferSheet(
     onExchangeRateChanged: (String) -> Unit,
     onDateSelected: (Long) -> Unit,
     onNotesChanged: (String) -> Unit,
-    onSubmit: () -> Unit
+    onSubmit: () -> Unit,
+    availableTags: List<TransactionTag> = emptyList(),
+    onTagToggled: (String) -> Unit = {}
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val sourceAccount = accounts.find { it.id == formState.sourceAccountId }
@@ -185,6 +188,12 @@ fun TransferSheet(
                 label = { Text("Notes (optional)") },
                 maxLines = 3,
                 modifier = Modifier.fillMaxWidth()
+            )
+
+            TagSelectorSection(
+                availableTags = availableTags,
+                selectedTagIds = formState.selectedTagIds,
+                onToggleTag = onTagToggled
             )
 
             // Validation Error Banner

@@ -2,6 +2,7 @@ package com.walletq
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.walletq.core.database.repository.PlannedPaymentRepository
 import com.walletq.core.database.repository.ProfileRepository
 import com.walletq.core.datastore.PreferencesRepository
 import com.walletq.core.model.Profile
@@ -26,8 +27,18 @@ data class MainAppState(
 @HiltViewModel
 class MainViewModel @Inject constructor(
     private val preferencesRepository: PreferencesRepository,
-    private val profileRepository: ProfileRepository
+    private val profileRepository: ProfileRepository,
+    private val plannedPaymentRepository: PlannedPaymentRepository
 ) : ViewModel() {
+
+    init {
+        viewModelScope.launch {
+            runCatching {
+                plannedPaymentRepository.generatePendingOccurrences()
+                plannedPaymentRepository.rescheduleAllActiveReminders()
+            }
+        }
+    }
 
     val userPreferences: StateFlow<UserPreferences> = preferencesRepository.userPreferencesFlow
         .stateIn(

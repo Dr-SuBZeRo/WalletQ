@@ -12,8 +12,14 @@ import com.walletq.core.database.entity.CategoryEntity
 import com.walletq.core.database.entity.CurrencyEntity
 import com.walletq.core.database.entity.ExchangeRateEntity
 import com.walletq.core.database.entity.LedgerEntryEntity
+import com.walletq.core.database.entity.PlannedPaymentEntity
+import com.walletq.core.database.entity.PlannedPaymentOccurrenceEntity
 import com.walletq.core.database.entity.ProfileEntity
+import com.walletq.core.database.entity.SavingsGoalEntity
+import com.walletq.core.database.entity.SavingsGoalEntryEntity
 import com.walletq.core.database.entity.TransactionEntity
+import com.walletq.core.database.entity.TransactionTagCrossRef
+import com.walletq.core.database.entity.TransactionTagEntity
 
 /**
  * Dedicated DAO for single-profile backup export and transactional Merge/Override/Rename import
@@ -105,4 +111,63 @@ interface ProfileBackupDao {
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertAllocations(allocations: List<BudgetCategoryAllocationEntity>)
+
+    @Query("SELECT * FROM transaction_tags WHERE profileId = :profileId ORDER BY createdAtEpochMs ASC, name COLLATE NOCASE ASC")
+    suspend fun getTagsForProfileOnce(profileId: String): List<TransactionTagEntity>
+
+    @Query("SELECT * FROM transaction_tags")
+    suspend fun getAllTagsOnce(): List<TransactionTagEntity>
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertTags(tags: List<TransactionTagEntity>)
+
+    @Query("""
+        SELECT c.*
+        FROM transaction_tag_cross_refs c
+        INNER JOIN transaction_tags t ON c.tagId = t.id
+        WHERE t.profileId = :profileId
+    """)
+    suspend fun getTagCrossRefsForProfileOnce(profileId: String): List<TransactionTagCrossRef>
+
+    @Query("SELECT * FROM transaction_tag_cross_refs")
+    suspend fun getAllTagCrossRefsOnce(): List<TransactionTagCrossRef>
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertTagCrossRefs(crossRefs: List<TransactionTagCrossRef>)
+
+    @Query("SELECT * FROM planned_payments WHERE profileId = :profileId ORDER BY createdAtEpochMs ASC")
+    suspend fun getPlannedPaymentsForProfileOnce(profileId: String): List<PlannedPaymentEntity>
+
+    @Query("SELECT * FROM planned_payments")
+    suspend fun getAllPlannedPaymentsOnce(): List<PlannedPaymentEntity>
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertPlannedPayments(plans: List<PlannedPaymentEntity>)
+
+    @Query("SELECT * FROM planned_payment_occurrences WHERE profileId = :profileId ORDER BY sequenceNumber ASC")
+    suspend fun getPlannedPaymentOccurrencesForProfileOnce(profileId: String): List<PlannedPaymentOccurrenceEntity>
+
+    @Query("SELECT * FROM planned_payment_occurrences")
+    suspend fun getAllPlannedPaymentOccurrencesOnce(): List<PlannedPaymentOccurrenceEntity>
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertPlannedPaymentOccurrences(occurrences: List<PlannedPaymentOccurrenceEntity>)
+
+    @Query("SELECT * FROM savings_goals WHERE profileId = :profileId ORDER BY createdAtEpochMs ASC")
+    suspend fun getSavingsGoalsForProfileOnce(profileId: String): List<SavingsGoalEntity>
+
+    @Query("SELECT * FROM savings_goals")
+    suspend fun getAllSavingsGoalsOnce(): List<SavingsGoalEntity>
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertSavingsGoals(goals: List<SavingsGoalEntity>)
+
+    @Query("SELECT * FROM savings_goal_entries WHERE profileId = :profileId ORDER BY entryDateEpochMs ASC")
+    suspend fun getSavingsGoalEntriesForProfileOnce(profileId: String): List<SavingsGoalEntryEntity>
+
+    @Query("SELECT * FROM savings_goal_entries")
+    suspend fun getAllSavingsGoalEntriesOnce(): List<SavingsGoalEntryEntity>
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertSavingsGoalEntries(entries: List<SavingsGoalEntryEntity>)
 }

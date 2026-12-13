@@ -10,6 +10,33 @@ import androidx.room.Query
 @Dao
 interface ProfileCleanupDao {
 
+    @Query("""
+        DELETE FROM transaction_tag_cross_refs
+        WHERE tagId IN (SELECT id FROM transaction_tags WHERE profileId = :profileId)
+           OR transactionId IN (
+               SELECT id FROM transactions
+               WHERE profileId = :profileId
+                  OR sourceAccountId IN (SELECT id FROM accounts WHERE profileId = :profileId)
+                  OR destinationAccountId IN (SELECT id FROM accounts WHERE profileId = :profileId)
+           )
+    """)
+    suspend fun deleteTransactionTagCrossRefsForProfile(profileId: String)
+
+    @Query("DELETE FROM transaction_tags WHERE profileId = :profileId")
+    suspend fun deleteTransactionTagsForProfile(profileId: String)
+
+    @Query("DELETE FROM planned_payment_occurrences WHERE profileId = :profileId")
+    suspend fun deletePlannedPaymentOccurrencesForProfile(profileId: String)
+
+    @Query("DELETE FROM planned_payments WHERE profileId = :profileId")
+    suspend fun deletePlannedPaymentsForProfile(profileId: String)
+
+    @Query("DELETE FROM savings_goal_entries WHERE profileId = :profileId")
+    suspend fun deleteSavingsGoalEntriesForProfile(profileId: String)
+
+    @Query("DELETE FROM savings_goals WHERE profileId = :profileId")
+    suspend fun deleteSavingsGoalsForProfile(profileId: String)
+
     @Query("DELETE FROM ledger_entries WHERE accountId IN (SELECT id FROM accounts WHERE profileId = :profileId)")
     suspend fun deleteLedgerEntriesForProfile(profileId: String)
 

@@ -20,13 +20,19 @@ import com.walletq.feature.backup.BackupScreen
 import com.walletq.feature.categories.CategoriesScreen
 import com.walletq.feature.budgets.BudgetsScreen
 import com.walletq.feature.currency.ExchangeRatesScreen
+import com.walletq.feature.goals.SavingsGoalsScreen
 import com.walletq.feature.home.HomeScreen
 import com.walletq.feature.more.MoreScreen
+import com.walletq.feature.planned.PlannedPaymentsScreen
 import com.walletq.feature.profiles.ProfilesScreen
 import com.walletq.feature.reports.ReportsScreen
+import com.walletq.feature.tags.TagsScreen
 
 const val ROUTE_BUDGETS = "budgets"
 const val ROUTE_CATEGORIES = "categories"
+const val ROUTE_TAGS = "tags"
+const val ROUTE_PLANNED_PAYMENTS = "planned_payments"
+const val ROUTE_SAVINGS_GOALS = "savings_goals"
 const val ROUTE_BACKUP = "backup"
 const val ROUTE_EXCHANGE_RATES = "exchange_rates"
 const val ROUTE_PROFILES = "profiles"
@@ -123,6 +129,18 @@ fun WalletQNavHost(
         }
         composable(ROUTE_CATEGORIES) {
             CategoriesScreen(onBackClick = { navController.popBackStack() })
+        }
+        composable(ROUTE_TAGS) {
+            TagsScreen(onBackClick = { navController.popBackStack() })
+        }
+        composable(ROUTE_PLANNED_PAYMENTS) {
+            PlannedPaymentsScreen(
+                onBackClick = { navController.popBackStack() },
+                onOpenTransactionDetails = onLaunchTransactionDetails
+            )
+        }
+        composable(ROUTE_SAVINGS_GOALS) {
+            SavingsGoalsScreen(onBackClick = { navController.popBackStack() })
         }
         composable(ROUTE_BACKUP) {
             BackupScreen(onBackClick = { navController.popBackStack() })

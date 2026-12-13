@@ -155,3 +155,19 @@
 - [x] Enhance `ConsolidatedReportSummary` (`AppliedExchangeRateInfo`) and `ConsolidatedCurrencyCard` to display applied conversion rates and missing-rate warnings.
 - [x] Add `ExchangeRateRepositoryTest`, `ExchangeRatesViewModelTest`, and `FinancialReportConversionTest`.
 - [x] Verify `testDebugUnitTest`, `testReleaseUnitTest`, `assembleDebug`, `lintDebug`, and `compileDebugAndroidTestKotlin` sequentially with `--no-daemon`.
+
+## Issue #15: Custom Transaction Tags
+- [x] Upgrade `WalletQDatabase` from v9 to v10 (`MIGRATION_9_10`) with `TransactionTagEntity` (`transaction_tags`) and `TransactionTagCrossRef` (`transaction_tag_cross_refs`), plus `10.json` exported schema.
+- [x] Implement `TagDao`, `TagRepository`, `TagRepositoryImpl` (profile ownership, case-insensitive normalized uniqueness, archive/restore, guarded delete, atomic tag assignment).
+- [x] Build `TagsScreen` / `TagsViewModel` (`ROUTE_TAGS` in drawer navigation) with active/archived sections, usage counts, create/rename sheet, and delete-with-warning dialog.
+- [x] Integrate searchable multi-tag assignment into `AddTransactionSheet`, `TransferSheet`, `TransactionDetailsContent`, and `TransactionListItem`.
+- [x] Add single/multi-tag `OR`/`AND` filtering to `ActivityScreen` / `ActivityFilterSheet` and `ReportsScreen` / `ReportsViewModel`, plus SAF `TransactionCsvExporter`.
+- [x] Integrate tags and cross-refs into `ProfileBackupPayload`, `ProfileBackupValidator`, `SingleProfileExporter`, `ProfileImportPlanner`, `SingleProfileImporter`, and `SqliteBackupValidator` with `v7`–`v9` backward compatibility.
+- [x] Add unit tests (`TagRepositoryTest`, `TagSearchReportAndCsvTest`, `SingleProfileTagBackupTest`, `MigrationTest.migration_9_to_10_createsTagTablesAndPreservesExistingData`).
+
+## Issues #10 & #12: Planned Payments & Savings Goals
+- [x] Upgrade `WalletQDatabase` from v10 to v11 (`MIGRATION_10_11`) with `planned_payments`, `planned_payment_occurrences`, `savings_goals`, and `savings_goal_entries`, plus `11.json` exported schema.
+- [x] Implement `RecurrenceScheduleEngine`, `PlannedPaymentDao`, `PlannedPaymentRepositoryImpl`, `WorkManagerPlannedPaymentReminderScheduler`, `PlannedPaymentsViewModel`, and `PlannedPaymentsScreen`.
+- [x] Implement `SavingsGoalEngine`, `SavingsGoalDao`, `SavingsGoalRepositoryImpl`, `SavingsGoalsViewModel`, and `SavingsGoalsScreen`.
+- [x] Integrate v11 planned payments and savings goals into `ProfileBackupPayload`, `ProfileBackupValidator`, `SingleProfileExporter`, `ProfileImportPlanner`, `SingleProfileImporter`, `SqliteBackupValidator`, and `ProfileCleanupDao` (`v7`–`v10` backward compatible).
+- [x] Add unit tests (`PlannedPaymentRepositoryTest`, `SavingsGoalRepositoryTest`, `PlannedAndGoalsBackupTest`, `MigrationTest.migration_10_to_11_createsPlannedPaymentsAndSavingsGoalsPreservingV10Data`).

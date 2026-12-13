@@ -59,6 +59,9 @@ fun WalletQDrawerContent(
     onSwitchProfile: (String) -> Unit,
     onNavigateToBudgets: () -> Unit,
     onNavigateToCategories: () -> Unit,
+    onNavigateToTags: () -> Unit,
+    onNavigateToPlannedPayments: () -> Unit,
+    onNavigateToSavingsGoals: () -> Unit,
     onNavigateToReports: () -> Unit,
     onNavigateToProfiles: () -> Unit,
     onNavigateToSettings: () -> Unit
@@ -173,9 +176,33 @@ fun WalletQDrawerContent(
             )
 
             NavigationDrawerItem(
+                label = { Text("Transaction Tags") },
+                selected = currentRoute == ROUTE_TAGS,
+                onClick = onNavigateToTags,
+                icon = { Icon(Icons.Outlined.Label, contentDescription = null) },
+                colors = itemColors
+            )
+
+            NavigationDrawerItem(
                 label = { Text("Monthly Budgets") },
                 selected = currentRoute == "budgets",
                 onClick = onNavigateToBudgets,
+                icon = { Icon(Icons.Outlined.Savings, contentDescription = null) },
+                colors = itemColors
+            )
+
+            NavigationDrawerItem(
+                label = { Text("Planned Payments") },
+                selected = currentRoute == ROUTE_PLANNED_PAYMENTS,
+                onClick = onNavigateToPlannedPayments,
+                icon = { Icon(Icons.Outlined.Savings, contentDescription = null) },
+                colors = itemColors
+            )
+
+            NavigationDrawerItem(
+                label = { Text("Savings Goals") },
+                selected = currentRoute == ROUTE_SAVINGS_GOALS,
+                onClick = onNavigateToSavingsGoals,
                 icon = { Icon(Icons.Outlined.Savings, contentDescription = null) },
                 colors = itemColors
             )

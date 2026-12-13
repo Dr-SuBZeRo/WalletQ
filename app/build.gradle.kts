@@ -164,6 +164,9 @@ dependencies {
     // DataStore Preferences
     implementation(libs.androidx.datastore.preferences)
 
+    // WorkManager (offline local reminders)
+    implementation(libs.androidx.work.runtime.ktx)
+
     // Dependency Injection (Hilt)
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)

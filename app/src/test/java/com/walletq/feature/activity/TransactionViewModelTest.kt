@@ -250,9 +250,24 @@ class TransactionViewModelTest {
             Category("cat-other-profile", "Other Profile Rent", TransactionType.EXPENSE, "home", "#795548", profileId = "other-profile", isSystemCategory = false)
         )
 
+        val fakeTagRepo = object : com.walletq.core.database.repository.TagRepository {
+            override fun observeTagsForProfile(profileId: String) = kotlinx.coroutines.flow.flowOf(emptyList<com.walletq.core.model.TransactionTag>())
+            override fun observeActiveTagsForProfile(profileId: String) = kotlinx.coroutines.flow.flowOf(emptyList<com.walletq.core.model.TransactionTag>())
+            override fun observeTagsWithCountsForProfile(profileId: String) = kotlinx.coroutines.flow.flowOf(emptyList<com.walletq.core.model.TransactionTagWithCount>())
+            override fun observeTagsByTransactionForProfile(profileId: String) = kotlinx.coroutines.flow.flowOf(emptyMap<String, List<com.walletq.core.model.TransactionTag>>())
+            override suspend fun getTagsForTransaction(transactionId: String) = emptyList<com.walletq.core.model.TransactionTag>()
+            override suspend fun createTag(profileId: String, name: String) = Result.failure<com.walletq.core.model.TransactionTag>(UnsupportedOperationException())
+            override suspend fun renameTag(tagId: String, profileId: String, newName: String) = Result.failure<com.walletq.core.model.TransactionTag>(UnsupportedOperationException())
+            override suspend fun archiveTag(tagId: String, profileId: String) = Result.failure<com.walletq.core.model.TransactionTag>(UnsupportedOperationException())
+            override suspend fun restoreTag(tagId: String, profileId: String) = Result.failure<com.walletq.core.model.TransactionTag>(UnsupportedOperationException())
+            override suspend fun deleteTag(tagId: String, profileId: String, forceDeleteAssociations: Boolean) = Result.success(Unit)
+            override suspend fun setTransactionTags(transactionId: String, tagIds: List<String>, activeProfileId: String) = Result.success(Unit)
+        }
+
         viewModel = TransactionViewModel(
             transactionRepository = txRepo,
             categoryRepository = catRepo,
+            tagRepository = fakeTagRepo,
             accountDao = accountDao,
             profileDao = profileDao,
             exchangeRateDao = exchangeRateDao,

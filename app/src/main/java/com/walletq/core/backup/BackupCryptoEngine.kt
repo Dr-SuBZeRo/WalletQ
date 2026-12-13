@@ -60,7 +60,7 @@ object BackupCryptoEngine {
     const val FORMAT_VERSION = 1
     const val BACKUP_MODE_COMPLETE_APP = 1
     const val BACKUP_MODE_SINGLE_PROFILE = 2
-    const val SCHEMA_VERSION = 9
+    const val SCHEMA_VERSION = 11
     const val MIN_SUPPORTED_SCHEMA_VERSION = 7
 
     fun isSupportedSchemaVersion(version: Int): Boolean =

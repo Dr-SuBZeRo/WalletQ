@@ -19,7 +19,7 @@ data class ValidatedDatabaseSummary(
  */
 object SqliteBackupValidator {
 
-    val REQUIRED_TABLES = setOf(
+    val BASE_REQUIRED_TABLES = setOf(
         "profiles",
         "currencies",
         "exchange_rates",
@@ -29,6 +29,18 @@ object SqliteBackupValidator {
         "ledger_entries",
         "budgets",
         "budget_category_allocations"
+    )
+
+    val V10_REQUIRED_TABLES = BASE_REQUIRED_TABLES + setOf(
+        "transaction_tags",
+        "transaction_tag_cross_refs"
+    )
+
+    val REQUIRED_TABLES = V10_REQUIRED_TABLES + setOf(
+        "planned_payments",
+        "planned_payment_occurrences",
+        "savings_goals",
+        "savings_goal_entries"
     )
 
     fun validateCandidateDatabase(dbFile: File): ValidatedDatabaseSummary {
@@ -45,8 +57,13 @@ object SqliteBackupValidator {
                     "Database integrity check failed."
                 }
             }
+            var userVersion = 0
             db.rawQuery("PRAGMA user_version", null).use { c ->
-                require(c.moveToFirst() && BackupCryptoEngine.isSupportedSchemaVersion(c.getInt(0))) {
+                require(c.moveToFirst()) {
+                    "Unable to read database schema version."
+                }
+                userVersion = c.getInt(0)
+                require(BackupCryptoEngine.isSupportedSchemaVersion(userVersion)) {
                     "Unsupported database schema version (supported ${BackupCryptoEngine.MIN_SUPPORTED_SCHEMA_VERSION}..${BackupCryptoEngine.SCHEMA_VERSION})."
                 }
             }
@@ -65,7 +82,12 @@ object SqliteBackupValidator {
                     existingTables.add(c.getString(0))
                 }
             }
-            val missingTables = REQUIRED_TABLES - existingTables
+            val expectedTables = when {
+                userVersion >= 11 -> REQUIRED_TABLES
+                userVersion == 10 -> V10_REQUIRED_TABLES
+                else -> BASE_REQUIRED_TABLES
+            }
+            val missingTables = expectedTables - existingTables
             require(missingTables.isEmpty()) {
                 "Database is missing required tables: ${missingTables.joinToString()}."
             }

@@ -7,12 +7,23 @@ import com.walletq.core.database.entity.CategoryEntity
 import com.walletq.core.database.entity.CurrencyEntity
 import com.walletq.core.database.entity.ExchangeRateEntity
 import com.walletq.core.database.entity.LedgerEntryEntity
+import com.walletq.core.database.entity.PlannedPaymentEntity
+import com.walletq.core.database.entity.PlannedPaymentOccurrenceEntity
 import com.walletq.core.database.entity.ProfileEntity
+import com.walletq.core.database.entity.SavingsGoalEntity
+import com.walletq.core.database.entity.SavingsGoalEntryEntity
 import com.walletq.core.database.entity.TransactionEntity
+import com.walletq.core.database.entity.TransactionTagCrossRef
+import com.walletq.core.database.entity.TransactionTagEntity
 import com.walletq.core.model.AccountType
 import com.walletq.core.model.BudgetPeriod
 import com.walletq.core.model.LedgerEntryType
+import com.walletq.core.model.PlannedOccurrenceStatus
+import com.walletq.core.model.PlannedScheduleStatus
 import com.walletq.core.model.ProfileType
+import com.walletq.core.model.RecurrenceFrequency
+import com.walletq.core.model.SavingsGoalEntryType
+import com.walletq.core.model.SavingsGoalStatus
 import com.walletq.core.model.TransactionStatus
 import com.walletq.core.model.TransactionType
 import kotlinx.serialization.Serializable
@@ -419,6 +430,336 @@ data class PortableBudgetAllocationDto(
     }
 }
 
+@Serializable
+data class PortableTransactionTagDto(
+    val id: String,
+    val profileId: String,
+    val name: String,
+    val normalizedName: String,
+    val createdAtEpochMs: Long,
+    val updatedAtEpochMs: Long = createdAtEpochMs,
+    val archivedAtEpochMs: Long? = null
+) {
+    fun toEntity(): TransactionTagEntity = TransactionTagEntity(
+        id = id,
+        profileId = profileId,
+        name = name,
+        normalizedName = normalizedName,
+        createdAtEpochMs = createdAtEpochMs,
+        updatedAtEpochMs = updatedAtEpochMs,
+        archivedAtEpochMs = archivedAtEpochMs
+    )
+
+    companion object {
+        fun fromEntity(entity: TransactionTagEntity) = PortableTransactionTagDto(
+            id = entity.id,
+            profileId = entity.profileId,
+            name = entity.name,
+            normalizedName = entity.normalizedName,
+            createdAtEpochMs = entity.createdAtEpochMs,
+            updatedAtEpochMs = entity.updatedAtEpochMs,
+            archivedAtEpochMs = entity.archivedAtEpochMs
+        )
+    }
+}
+
+@Serializable
+data class PortableTransactionTagCrossRefDto(
+    val transactionId: String,
+    val tagId: String
+) {
+    fun toEntity(): TransactionTagCrossRef = TransactionTagCrossRef(
+        transactionId = transactionId,
+        tagId = tagId
+    )
+
+    companion object {
+        fun fromEntity(entity: TransactionTagCrossRef) = PortableTransactionTagCrossRefDto(
+            transactionId = entity.transactionId,
+            tagId = entity.tagId
+        )
+    }
+}
+
+@Serializable
+data class PortablePlannedPaymentDto(
+    val id: String,
+    val profileId: String,
+    val transactionType: String,
+    val amountMinorUnits: Long,
+    val currencyCode: String,
+    val sourceAccountId: String,
+    val destinationAccountId: String? = null,
+    val categoryId: String? = null,
+    val destinationAmountMinorUnits: Long? = null,
+    val destinationCurrencyCode: String? = null,
+    val exchangeRate: String? = null,
+    val description: String,
+    val notes: String? = null,
+    val isRecurring: Boolean,
+    val startLocalDate: String,
+    val endLocalDate: String? = null,
+    val recurrenceFrequency: String? = null,
+    val recurrenceInterval: Int = 1,
+    val anchorDayOfMonth: Int? = null,
+    val nextDueLocalDate: String? = null,
+    val reminderEnabled: Boolean = false,
+    val reminderDaysBefore: Int = 1,
+    val remindWhenOverdue: Boolean = false,
+    val scheduleStatus: String = PlannedScheduleStatus.ACTIVE.name,
+    val createdAtEpochMs: Long,
+    val updatedAtEpochMs: Long = createdAtEpochMs
+) {
+    fun toEntity(): PlannedPaymentEntity = PlannedPaymentEntity(
+        id = id,
+        profileId = profileId,
+        transactionType = TransactionType.valueOf(transactionType),
+        amountMinorUnits = amountMinorUnits,
+        currencyCode = currencyCode,
+        sourceAccountId = sourceAccountId,
+        destinationAccountId = destinationAccountId,
+        categoryId = categoryId,
+        destinationAmountMinorUnits = destinationAmountMinorUnits,
+        destinationCurrencyCode = destinationCurrencyCode,
+        exchangeRate = exchangeRate,
+        description = description,
+        notes = notes,
+        isRecurring = isRecurring,
+        startLocalDate = startLocalDate,
+        endLocalDate = endLocalDate,
+        recurrenceFrequency = recurrenceFrequency?.let { RecurrenceFrequency.valueOf(it) },
+        recurrenceInterval = recurrenceInterval,
+        anchorDayOfMonth = anchorDayOfMonth,
+        nextDueLocalDate = nextDueLocalDate,
+        reminderEnabled = reminderEnabled,
+        reminderDaysBefore = reminderDaysBefore,
+        remindWhenOverdue = remindWhenOverdue,
+        scheduleStatus = PlannedScheduleStatus.valueOf(scheduleStatus),
+        createdAtEpochMs = createdAtEpochMs,
+        updatedAtEpochMs = updatedAtEpochMs
+    )
+
+    companion object {
+        fun fromEntity(entity: PlannedPaymentEntity) = PortablePlannedPaymentDto(
+            id = entity.id,
+            profileId = entity.profileId,
+            transactionType = entity.transactionType.name,
+            amountMinorUnits = entity.amountMinorUnits,
+            currencyCode = entity.currencyCode,
+            sourceAccountId = entity.sourceAccountId,
+            destinationAccountId = entity.destinationAccountId,
+            categoryId = entity.categoryId,
+            destinationAmountMinorUnits = entity.destinationAmountMinorUnits,
+            destinationCurrencyCode = entity.destinationCurrencyCode,
+            exchangeRate = entity.exchangeRate,
+            description = entity.description,
+            notes = entity.notes,
+            isRecurring = entity.isRecurring,
+            startLocalDate = entity.startLocalDate,
+            endLocalDate = entity.endLocalDate,
+            recurrenceFrequency = entity.recurrenceFrequency?.name,
+            recurrenceInterval = entity.recurrenceInterval,
+            anchorDayOfMonth = entity.anchorDayOfMonth,
+            nextDueLocalDate = entity.nextDueLocalDate,
+            reminderEnabled = entity.reminderEnabled,
+            reminderDaysBefore = entity.reminderDaysBefore,
+            remindWhenOverdue = entity.remindWhenOverdue,
+            scheduleStatus = entity.scheduleStatus.name,
+            createdAtEpochMs = entity.createdAtEpochMs,
+            updatedAtEpochMs = entity.updatedAtEpochMs
+        )
+    }
+}
+
+@Serializable
+data class PortablePlannedPaymentOccurrenceDto(
+    val id: String,
+    val plannedPaymentId: String,
+    val profileId: String,
+    val sequenceNumber: Int,
+    val dueLocalDate: String,
+    val amountMinorUnits: Long,
+    val currencyCode: String,
+    val sourceAccountId: String,
+    val destinationAccountId: String? = null,
+    val categoryId: String? = null,
+    val destinationAmountMinorUnits: Long? = null,
+    val destinationCurrencyCode: String? = null,
+    val exchangeRate: String? = null,
+    val description: String,
+    val notes: String? = null,
+    val status: String = PlannedOccurrenceStatus.PENDING.name,
+    val linkedTransactionId: String? = null,
+    val paidAtEpochMs: Long? = null,
+    val skippedAtEpochMs: Long? = null,
+    val cancelledAtEpochMs: Long? = null,
+    val createdAtEpochMs: Long,
+    val updatedAtEpochMs: Long = createdAtEpochMs
+) {
+    fun toEntity(): PlannedPaymentOccurrenceEntity = PlannedPaymentOccurrenceEntity(
+        id = id,
+        plannedPaymentId = plannedPaymentId,
+        profileId = profileId,
+        sequenceNumber = sequenceNumber,
+        dueLocalDate = dueLocalDate,
+        amountMinorUnits = amountMinorUnits,
+        currencyCode = currencyCode,
+        sourceAccountId = sourceAccountId,
+        destinationAccountId = destinationAccountId,
+        categoryId = categoryId,
+        destinationAmountMinorUnits = destinationAmountMinorUnits,
+        destinationCurrencyCode = destinationCurrencyCode,
+        exchangeRate = exchangeRate,
+        description = description,
+        notes = notes,
+        status = PlannedOccurrenceStatus.valueOf(status),
+        linkedTransactionId = linkedTransactionId,
+        paidAtEpochMs = paidAtEpochMs,
+        skippedAtEpochMs = skippedAtEpochMs,
+        cancelledAtEpochMs = cancelledAtEpochMs,
+        createdAtEpochMs = createdAtEpochMs,
+        updatedAtEpochMs = updatedAtEpochMs
+    )
+
+    companion object {
+        fun fromEntity(entity: PlannedPaymentOccurrenceEntity) = PortablePlannedPaymentOccurrenceDto(
+            id = entity.id,
+            plannedPaymentId = entity.plannedPaymentId,
+            profileId = entity.profileId,
+            sequenceNumber = entity.sequenceNumber,
+            dueLocalDate = entity.dueLocalDate,
+            amountMinorUnits = entity.amountMinorUnits,
+            currencyCode = entity.currencyCode,
+            sourceAccountId = entity.sourceAccountId,
+            destinationAccountId = entity.destinationAccountId,
+            categoryId = entity.categoryId,
+            destinationAmountMinorUnits = entity.destinationAmountMinorUnits,
+            destinationCurrencyCode = entity.destinationCurrencyCode,
+            exchangeRate = entity.exchangeRate,
+            description = entity.description,
+            notes = entity.notes,
+            status = entity.status.name,
+            linkedTransactionId = entity.linkedTransactionId,
+            paidAtEpochMs = entity.paidAtEpochMs,
+            skippedAtEpochMs = entity.skippedAtEpochMs,
+            cancelledAtEpochMs = entity.cancelledAtEpochMs,
+            createdAtEpochMs = entity.createdAtEpochMs,
+            updatedAtEpochMs = entity.updatedAtEpochMs
+        )
+    }
+}
+
+@Serializable
+data class PortableSavingsGoalDto(
+    val id: String,
+    val profileId: String,
+    val name: String,
+    val targetAmountMinorUnits: Long,
+    val currencyCode: String,
+    val targetLocalDate: String? = null,
+    val description: String? = null,
+    val linkedAccountId: String? = null,
+    val status: String = SavingsGoalStatus.ACTIVE.name,
+    val createdAtEpochMs: Long,
+    val updatedAtEpochMs: Long = createdAtEpochMs
+) {
+    fun toEntity(): SavingsGoalEntity = SavingsGoalEntity(
+        id = id,
+        profileId = profileId,
+        name = name,
+        targetAmountMinorUnits = targetAmountMinorUnits,
+        currencyCode = currencyCode,
+        targetLocalDate = targetLocalDate,
+        description = description,
+        linkedAccountId = linkedAccountId,
+        status = SavingsGoalStatus.valueOf(status),
+        createdAtEpochMs = createdAtEpochMs,
+        updatedAtEpochMs = updatedAtEpochMs
+    )
+
+    companion object {
+        fun fromEntity(entity: SavingsGoalEntity) = PortableSavingsGoalDto(
+            id = entity.id,
+            profileId = entity.profileId,
+            name = entity.name,
+            targetAmountMinorUnits = entity.targetAmountMinorUnits,
+            currencyCode = entity.currencyCode,
+            targetLocalDate = entity.targetLocalDate,
+            description = entity.description,
+            linkedAccountId = entity.linkedAccountId,
+            status = entity.status.name,
+            createdAtEpochMs = entity.createdAtEpochMs,
+            updatedAtEpochMs = entity.updatedAtEpochMs
+        )
+    }
+}
+
+@Serializable
+data class PortableSavingsGoalEntryDto(
+    val id: String,
+    val goalId: String,
+    val profileId: String,
+    val entryType: String,
+    val amountMinorUnits: Long,
+    val currencyCode: String,
+    val sourceAmountMinorUnits: Long? = null,
+    val sourceCurrencyCode: String? = null,
+    val appliedExchangeRate: String? = null,
+    val entryDateEpochMs: Long,
+    val description: String? = null,
+    val notes: String? = null,
+    val linkedAccountId: String? = null,
+    val linkedTransactionId: String? = null,
+    val isReversed: Boolean = false,
+    val reversalOfEntryId: String? = null,
+    val createdAtEpochMs: Long,
+    val updatedAtEpochMs: Long = createdAtEpochMs
+) {
+    fun toEntity(): SavingsGoalEntryEntity = SavingsGoalEntryEntity(
+        id = id,
+        goalId = goalId,
+        profileId = profileId,
+        entryType = SavingsGoalEntryType.valueOf(entryType),
+        amountMinorUnits = amountMinorUnits,
+        currencyCode = currencyCode,
+        sourceAmountMinorUnits = sourceAmountMinorUnits,
+        sourceCurrencyCode = sourceCurrencyCode,
+        appliedExchangeRate = appliedExchangeRate,
+        entryDateEpochMs = entryDateEpochMs,
+        description = description,
+        notes = notes,
+        linkedAccountId = linkedAccountId,
+        linkedTransactionId = linkedTransactionId,
+        isReversed = isReversed,
+        reversalOfEntryId = reversalOfEntryId,
+        createdAtEpochMs = createdAtEpochMs,
+        updatedAtEpochMs = updatedAtEpochMs
+    )
+
+    companion object {
+        fun fromEntity(entity: SavingsGoalEntryEntity) = PortableSavingsGoalEntryDto(
+            id = entity.id,
+            goalId = entity.goalId,
+            profileId = entity.profileId,
+            entryType = entity.entryType.name,
+            amountMinorUnits = entity.amountMinorUnits,
+            currencyCode = entity.currencyCode,
+            sourceAmountMinorUnits = entity.sourceAmountMinorUnits,
+            sourceCurrencyCode = entity.sourceCurrencyCode,
+            appliedExchangeRate = entity.appliedExchangeRate,
+            entryDateEpochMs = entity.entryDateEpochMs,
+            description = entity.description,
+            notes = entity.notes,
+            linkedAccountId = entity.linkedAccountId,
+            linkedTransactionId = entity.linkedTransactionId,
+            isReversed = entity.isReversed,
+            reversalOfEntryId = entity.reversalOfEntryId,
+            createdAtEpochMs = entity.createdAtEpochMs,
+            updatedAtEpochMs = entity.updatedAtEpochMs
+        )
+    }
+}
+
 /**
  * Portable JSON envelope (`profile_backup_v1.json`) for single-profile backups (backupMode = 2).
  */
@@ -435,7 +776,13 @@ data class ProfileBackupPayload(
     val transactions: List<PortableTransactionDto>,
     val ledgerEntries: List<PortableLedgerEntryDto>,
     val budgets: List<PortableBudgetDto>,
-    val budgetCategoryAllocations: List<PortableBudgetAllocationDto>
+    val budgetCategoryAllocations: List<PortableBudgetAllocationDto>,
+    val tags: List<PortableTransactionTagDto> = emptyList(),
+    val transactionTagCrossRefs: List<PortableTransactionTagCrossRefDto> = emptyList(),
+    val plannedPayments: List<PortablePlannedPaymentDto> = emptyList(),
+    val plannedPaymentOccurrences: List<PortablePlannedPaymentOccurrenceDto> = emptyList(),
+    val savingsGoals: List<PortableSavingsGoalDto> = emptyList(),
+    val savingsGoalEntries: List<PortableSavingsGoalEntryDto> = emptyList()
 ) {
     companion object {
         const val FORMAT_VERSION = 1

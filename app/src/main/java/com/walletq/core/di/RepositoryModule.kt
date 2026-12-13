@@ -8,10 +8,18 @@ import com.walletq.core.database.repository.CategoryRepository
 import com.walletq.core.database.repository.CategoryRepositoryImpl
 import com.walletq.core.database.repository.ExchangeRateRepository
 import com.walletq.core.database.repository.ExchangeRateRepositoryImpl
+import com.walletq.core.database.repository.PlannedPaymentRepository
+import com.walletq.core.database.repository.PlannedPaymentRepositoryImpl
 import com.walletq.core.database.repository.ProfileRepository
 import com.walletq.core.database.repository.ProfileRepositoryImpl
+import com.walletq.core.database.repository.SavingsGoalRepository
+import com.walletq.core.database.repository.SavingsGoalRepositoryImpl
+import com.walletq.core.database.repository.TagRepository
+import com.walletq.core.database.repository.TagRepositoryImpl
 import com.walletq.core.database.repository.TransactionRepository
 import com.walletq.core.database.repository.TransactionRepositoryImpl
+import com.walletq.core.reminder.PlannedPaymentReminderScheduler
+import com.walletq.core.reminder.WorkManagerPlannedPaymentReminderScheduler
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -57,4 +65,28 @@ abstract class RepositoryModule {
     abstract fun bindExchangeRateRepository(
         impl: ExchangeRateRepositoryImpl
     ): ExchangeRateRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindTagRepository(
+        impl: TagRepositoryImpl
+    ): TagRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindPlannedPaymentRepository(
+        impl: PlannedPaymentRepositoryImpl
+    ): PlannedPaymentRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindSavingsGoalRepository(
+        impl: SavingsGoalRepositoryImpl
+    ): SavingsGoalRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindPlannedPaymentReminderScheduler(
+        impl: WorkManagerPlannedPaymentReminderScheduler
+    ): PlannedPaymentReminderScheduler
 }

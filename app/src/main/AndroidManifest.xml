@@ -3,6 +3,8 @@
 
     <!-- Privacy First: Offline-first app; INTERNET is strictly scoped for user-initiated manual GitHub Release update checks only -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Optional local due-date reminders for planned payments (Android 13+) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:name=".WalletQApplication"

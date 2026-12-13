@@ -310,4 +310,69 @@ class MigrationTest {
         assertFalse(createTableSql.contains("householdId"))
         assertFalse(createTableSql.contains("ownershipType"))
     }
+
+    @Test
+    fun migration_9_to_10_createsTagTablesAndPreservesExistingData() {
+        val executedSqlList = mutableListOf<String>()
+
+        val db = Proxy.newProxyInstance(
+            SupportSQLiteDatabase::class.java.classLoader,
+            arrayOf(SupportSQLiteDatabase::class.java)
+        ) { _, method, args ->
+            when (method.name) {
+                "execSQL" -> {
+                    if (args != null && args.isNotEmpty() && args[0] is String) {
+                        executedSqlList.add(args[0] as String)
+                    }
+                    null
+                }
+                else -> null
+            }
+        } as SupportSQLiteDatabase
+
+        WalletQDatabase.MIGRATION_9_10.migrate(db)
+
+        val fullSql = executedSqlList.joinToString("\n")
+        assertTrue(fullSql.contains("CREATE TABLE IF NOT EXISTS `transaction_tags`"))
+        assertTrue(fullSql.contains("CREATE UNIQUE INDEX IF NOT EXISTS `index_transaction_tags_profileId_normalizedName`"))
+        assertTrue(fullSql.contains("CREATE TABLE IF NOT EXISTS `transaction_tag_cross_refs`"))
+        assertTrue(fullSql.contains("PRIMARY KEY(`transactionId`, `tagId`)"))
+        assertTrue(fullSql.contains("FOREIGN KEY(`transactionId`) REFERENCES `transactions`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE"))
+        assertTrue(fullSql.contains("FOREIGN KEY(`tagId`) REFERENCES `transaction_tags`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT"))
+        assertFalse(fullSql.uppercase(Locale.ROOT).contains("DROP TABLE"))
+        assertFalse(fullSql.uppercase(Locale.ROOT).contains("ALTER TABLE `TRANSACTIONS`"))
+    }
+
+    @Test
+    fun migration_10_to_11_createsPlannedPaymentsAndSavingsGoalsPreservingV10Data() {
+        val executedSqlList = mutableListOf<String>()
+
+        val db = Proxy.newProxyInstance(
+            SupportSQLiteDatabase::class.java.classLoader,
+            arrayOf(SupportSQLiteDatabase::class.java)
+        ) { _, method, args ->
+            when (method.name) {
+                "execSQL" -> {
+                    if (args != null && args.isNotEmpty() && args[0] is String) {
+                        executedSqlList.add(args[0] as String)
+                    }
+                    null
+                }
+                else -> null
+            }
+        } as SupportSQLiteDatabase
+
+        WalletQDatabase.MIGRATION_10_11.migrate(db)
+
+        val fullSql = executedSqlList.joinToString("\n")
+        assertTrue(fullSql.contains("CREATE TABLE IF NOT EXISTS `planned_payments`"))
+        assertTrue(fullSql.contains("CREATE TABLE IF NOT EXISTS `planned_payment_occurrences`"))
+        assertTrue(fullSql.contains("CREATE UNIQUE INDEX IF NOT EXISTS `index_planned_payment_occurrences_plannedPaymentId_sequenceNumber`"))
+        assertTrue(fullSql.contains("CREATE UNIQUE INDEX IF NOT EXISTS `index_planned_payment_occurrences_linkedTransactionId`"))
+        assertTrue(fullSql.contains("CREATE TABLE IF NOT EXISTS `savings_goals`"))
+        assertTrue(fullSql.contains("CREATE TABLE IF NOT EXISTS `savings_goal_entries`"))
+        assertFalse(fullSql.uppercase(Locale.ROOT).contains("DROP TABLE"))
+        assertFalse(fullSql.uppercase(Locale.ROOT).contains("ALTER TABLE `TRANSACTIONS`"))
+        assertFalse(fullSql.uppercase(Locale.ROOT).contains("ALTER TABLE `TRANSACTION_TAGS`"))
+    }
 }

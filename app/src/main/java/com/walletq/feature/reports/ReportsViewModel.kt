@@ -7,6 +7,7 @@ import com.walletq.core.database.dao.ProfileDao
 import com.walletq.core.database.repository.AccountRepository
 import com.walletq.core.database.repository.BudgetRepository
 import com.walletq.core.database.repository.CategoryRepository
+import com.walletq.core.database.repository.TagRepository
 import com.walletq.core.database.repository.TransactionRepository
 import com.walletq.core.datastore.PreferencesRepository
 import com.walletq.core.model.Account
@@ -14,10 +15,13 @@ import com.walletq.core.model.Budget
 import com.walletq.core.model.Category
 import com.walletq.core.model.Currency
 import com.walletq.core.model.ExchangeRate
+import com.walletq.core.model.TagMatchMode
 import com.walletq.core.model.Transaction
+import com.walletq.core.model.TransactionTag
 import com.walletq.core.model.report.FinancialReportEngine
 import com.walletq.core.model.report.ReportingDateRange
 import com.walletq.core.model.report.ReportingPeriodPreset
+import com.walletq.core.model.report.TransactionCsvExporter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -47,7 +51,9 @@ class ReportsFilterStateHolder @Inject constructor() {
         val preset: ReportingPeriodPreset = ReportingPeriodPreset.THIS_MONTH,
         val customStartEpochMs: Long? = null,
         val customEndEpochMs: Long? = null,
-        val selectedCurrencyCode: String? = null
+        val selectedCurrencyCode: String? = null,
+        val selectedTagIds: Set<String> = emptySet(),
+        val tagMatchMode: TagMatchMode = TagMatchMode.ANY
     )
 
     private val _selection = MutableStateFlow(FilterSelection())
@@ -70,6 +76,25 @@ class ReportsFilterStateHolder @Inject constructor() {
     fun selectCurrency(currencyCode: String?) {
         _selection.update { it.copy(selectedCurrencyCode = currencyCode) }
     }
+
+    fun toggleTag(tagId: String) {
+        _selection.update { current ->
+            val updated = if (tagId in current.selectedTagIds) {
+                current.selectedTagIds - tagId
+            } else {
+                current.selectedTagIds + tagId
+            }
+            current.copy(selectedTagIds = updated)
+        }
+    }
+
+    fun selectTagMatchMode(mode: TagMatchMode) {
+        _selection.update { it.copy(tagMatchMode = mode) }
+    }
+
+    fun clearTags() {
+        _selection.update { it.copy(selectedTagIds = emptySet()) }
+    }
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -79,6 +104,7 @@ class ReportsViewModel @Inject constructor(
     private val accountRepository: AccountRepository,
     private val categoryRepository: CategoryRepository,
     private val budgetRepository: BudgetRepository,
+    private val tagRepository: TagRepository,
     private val profileDao: ProfileDao,
     private val exchangeRateDao: ExchangeRateDao,
     private val preferencesRepository: PreferencesRepository,
@@ -110,15 +136,29 @@ class ReportsViewModel @Inject constructor(
             budgetRepository.observeAccessibleBudgets(profileId)
         }
 
+    private val profileTagsFlow: Flow<List<TransactionTag>> =
+        activeProfileIdFlow.flatMapLatest { profileId ->
+            tagRepository.observeTagsForProfile(profileId)
+        }
+
+    private val profileTagsByTxFlow: Flow<Map<String, List<TransactionTag>>> =
+        activeProfileIdFlow.flatMapLatest { profileId ->
+            tagRepository.observeTagsByTransactionForProfile(profileId)
+        }
+
     private data class CoreFinancialData(
         val transactions: List<Transaction>,
         val accounts: List<Account>,
         val categories: List<Category>,
         val budgets: List<Budget>,
         val exchangeRates: List<ExchangeRate>,
+        val tags: List<TransactionTag>,
+        val tagsByTransactionId: Map<String, List<TransactionTag>>,
         val activeProfileName: String,
         val defaultCurrencyCode: String
     )
+
+    private var latestScopedData: CoreFinancialData? = null
 
     private val scopedDataFlow: Flow<CoreFinancialData> = combine(
         transactionRepository.getTransactions(),
@@ -136,6 +176,8 @@ class ReportsViewModel @Inject constructor(
                 )
             }
         },
+        profileTagsFlow,
+        profileTagsByTxFlow,
         activeProfileIdFlow,
         activeProfileNameFlow,
         preferencesRepository.userPreferencesFlow.map { it.defaultCurrencyCode }
@@ -150,9 +192,13 @@ class ReportsViewModel @Inject constructor(
         val budgets = values[3] as List<Budget>
         @Suppress("UNCHECKED_CAST")
         val rates = values[4] as List<ExchangeRate>
-        val profileId = values[5] as String
-        val profileName = values[6] as String
-        val defaultCurrencyCode = values[7] as String
+        @Suppress("UNCHECKED_CAST")
+        val tags = values[5] as List<TransactionTag>
+        @Suppress("UNCHECKED_CAST")
+        val tagsByTx = values[6] as Map<String, List<TransactionTag>>
+        val profileId = values[7] as String
+        val profileName = values[8] as String
+        val defaultCurrencyCode = values[9] as String
 
         val scopedAccounts = allAccounts.filter { it.profileId == profileId }
         val scopedTransactions = allTransactions.filter { it.ownerProfileId == profileId }
@@ -164,9 +210,11 @@ class ReportsViewModel @Inject constructor(
             categories = scopedCategories,
             budgets = budgets,
             exchangeRates = rates,
+            tags = tags,
+            tagsByTransactionId = tagsByTx,
             activeProfileName = profileName,
             defaultCurrencyCode = defaultCurrencyCode
-        )
+        ).also { latestScopedData = it }
     }
 
     val uiState: StateFlow<ReportsUiState> = combine(
@@ -180,11 +228,19 @@ class ReportsViewModel @Inject constructor(
             customStartEpochMs = selection.customStartEpochMs,
             customEndEpochMs = selection.customEndEpochMs
         )
+        val availableTagIds = data.tags.map { it.id }.toSet()
+        val effectiveTagIds = selection.selectedTagIds.intersect(availableTagIds)
+        val filteredTransactions = filterTransactionsByTags(
+            transactions = data.transactions,
+            selectedTagIds = effectiveTagIds,
+            tagMatchMode = selection.tagMatchMode,
+            tagsByTransactionId = data.tagsByTransactionId
+        )
         val reportingCurrency = Currency.findByCode(data.defaultCurrencyCode)
         val report = FinancialReportEngine.buildReport(
             preset = selection.preset,
             dateRange = dateRange,
-            transactions = data.transactions,
+            transactions = filteredTransactions,
             accounts = data.accounts,
             categories = data.categories,
             budgets = data.budgets,
@@ -205,6 +261,9 @@ class ReportsViewModel @Inject constructor(
             customStartEpochMs = selection.customStartEpochMs,
             customEndEpochMs = selection.customEndEpochMs,
             selectedCurrencyCode = resolvedSelectedCurrency,
+            availableTags = data.tags,
+            selectedTagIds = effectiveTagIds,
+            tagMatchMode = selection.tagMatchMode,
             activeProfileName = data.activeProfileName,
             report = report,
             errorMessage = streamErr,
@@ -243,7 +302,64 @@ class ReportsViewModel @Inject constructor(
         filterHolder.selectCurrency(currencyCode)
     }
 
+    fun toggleTagFilter(tagId: String) {
+        filterHolder.toggleTag(tagId)
+    }
+
+    fun selectTagMatchMode(mode: TagMatchMode) {
+        filterHolder.selectTagMatchMode(mode)
+    }
+
+    fun clearTagFilters() {
+        filterHolder.clearTags()
+    }
+
+    fun buildCsvExportContent(): String {
+        val data = latestScopedData ?: return ""
+        val selection = filterHolder.selection.value
+        val dateRange = ReportingDateRange.forPreset(
+            preset = selection.preset,
+            customStartEpochMs = selection.customStartEpochMs,
+            customEndEpochMs = selection.customEndEpochMs
+        )
+        val availableTagIds = data.tags.map { it.id }.toSet()
+        val effectiveTagIds = selection.selectedTagIds.intersect(availableTagIds)
+        val filteredByTags = filterTransactionsByTags(
+            transactions = data.transactions,
+            selectedTagIds = effectiveTagIds,
+            tagMatchMode = selection.tagMatchMode,
+            tagsByTransactionId = data.tagsByTransactionId
+        ).filter { it.transactionDateEpochMs in dateRange.startEpochMs..dateRange.endEpochMs }
+
+        return TransactionCsvExporter.exportToCsv(
+            transactions = filteredByTags,
+            accountsById = data.accounts.associateBy { it.id },
+            categoriesById = data.categories.associateBy { it.id },
+            tagsByTransactionId = data.tagsByTransactionId
+        )
+    }
+
+    fun notifyExportStatus(message: String) {
+        _validationMessage.value = message
+    }
+
     fun clearValidationMessage() {
         _validationMessage.value = null
+    }
+
+    private fun filterTransactionsByTags(
+        transactions: List<Transaction>,
+        selectedTagIds: Set<String>,
+        tagMatchMode: TagMatchMode,
+        tagsByTransactionId: Map<String, List<TransactionTag>>
+    ): List<Transaction> {
+        if (selectedTagIds.isEmpty()) return transactions
+        return transactions.filter { tx ->
+            val txTagIds = tagsByTransactionId[tx.id]?.map { it.id }?.toSet().orEmpty()
+            when (tagMatchMode) {
+                TagMatchMode.ANY -> selectedTagIds.any { it in txTagIds }
+                TagMatchMode.ALL -> selectedTagIds.all { it in txTagIds }
+            }
+        }
     }
 }

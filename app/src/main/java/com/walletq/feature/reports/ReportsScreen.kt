@@ -1,5 +1,7 @@
 package com.walletq.feature.reports
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.Person
@@ -49,6 +52,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -71,6 +75,7 @@ import com.walletq.core.designsystem.component.WalletQTopBar
 import com.walletq.core.model.BudgetSpendingSummary
 import com.walletq.core.model.Currency
 import com.walletq.core.model.Money
+import com.walletq.core.model.TagMatchMode
 import com.walletq.core.model.report.AccountBalanceDistributionItem
 import com.walletq.core.model.report.CategoryBreakdownItem
 import com.walletq.core.model.report.ConsolidatedReportSummary
@@ -92,6 +97,23 @@ fun ReportsScreen(
     viewModel: ReportsViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val csvLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                val csv = viewModel.buildCsvExportContent()
+                context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
+                    it.write(csv)
+                } ?: error("Unable to open destination file.")
+            }.onSuccess {
+                viewModel.notifyExportStatus("Transactions exported to CSV.")
+            }.onFailure { error ->
+                viewModel.notifyExportStatus(error.message ?: "CSV export failed.")
+            }
+        }
+    }
 
     ReportsScreenContent(
         uiState = uiState,
@@ -100,6 +122,14 @@ fun ReportsScreen(
         onPresetSelected = viewModel::selectPreset,
         onCustomRangeSelected = viewModel::selectCustomRange,
         onCurrencySelected = viewModel::selectCurrency,
+        onTagToggled = viewModel::toggleTagFilter,
+        onTagMatchModeSelected = viewModel::selectTagMatchMode,
+        onClearTags = viewModel::clearTagFilters,
+        onExportCsvClick = {
+            val safeProfile = uiState.activeProfileName.lowercase().replace(Regex("[^a-z0-9]+"), "-")
+                .trim('-').ifEmpty { "walletq" }
+            csvLauncher.launch("walletq-$safeProfile-transactions.csv")
+        },
         onValidationDismissed = viewModel::clearValidationMessage,
         modifier = modifier
     )
@@ -114,6 +144,10 @@ fun ReportsScreenContent(
     onPresetSelected: (ReportingPeriodPreset) -> Unit = {},
     onCustomRangeSelected: (Long, Long) -> Unit = { _, _ -> },
     onCurrencySelected: (String) -> Unit = {},
+    onTagToggled: (String) -> Unit = {},
+    onTagMatchModeSelected: (TagMatchMode) -> Unit = {},
+    onClearTags: () -> Unit = {},
+    onExportCsvClick: () -> Unit = {},
     onValidationDismissed: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -144,6 +178,13 @@ fun ReportsScreenContent(
                     }
                 },
                 actions = {
+                    IconButton(onClick = onExportCsvClick) {
+                        Icon(
+                            imageVector = Icons.Outlined.Download,
+                            contentDescription = "Export transactions CSV",
+                            tint = tokens.secondaryText
+                        )
+                    }
                     IconButton(onClick = { showDateRangeDialog = true }) {
                         Icon(
                             imageVector = Icons.Outlined.CalendarMonth,
@@ -262,6 +303,48 @@ fun ReportsScreenContent(
                                     }
                                 }
                             )
+                        }
+                    }
+
+                    // Tag Filter Chips
+                    if (uiState.availableTags.isNotEmpty()) {
+                        LazyRow(
+                            contentPadding = PaddingValues(
+                                horizontal = Dimensions.screenHorizontalPadding,
+                                vertical = 2.dp
+                            ),
+                            horizontalArrangement = Arrangement.spacedBy(Dimensions.spaceSmall)
+                        ) {
+                            if (uiState.selectedTagIds.isNotEmpty()) {
+                                item(key = "clear_tags") {
+                                    WalletQFilterChip(
+                                        selected = false,
+                                        label = "All Tags",
+                                        onClick = onClearTags
+                                    )
+                                }
+                            }
+                            if (uiState.selectedTagIds.size > 1) {
+                                item(key = "tag_match_mode") {
+                                    val nextMode = if (uiState.tagMatchMode == TagMatchMode.ANY) {
+                                        TagMatchMode.ALL
+                                    } else {
+                                        TagMatchMode.ANY
+                                    }
+                                    WalletQFilterChip(
+                                        selected = true,
+                                        label = uiState.tagMatchMode.label,
+                                        onClick = { onTagMatchModeSelected(nextMode) }
+                                    )
+                                }
+                            }
+                            items(uiState.availableTags, key = { it.id }) { tag ->
+                                WalletQFilterChip(
+                                    selected = tag.id in uiState.selectedTagIds,
+                                    label = if (tag.isArchived) "${tag.name} (Archived)" else tag.name,
+                                    onClick = { onTagToggled(tag.id) }
+                                )
+                            }
                         }
                     }
 

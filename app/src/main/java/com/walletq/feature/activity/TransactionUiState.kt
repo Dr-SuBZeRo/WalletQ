@@ -5,7 +5,9 @@ import com.walletq.core.model.Category
 import com.walletq.core.model.Currency
 import com.walletq.core.model.LedgerEntry
 import com.walletq.core.model.Money
+import com.walletq.core.model.TagMatchMode
 import com.walletq.core.model.Transaction
+import com.walletq.core.model.TransactionTag
 import com.walletq.core.model.TransactionType
 
 enum class DateRangeFilter(val label: String) {
@@ -27,14 +29,17 @@ data class TransactionFilterState(
     val selectedType: TransactionType? = null,
     val selectedAccountId: String? = null,
     val selectedCategoryId: String? = null,
-    val dateRangeFilter: DateRangeFilter = DateRangeFilter.ALL
+    val dateRangeFilter: DateRangeFilter = DateRangeFilter.ALL,
+    val selectedTagIds: Set<String> = emptySet(),
+    val tagMatchMode: TagMatchMode = TagMatchMode.ANY
 ) {
     val activeFilterCount: Int
         get() = listOfNotNull(
             if (selectedType != null) 1 else null,
             if (selectedAccountId != null) 1 else null,
             if (selectedCategoryId != null) 1 else null,
-            if (dateRangeFilter != DateRangeFilter.ALL) 1 else null
+            if (dateRangeFilter != DateRangeFilter.ALL) 1 else null,
+            if (selectedTagIds.isNotEmpty()) 1 else null
         ).size
 }
 
@@ -60,6 +65,7 @@ data class TransactionFormState(
     val dateEpochMs: Long = System.currentTimeMillis(),
     val description: String = "",
     val notes: String = "",
+    val selectedTagIds: List<String> = emptyList(),
     val validationError: String? = null,
     val isSubmitting: Boolean = false
 )
@@ -75,6 +81,7 @@ data class TransferFormState(
     val notes: String = "",
     val isCrossCurrency: Boolean = false,
     val destinationPreview: Money? = null,
+    val selectedTagIds: List<String> = emptyList(),
     val validationError: String? = null,
     val isSubmitting: Boolean = false
 )
@@ -88,10 +95,14 @@ data class ActivityUiState(
     val accountsById: Map<String, Account> = emptyMap(),
     val categories: List<Category> = emptyList(),
     val categoriesById: Map<String, Category> = emptyMap(),
+    val tags: List<TransactionTag> = emptyList(),
+    val activeTags: List<TransactionTag> = emptyList(),
+    val tagsByTransactionId: Map<String, List<TransactionTag>> = emptyMap(),
     val activeProfileId: String = "default-personal",
     val filterState: TransactionFilterState = TransactionFilterState(),
     val monthlySummary: ActivityMonthlySummary? = null,
     val selectedTransaction: Transaction? = null,
+    val selectedTransactionTags: List<TransactionTag> = emptyList(),
     val selectedTransactionLedgerEntries: List<LedgerEntry> = emptyList(),
     val isReversing: Boolean = false,
     val activeSheet: ActiveActivitySheet = ActiveActivitySheet.NONE,

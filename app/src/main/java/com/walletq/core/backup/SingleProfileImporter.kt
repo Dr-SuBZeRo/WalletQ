@@ -14,6 +14,7 @@ import com.walletq.core.database.entity.ExchangeRateEntity
 import com.walletq.core.database.entity.LedgerEntryEntity
 import com.walletq.core.database.entity.ProfileEntity
 import com.walletq.core.database.entity.TransactionEntity
+import com.walletq.core.database.entity.TransactionTagCrossRef
 import com.walletq.core.database.mapper.toDomain
 import com.walletq.core.model.AccountReconciliationEngine
 import com.walletq.core.model.ReconciliationStatus
@@ -297,7 +298,13 @@ class SingleProfileImporter @Inject constructor(
             existingEntriesById = backupDao.getAllLedgerEntriesOnce().associateBy { it.id },
             existingBudgetsById = backupDao.getAllBudgetsOnce().associateBy { it.id },
             existingAllocsById = backupDao.getAllAllocationsOnce().associateBy { it.id },
-            explicitCategoryMappings = explicitCategoryMappings
+            explicitCategoryMappings = explicitCategoryMappings,
+            existingTagsById = backupDao.getAllTagsOnce().associateBy { it.id },
+            existingTagCrossRefs = backupDao.getAllTagCrossRefsOnce().mapTo(mutableSetOf()) { it.transactionId to it.tagId },
+            existingPlannedPaymentsById = backupDao.getAllPlannedPaymentsOnce().associateBy { it.id },
+            existingPlannedOccurrencesById = backupDao.getAllPlannedPaymentOccurrencesOnce().associateBy { it.id },
+            existingSavingsGoalsById = backupDao.getAllSavingsGoalsOnce().associateBy { it.id },
+            existingSavingsEntriesById = backupDao.getAllSavingsGoalEntriesOnce().associateBy { it.id }
         )
     }
 
@@ -335,7 +342,13 @@ class SingleProfileImporter @Inject constructor(
             validated.transactionsOrdered.size +
             validated.ledgerEntries.size +
             validated.budgets.size +
-            validated.budgetCategoryAllocations.size
+            validated.budgetCategoryAllocations.size +
+            validated.tags.size +
+            validated.tagCrossRefs.size +
+            validated.plannedPayments.size +
+            validated.plannedPaymentOccurrences.size +
+            validated.savingsGoals.size +
+            validated.savingsGoalEntries.size
 
         val summaries = diagnostics.summaries()
         return StrategyPlanSummary(
@@ -433,9 +446,15 @@ class SingleProfileImporter @Inject constructor(
         val updatedProfile = requireNotNull(plan.updatedTargetProfileForOverride)
 
         onProgress(0.35f, "Removing previous target profile dataâ€¦")
+        profileCleanupDao.deleteTransactionTagCrossRefsForProfile(resolvedTargetId)
+        profileCleanupDao.deletePlannedPaymentOccurrencesForProfile(resolvedTargetId)
+        profileCleanupDao.deletePlannedPaymentsForProfile(resolvedTargetId)
+        profileCleanupDao.deleteSavingsGoalEntriesForProfile(resolvedTargetId)
+        profileCleanupDao.deleteSavingsGoalsForProfile(resolvedTargetId)
         profileCleanupDao.deleteLedgerEntriesForProfile(resolvedTargetId)
         profileCleanupDao.clearTransactionAuditLinksForProfile(resolvedTargetId)
         profileCleanupDao.deleteTransactionsForProfile(resolvedTargetId)
+        profileCleanupDao.deleteTransactionTagsForProfile(resolvedTargetId)
         profileCleanupDao.deleteBudgetsForProfile(resolvedTargetId)
         profileCleanupDao.deleteAccountsForProfile(resolvedTargetId)
         profileCleanupDao.clearParentCategoriesForProfile(resolvedTargetId)
@@ -479,6 +498,24 @@ class SingleProfileImporter @Inject constructor(
         }
         if (plan.allocationsToInsert.isNotEmpty()) {
             backupDao.insertAllocations(plan.allocationsToInsert)
+        }
+        if (plan.tagsToInsert.isNotEmpty()) {
+            backupDao.insertTags(plan.tagsToInsert)
+        }
+        if (plan.tagCrossRefsToInsert.isNotEmpty()) {
+            backupDao.insertTagCrossRefs(plan.tagCrossRefsToInsert)
+        }
+        if (plan.plannedPaymentsToInsert.isNotEmpty()) {
+            backupDao.insertPlannedPayments(plan.plannedPaymentsToInsert)
+        }
+        if (plan.plannedOccurrencesToInsert.isNotEmpty()) {
+            backupDao.insertPlannedPaymentOccurrences(plan.plannedOccurrencesToInsert)
+        }
+        if (plan.savingsGoalsToInsert.isNotEmpty()) {
+            backupDao.insertSavingsGoals(plan.savingsGoalsToInsert)
+        }
+        if (plan.savingsGoalEntriesToInsert.isNotEmpty()) {
+            backupDao.insertSavingsGoalEntries(plan.savingsGoalEntriesToInsert)
         }
     }
 
@@ -638,7 +675,83 @@ class SingleProfileImporter @Inject constructor(
             backupDao.insertAllocations(remappedAllocs)
         }
 
-        onProgress(0.85f, "Verifying new profile reconciliationâ€¦")
+        val tagIdMap = validated.tags.associate { it.id to UUID.randomUUID().toString() }
+        val remappedTags = validated.tags.map { tag ->
+            tag.copy(
+                id = requireNotNull(tagIdMap[tag.id]),
+                profileId = newProfileId
+            )
+        }
+        if (remappedTags.isNotEmpty()) {
+            backupDao.insertTags(remappedTags)
+        }
+
+        val remappedTagCrossRefs = validated.tagCrossRefs.map { ref ->
+            TransactionTagCrossRef(
+                transactionId = requireNotNull(txIdMap[ref.transactionId]),
+                tagId = requireNotNull(tagIdMap[ref.tagId])
+            )
+        }
+        if (remappedTagCrossRefs.isNotEmpty()) {
+            backupDao.insertTagCrossRefs(remappedTagCrossRefs)
+        }
+
+        val planIdMap = validated.plannedPayments.associate { it.id to UUID.randomUUID().toString() }
+        val remappedPlans = validated.plannedPayments.map { plan ->
+            plan.copy(
+                id = requireNotNull(planIdMap[plan.id]),
+                profileId = newProfileId,
+                sourceAccountId = accountIdMap[plan.sourceAccountId] ?: plan.sourceAccountId,
+                destinationAccountId = plan.destinationAccountId?.let { accountIdMap[it] ?: it },
+                categoryId = plan.categoryId?.let { categoryIdMap[it] ?: it }
+            )
+        }
+        if (remappedPlans.isNotEmpty()) {
+            backupDao.insertPlannedPayments(remappedPlans)
+        }
+
+        val remappedOccurrences = validated.plannedPaymentOccurrences.map { occ ->
+            occ.copy(
+                id = UUID.randomUUID().toString(),
+                plannedPaymentId = requireNotNull(planIdMap[occ.plannedPaymentId]),
+                profileId = newProfileId,
+                sourceAccountId = accountIdMap[occ.sourceAccountId] ?: occ.sourceAccountId,
+                destinationAccountId = occ.destinationAccountId?.let { accountIdMap[it] ?: it },
+                categoryId = occ.categoryId?.let { categoryIdMap[it] ?: it },
+                linkedTransactionId = occ.linkedTransactionId?.let { txIdMap[it] ?: it }
+            )
+        }
+        if (remappedOccurrences.isNotEmpty()) {
+            backupDao.insertPlannedPaymentOccurrences(remappedOccurrences)
+        }
+
+        val goalIdMap = validated.savingsGoals.associate { it.id to UUID.randomUUID().toString() }
+        val remappedGoals = validated.savingsGoals.map { goal ->
+            goal.copy(
+                id = requireNotNull(goalIdMap[goal.id]),
+                profileId = newProfileId,
+                linkedAccountId = goal.linkedAccountId?.let { accountIdMap[it] ?: it }
+            )
+        }
+        if (remappedGoals.isNotEmpty()) {
+            backupDao.insertSavingsGoals(remappedGoals)
+        }
+
+        val entryIdMap = validated.savingsGoalEntries.associate { it.id to UUID.randomUUID().toString() }
+        val remappedGoalEntries = validated.savingsGoalEntries.map { entry ->
+            entry.copy(
+                id = requireNotNull(entryIdMap[entry.id]),
+                goalId = requireNotNull(goalIdMap[entry.goalId]),
+                profileId = newProfileId,
+                linkedAccountId = entry.linkedAccountId?.let { accountIdMap[it] ?: it },
+                linkedTransactionId = entry.linkedTransactionId?.let { txIdMap[it] ?: it },
+                reversalOfEntryId = entry.reversalOfEntryId?.let { entryIdMap[it] ?: it }
+            )
+        }
+        if (remappedGoalEntries.isNotEmpty()) {
+            backupDao.insertSavingsGoalEntries(remappedGoalEntries)
+        }
+
         recomputeAndVerifyProfileBalances(newProfileId)
 
         return ProfileImportResult(

@@ -5,9 +5,9 @@
 **Package:** `com.walletq`  
 **License:** Apache License 2.0  
 **Current Phase:** Release `v1.1.0` (`versionCode = 5`)
-**Database Schema Version:** 9  
+**Database Schema Version:** 11  
 
-> **Current implementation snapshot (WalletQ v1.1.0):** Independent Personal, Business and Custom profiles; Room schema v9 (`sortOrder` on categories and accounts, profile-owned starter categories); budget dashboard and offline manual exchange-rate management; complete AES-256-GCM encrypted application backup/restore and single-profile export/import (`Merge`, `Override`, `Rename`) with interactive category mapping; safe transaction deletion and profile deletion with financial records; full-screen Account and Transaction Details navigation; and R8 minification + resource shrinking. See [ROADMAP.md](../project/ROADMAP.md) and [BACKUP_AND_RESTORE.md](../security-privacy/BACKUP_AND_RESTORE.md).
+> **Current implementation snapshot (WalletQ v1.1.0 + Issues #10, #12 & #15):** Independent Personal, Business and Custom profiles; Room schema v11 (`transaction_tags` + `transaction_tag_cross_refs` for custom tags, `planned_payments` + `planned_payment_occurrences` for one-time & recurring payments with WorkManager local reminders, `savings_goals` + `savings_goal_entries` for contribution/withdrawal tracking alongside `sortOrder` and profile-owned starter categories); budget dashboard and offline manual exchange-rate management; complete AES-256-GCM encrypted application backup/restore and single-profile export/import (`Merge`, `Override`, `Rename`); safe transaction deletion and profile deletion; full-screen Account and Transaction Details navigation; tag-filtered reports and CSV export; and R8 minification + resource shrinking. See [ROADMAP.md](../project/ROADMAP.md) and [BACKUP_AND_RESTORE.md](../security-privacy/BACKUP_AND_RESTORE.md).
 
 ---
 

@@ -11,8 +11,14 @@ import com.walletq.core.database.entity.CategoryEntity
 import com.walletq.core.database.entity.CurrencyEntity
 import com.walletq.core.database.entity.ExchangeRateEntity
 import com.walletq.core.database.entity.LedgerEntryEntity
+import com.walletq.core.database.entity.PlannedPaymentEntity
+import com.walletq.core.database.entity.PlannedPaymentOccurrenceEntity
 import com.walletq.core.database.entity.ProfileEntity
+import com.walletq.core.database.entity.SavingsGoalEntity
+import com.walletq.core.database.entity.SavingsGoalEntryEntity
 import com.walletq.core.database.entity.TransactionEntity
+import com.walletq.core.database.entity.TransactionTagCrossRef
+import com.walletq.core.database.entity.TransactionTagEntity
 import com.walletq.core.model.AccountType
 import com.walletq.core.model.BudgetPeriod
 import com.walletq.core.model.LedgerEntryType
@@ -51,6 +57,8 @@ class SingleProfileBackupAndImportTest {
         val ledgerEntries = linkedMapOf<String, LedgerEntryEntity>()
         val budgets = linkedMapOf<String, BudgetEntity>()
         val allocations = linkedMapOf<String, BudgetCategoryAllocationEntity>()
+        val tags = linkedMapOf<String, TransactionTagEntity>()
+        val tagCrossRefs = linkedSetOf<TransactionTagCrossRef>()
 
         fun snapshot(): Map<String, Map<String, Any>> = mapOf(
             "profiles" to profiles.toMap(),
@@ -160,6 +168,51 @@ class SingleProfileBackupAndImportTest {
                 require(!this.allocations.containsKey(a.id)) { "Duplicate allocation PK ${a.id}" }
                 this.allocations[a.id] = a
             }
+        }
+
+        override suspend fun getTagsForProfileOnce(profileId: String) =
+            tags.values.filter { it.profileId == profileId }
+        override suspend fun getAllTagsOnce() = tags.values.toList()
+        override suspend fun insertTags(tags: List<TransactionTagEntity>) {
+            for (t in tags) {
+                require(!this.tags.containsKey(t.id)) { "Duplicate tag PK ${t.id}" }
+                this.tags[t.id] = t
+            }
+        }
+        override suspend fun getTagCrossRefsForProfileOnce(profileId: String): List<TransactionTagCrossRef> {
+            val tIds = tags.values.filter { it.profileId == profileId }.mapTo(mutableSetOf()) { it.id }
+            return tagCrossRefs.filter { it.tagId in tIds }
+        }
+        override suspend fun getAllTagCrossRefsOnce() = tagCrossRefs.toList()
+        override suspend fun insertTagCrossRefs(crossRefs: List<TransactionTagCrossRef>) {
+            for (c in crossRefs) {
+                require(this.tagCrossRefs.add(c)) { "Duplicate tag cross-ref (${c.transactionId}, ${c.tagId})" }
+            }
+        }
+        override suspend fun getPlannedPaymentsForProfileOnce(profileId: String) = emptyList<PlannedPaymentEntity>()
+        override suspend fun getAllPlannedPaymentsOnce() = emptyList<PlannedPaymentEntity>()
+        override suspend fun insertPlannedPayments(plans: List<PlannedPaymentEntity>) {}
+        override suspend fun getPlannedPaymentOccurrencesForProfileOnce(profileId: String) = emptyList<PlannedPaymentOccurrenceEntity>()
+        override suspend fun getAllPlannedPaymentOccurrencesOnce() = emptyList<PlannedPaymentOccurrenceEntity>()
+        override suspend fun insertPlannedPaymentOccurrences(occurrences: List<PlannedPaymentOccurrenceEntity>) {}
+        override suspend fun getSavingsGoalsForProfileOnce(profileId: String) = emptyList<SavingsGoalEntity>()
+        override suspend fun getAllSavingsGoalsOnce() = emptyList<SavingsGoalEntity>()
+        override suspend fun insertSavingsGoals(goals: List<SavingsGoalEntity>) {}
+        override suspend fun getSavingsGoalEntriesForProfileOnce(profileId: String) = emptyList<SavingsGoalEntryEntity>()
+        override suspend fun getAllSavingsGoalEntriesOnce() = emptyList<SavingsGoalEntryEntity>()
+        override suspend fun insertSavingsGoalEntries(entries: List<SavingsGoalEntryEntity>) {}
+        override suspend fun deletePlannedPaymentOccurrencesForProfile(profileId: String) {}
+        override suspend fun deletePlannedPaymentsForProfile(profileId: String) {}
+        override suspend fun deleteSavingsGoalEntriesForProfile(profileId: String) {}
+        override suspend fun deleteSavingsGoalsForProfile(profileId: String) {}
+
+        override suspend fun deleteTransactionTagCrossRefsForProfile(profileId: String) {
+            val tIds = tags.values.filter { it.profileId == profileId }.mapTo(mutableSetOf()) { it.id }
+            val txIds = transactions.values.filter { it.profileId == profileId }.mapTo(mutableSetOf()) { it.id }
+            tagCrossRefs.removeIf { it.tagId in tIds || it.transactionId in txIds }
+        }
+        override suspend fun deleteTransactionTagsForProfile(profileId: String) {
+            tags.entries.removeIf { it.value.profileId == profileId }
         }
 
         override suspend fun deleteLedgerEntriesForProfile(profileId: String) {

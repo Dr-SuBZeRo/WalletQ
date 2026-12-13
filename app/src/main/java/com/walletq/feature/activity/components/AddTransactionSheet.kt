@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import com.walletq.core.designsystem.Dimensions
 import com.walletq.core.model.Account
 import com.walletq.core.model.Category
+import com.walletq.core.model.TransactionTag
 import com.walletq.core.model.TransactionType
 import com.walletq.feature.activity.TransactionFormState
 
@@ -47,7 +48,9 @@ fun AddTransactionSheet(
     onDateSelected: (Long) -> Unit,
     onDescriptionChanged: (String) -> Unit,
     onNotesChanged: (String) -> Unit,
-    onSubmit: () -> Unit
+    onSubmit: () -> Unit,
+    availableTags: List<TransactionTag> = emptyList(),
+    onTagToggled: (String) -> Unit = {}
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val selectedAccount = accounts.find { it.id == formState.selectedAccountId }
@@ -146,6 +149,12 @@ fun AddTransactionSheet(
                 label = { Text("Notes (optional)") },
                 maxLines = 3,
                 modifier = Modifier.fillMaxWidth()
+            )
+
+            TagSelectorSection(
+                availableTags = availableTags,
+                selectedTagIds = formState.selectedTagIds,
+                onToggleTag = onTagToggled
             )
 
             // Validation / Repository Error Banner

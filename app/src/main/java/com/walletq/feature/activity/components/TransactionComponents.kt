@@ -72,6 +72,7 @@ import com.walletq.core.model.Category
 import com.walletq.core.model.Currency
 import com.walletq.core.model.Transaction
 import com.walletq.core.model.TransactionStatus
+import com.walletq.core.model.TransactionTag
 import com.walletq.core.model.TransactionType
 import com.walletq.feature.activity.DateRangeFilter
 import com.walletq.feature.activity.TransactionFilterState
@@ -89,7 +90,8 @@ fun TransactionListItem(
     destinationAccount: Account?,
     category: Category?,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    tags: List<TransactionTag> = emptyList()
 ) {
     val tokens = WalletQThemeTokens.colors
     val isReversed = transaction.status == TransactionStatus.REVERSED
@@ -206,6 +208,39 @@ fun TransactionListItem(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
+                }
+
+                if (tags.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    val visibleTags = tags.take(3)
+                    val remaining = tags.size - visibleTags.size
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        visibleTags.forEach { tag ->
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)
+                            ) {
+                                Text(
+                                    text = tag.name,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                        if (remaining > 0) {
+                            Text(
+                                text = "+$remaining",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = tokens.secondaryText
+                            )
+                        }
+                    }
                 }
             }
 
@@ -574,6 +609,82 @@ fun DateSelectorField(
             }
         ) {
             DatePicker(state = pickerState)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun TagSelectorSection(
+    availableTags: List<TransactionTag>,
+    selectedTagIds: List<String>,
+    onToggleTag: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    title: String = "Tags (optional)"
+) {
+    var searchQuery by remember { mutableStateOf("") }
+    val filteredTags = remember(availableTags, searchQuery) {
+        val q = searchQuery.trim()
+        if (q.isEmpty()) availableTags
+        else availableTags.filter { it.name.contains(q, ignoreCase = true) }
+    }
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        if (availableTags.isEmpty()) {
+            Text(
+                text = "No tags yet. Create tags from the navigation menu under Transaction Tags.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            if (availableTags.size > 4) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("Search tags...") },
+                    leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(Icons.Outlined.Clear, contentDescription = "Clear tag search")
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            if (filteredTags.isEmpty()) {
+                Text(
+                    text = "No matching tags",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    filteredTags.forEach { tag ->
+                        val isSelected = tag.id in selectedTagIds
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = { onToggleTag(tag.id) },
+                            label = {
+                                Text(if (tag.isArchived) "${tag.name} (Archived)" else tag.name)
+                            }
+                        )
+                    }
+                }
+            }
         }
     }
 }

@@ -11,8 +11,14 @@ import com.walletq.core.database.entity.CategoryEntity
 import com.walletq.core.database.entity.CurrencyEntity
 import com.walletq.core.database.entity.ExchangeRateEntity
 import com.walletq.core.database.entity.LedgerEntryEntity
+import com.walletq.core.database.entity.PlannedPaymentEntity
+import com.walletq.core.database.entity.PlannedPaymentOccurrenceEntity
 import com.walletq.core.database.entity.ProfileEntity
+import com.walletq.core.database.entity.SavingsGoalEntity
+import com.walletq.core.database.entity.SavingsGoalEntryEntity
 import com.walletq.core.database.entity.TransactionEntity
+import com.walletq.core.database.entity.TransactionTagCrossRef
+import com.walletq.core.database.entity.TransactionTagEntity
 import com.walletq.core.model.ProfileType
 import com.walletq.feature.backup.BackupUiState
 import com.walletq.feature.backup.BackupVerificationState
@@ -68,6 +74,30 @@ class UnifiedBackupFlowTest {
         override suspend fun getAllocationsForProfileOnce(profileId: String) = emptyList<BudgetCategoryAllocationEntity>()
         override suspend fun getAllAllocationsOnce() = allocations.values.toList()
         override suspend fun insertAllocations(allocations: List<BudgetCategoryAllocationEntity>) { allocations.forEach { this.allocations[it.id] = it } }
+        override suspend fun getTagsForProfileOnce(profileId: String) = emptyList<TransactionTagEntity>()
+        override suspend fun getAllTagsOnce() = emptyList<TransactionTagEntity>()
+        override suspend fun insertTags(tags: List<TransactionTagEntity>) {}
+        override suspend fun getTagCrossRefsForProfileOnce(profileId: String) = emptyList<TransactionTagCrossRef>()
+        override suspend fun getAllTagCrossRefsOnce() = emptyList<TransactionTagCrossRef>()
+        override suspend fun insertTagCrossRefs(crossRefs: List<TransactionTagCrossRef>) {}
+        override suspend fun getPlannedPaymentsForProfileOnce(profileId: String) = emptyList<PlannedPaymentEntity>()
+        override suspend fun getAllPlannedPaymentsOnce() = emptyList<PlannedPaymentEntity>()
+        override suspend fun insertPlannedPayments(plans: List<PlannedPaymentEntity>) {}
+        override suspend fun getPlannedPaymentOccurrencesForProfileOnce(profileId: String) = emptyList<PlannedPaymentOccurrenceEntity>()
+        override suspend fun getAllPlannedPaymentOccurrencesOnce() = emptyList<PlannedPaymentOccurrenceEntity>()
+        override suspend fun insertPlannedPaymentOccurrences(occurrences: List<PlannedPaymentOccurrenceEntity>) {}
+        override suspend fun getSavingsGoalsForProfileOnce(profileId: String) = emptyList<SavingsGoalEntity>()
+        override suspend fun getAllSavingsGoalsOnce() = emptyList<SavingsGoalEntity>()
+        override suspend fun insertSavingsGoals(goals: List<SavingsGoalEntity>) {}
+        override suspend fun getSavingsGoalEntriesForProfileOnce(profileId: String) = emptyList<SavingsGoalEntryEntity>()
+        override suspend fun getAllSavingsGoalEntriesOnce() = emptyList<SavingsGoalEntryEntity>()
+        override suspend fun insertSavingsGoalEntries(entries: List<SavingsGoalEntryEntity>) {}
+        override suspend fun deletePlannedPaymentOccurrencesForProfile(profileId: String) {}
+        override suspend fun deletePlannedPaymentsForProfile(profileId: String) {}
+        override suspend fun deleteSavingsGoalEntriesForProfile(profileId: String) {}
+        override suspend fun deleteSavingsGoalsForProfile(profileId: String) {}
+        override suspend fun deleteTransactionTagCrossRefsForProfile(profileId: String) {}
+        override suspend fun deleteTransactionTagsForProfile(profileId: String) {}
         override suspend fun deleteLedgerEntriesForProfile(profileId: String) {}
         override suspend fun clearTransactionAuditLinksForProfile(profileId: String) {}
         override suspend fun deleteTransactionsForProfile(profileId: String) {}

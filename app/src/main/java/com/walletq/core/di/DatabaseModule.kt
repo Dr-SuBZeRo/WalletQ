@@ -10,7 +10,10 @@ import com.walletq.core.database.dao.CategoryDao
 import com.walletq.core.database.dao.CurrencyDao
 import com.walletq.core.database.dao.ExchangeRateDao
 import com.walletq.core.database.dao.LedgerDao
+import com.walletq.core.database.dao.PlannedPaymentDao
 import com.walletq.core.database.dao.ProfileDao
+import com.walletq.core.database.dao.SavingsGoalDao
+import com.walletq.core.database.dao.TagDao
 import com.walletq.core.database.dao.TransactionDao
 import dagger.Module
 import dagger.Provides
@@ -42,7 +45,9 @@ object DatabaseModule {
                 WalletQDatabase.MIGRATION_5_6,
                 WalletQDatabase.MIGRATION_6_7,
                 WalletQDatabase.MIGRATION_7_8,
-                WalletQDatabase.MIGRATION_8_9
+                WalletQDatabase.MIGRATION_8_9,
+                WalletQDatabase.MIGRATION_9_10,
+                WalletQDatabase.MIGRATION_10_11
             )
             .build()
     }
@@ -78,6 +83,15 @@ object DatabaseModule {
     @Provides
     fun provideProfileBackupDao(database: WalletQDatabase): com.walletq.core.database.dao.ProfileBackupDao =
         database.profileBackupDao()
+
+    @Provides
+    fun provideTagDao(database: WalletQDatabase): TagDao = database.tagDao()
+
+    @Provides
+    fun providePlannedPaymentDao(database: WalletQDatabase): PlannedPaymentDao = database.plannedPaymentDao()
+
+    @Provides
+    fun provideSavingsGoalDao(database: WalletQDatabase): SavingsGoalDao = database.savingsGoalDao()
 
     @Provides
     @Singleton

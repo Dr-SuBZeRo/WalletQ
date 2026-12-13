@@ -13,7 +13,7 @@ WalletQ strictly separates **Complete Application Backup & Restore** from **Sing
 |---|---|---|
 | **Purpose** | Full device migration or disaster recovery of the entire local WalletQ vault. | Portable export/import of one independent profile (`PERSONAL`, `BUSINESS`, `CUSTOM`). |
 | **Backup Mode** | `backupMode = 1` (`WQPKG\x01` binary container) | `backupMode = 2` (`profile_backup_v1.json` UTF-8 JSON) |
-| **Scope** | All 9 Room tables (`walletq_v9.db`; legacy `v7`/`v8` accepted) + portable DataStore `UserPreferences` (`preferences_v1.json`). | One `ProfileEntity` + owned accounts (with `sortOrder`), categories (with `sortOrder`), transactions, ledger entries, budgets, allocations, plus referenced currency codes & exchange rates. |
+| **Scope** | All 15 Room tables (`walletq_v11.db`; legacy `v7`–`v10` accepted) + portable DataStore `UserPreferences` (`preferences_v1.json`). | One `ProfileEntity` + owned accounts (with `sortOrder`), categories (with `sortOrder`), transactions, ledger entries, budgets, allocations, custom `transaction_tags` (`archivedAtEpochMs` preserved), `transaction_tag_cross_refs`, `planned_payments`, `planned_payment_occurrences`, `savings_goals`, `savings_goal_entries`, plus referenced currency codes & exchange rates. Older `v7`–`v10` JSON backups remain importable with empty collections for newer features. |
 | **Restore Mechanism** | Multi-step physical `walletq.db` replacement + DataStore update via `RestoreJournal` and controlled process restart. | Atomic `RoomTransactionRunner` import with `Rename` (Create New), `Merge`, or `Override` (Replace) strategy. |
 
 ---

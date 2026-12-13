@@ -117,6 +117,9 @@ fun TransactionDetailsScreen(
                             viewModel.deleteSelectedTransaction()
                         },
                         onEditClick = { viewModel.openEditTransaction(selectedTx) },
+                        assignedTags = uiState.tagsByTransactionId[selectedTx.id].orEmpty(),
+                        availableTags = uiState.activeTags,
+                        onSaveTags = { tagIds -> viewModel.updateTransactionTags(selectedTx.id, tagIds) },
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -130,6 +133,9 @@ fun TransactionDetailsScreen(
             category.transactionType == transactionFormState.transactionType &&
                 viewModel.isCategoryValidForAccount(category, selectedAccount)
         }
+        val existingAssigned = transactionFormState.editingTransactionId
+            ?.let { uiState.tagsByTransactionId[it].orEmpty() }
+            .orEmpty()
         AddTransactionSheet(
             formState = transactionFormState,
             accounts = uiState.accounts,
@@ -142,11 +148,16 @@ fun TransactionDetailsScreen(
             onDateSelected = viewModel::onFormDateSelected,
             onDescriptionChanged = viewModel::onFormDescriptionChanged,
             onNotesChanged = viewModel::onFormNotesChanged,
-            onSubmit = viewModel::submitIncomeOrExpense
+            onSubmit = viewModel::submitIncomeOrExpense,
+            availableTags = (uiState.activeTags + existingAssigned).distinctBy { it.id },
+            onTagToggled = viewModel::onFormTagToggled
         )
     }
 
     if (uiState.activeSheet == ActiveActivitySheet.TRANSFER) {
+        val existingAssigned = transferFormState.editingTransactionId
+            ?.let { uiState.tagsByTransactionId[it].orEmpty() }
+            .orEmpty()
         TransferSheet(
             formState = transferFormState,
             accounts = uiState.accounts,
@@ -157,7 +168,9 @@ fun TransactionDetailsScreen(
             onExchangeRateChanged = viewModel::onTransferExchangeRateChanged,
             onDateSelected = viewModel::onTransferDateSelected,
             onNotesChanged = viewModel::onTransferNotesChanged,
-            onSubmit = viewModel::submitTransfer
+            onSubmit = viewModel::submitTransfer,
+            availableTags = (uiState.activeTags + existingAssigned).distinctBy { it.id },
+            onTagToggled = viewModel::onTransferTagToggled
         )
     }
 }

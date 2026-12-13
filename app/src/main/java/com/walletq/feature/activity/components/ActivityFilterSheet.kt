@@ -20,6 +20,8 @@ import com.walletq.core.designsystem.component.WalletQPrimaryButton
 import com.walletq.core.designsystem.component.WalletQSecondaryButton
 import com.walletq.core.model.Account
 import com.walletq.core.model.Category
+import com.walletq.core.model.TagMatchMode
+import com.walletq.core.model.TransactionTag
 import com.walletq.core.model.TransactionType
 import com.walletq.feature.activity.DateRangeFilter
 import com.walletq.feature.activity.TransactionFilterState
@@ -35,7 +37,10 @@ fun ActivityFilterSheet(
     onAccountFilterChanged: (String?) -> Unit,
     onCategoryFilterChanged: (String?) -> Unit,
     onClearAll: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    tags: List<TransactionTag> = emptyList(),
+    onTagFilterToggled: (String) -> Unit = {},
+    onTagMatchModeChanged: (TagMatchMode) -> Unit = {}
 ) {
     val tokens = WalletQThemeTokens.colors
 
@@ -148,6 +153,41 @@ fun ActivityFilterSheet(
                                 if (filterState.selectedCategoryId == category.id) null else category.id
                             )
                         }
+                    )
+                }
+            }
+        }
+
+        // Tag Filter
+        if (tags.isNotEmpty()) {
+            Text(
+                text = "Tags",
+                style = MaterialTheme.typography.labelLarge,
+                color = tokens.secondaryText
+            )
+            if (filterState.selectedTagIds.size > 1) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(Dimensions.spaceSmall),
+                    verticalArrangement = Arrangement.spacedBy(Dimensions.spaceXSmall)
+                ) {
+                    TagMatchMode.entries.forEach { mode ->
+                        WalletQFilterChip(
+                            selected = filterState.tagMatchMode == mode,
+                            label = mode.label,
+                            onClick = { onTagMatchModeChanged(mode) }
+                        )
+                    }
+                }
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(Dimensions.spaceSmall),
+                verticalArrangement = Arrangement.spacedBy(Dimensions.spaceXSmall)
+            ) {
+                tags.forEach { tag ->
+                    WalletQFilterChip(
+                        selected = tag.id in filterState.selectedTagIds,
+                        label = if (tag.isArchived) "${tag.name} (Archived)" else tag.name,
+                        onClick = { onTagFilterToggled(tag.id) }
                     )
                 }
             }

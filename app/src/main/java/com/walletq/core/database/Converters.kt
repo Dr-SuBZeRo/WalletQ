@@ -4,7 +4,12 @@ import androidx.room.TypeConverter
 import com.walletq.core.model.AccountType
 import com.walletq.core.model.BudgetPeriod
 import com.walletq.core.model.LedgerEntryType
+import com.walletq.core.model.PlannedOccurrenceStatus
+import com.walletq.core.model.PlannedScheduleStatus
 import com.walletq.core.model.ProfileType
+import com.walletq.core.model.RecurrenceFrequency
+import com.walletq.core.model.SavingsGoalEntryType
+import com.walletq.core.model.SavingsGoalStatus
 import com.walletq.core.model.TransactionStatus
 import com.walletq.core.model.TransactionType
 import java.math.BigDecimal
@@ -76,4 +81,39 @@ class Converters {
     } catch (e: Exception) {
         ProfileType.PERSONAL
     }
+
+    @TypeConverter
+    fun fromRecurrenceFrequency(value: RecurrenceFrequency?): String? = value?.name
+
+    @TypeConverter
+    fun toRecurrenceFrequency(value: String?): RecurrenceFrequency? =
+        value?.let { runCatching { RecurrenceFrequency.valueOf(it) }.getOrNull() }
+
+    @TypeConverter
+    fun fromPlannedScheduleStatus(value: PlannedScheduleStatus): String = value.name
+
+    @TypeConverter
+    fun toPlannedScheduleStatus(value: String): PlannedScheduleStatus =
+        runCatching { PlannedScheduleStatus.valueOf(value) }.getOrDefault(PlannedScheduleStatus.ACTIVE)
+
+    @TypeConverter
+    fun fromPlannedOccurrenceStatus(value: PlannedOccurrenceStatus): String = value.name
+
+    @TypeConverter
+    fun toPlannedOccurrenceStatus(value: String): PlannedOccurrenceStatus =
+        runCatching { PlannedOccurrenceStatus.valueOf(value) }.getOrDefault(PlannedOccurrenceStatus.PENDING)
+
+    @TypeConverter
+    fun fromSavingsGoalStatus(value: SavingsGoalStatus): String = value.name
+
+    @TypeConverter
+    fun toSavingsGoalStatus(value: String): SavingsGoalStatus =
+        runCatching { SavingsGoalStatus.valueOf(value) }.getOrDefault(SavingsGoalStatus.ACTIVE)
+
+    @TypeConverter
+    fun fromSavingsGoalEntryType(value: SavingsGoalEntryType): String = value.name
+
+    @TypeConverter
+    fun toSavingsGoalEntryType(value: String): SavingsGoalEntryType =
+        runCatching { SavingsGoalEntryType.valueOf(value) }.getOrDefault(SavingsGoalEntryType.CONTRIBUTION)
 }

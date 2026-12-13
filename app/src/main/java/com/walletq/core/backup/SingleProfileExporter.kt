@@ -116,6 +116,12 @@ class SingleProfileExporter @Inject constructor(
         val ledgerEntries = backupDao.getLedgerEntriesForProfileOnce(profileId)
         val budgets = backupDao.getBudgetsByProfileOnce(profileId)
         val allocations = backupDao.getAllocationsForProfileOnce(profileId)
+        val tags = backupDao.getTagsForProfileOnce(profileId)
+        val tagCrossRefs = backupDao.getTagCrossRefsForProfileOnce(profileId)
+        val plannedPayments = backupDao.getPlannedPaymentsForProfileOnce(profileId)
+        val plannedOccurrences = backupDao.getPlannedPaymentOccurrencesForProfileOnce(profileId)
+        val savingsGoals = backupDao.getSavingsGoalsForProfileOnce(profileId)
+        val savingsEntries = backupDao.getSavingsGoalEntriesForProfileOnce(profileId)
 
         // Include only system categories actually referenced by this profile's records or custom category parents
         val referencedCategoryIds = buildSet {
@@ -174,7 +180,13 @@ class SingleProfileExporter @Inject constructor(
             transactions = transactions.map { PortableTransactionDto.fromEntity(it) },
             ledgerEntries = ledgerEntries.map { PortableLedgerEntryDto.fromEntity(it) },
             budgets = budgets.map { PortableBudgetDto.fromEntity(it) },
-            budgetCategoryAllocations = allocations.map { PortableBudgetAllocationDto.fromEntity(it) }
+            budgetCategoryAllocations = allocations.map { PortableBudgetAllocationDto.fromEntity(it) },
+            tags = tags.map { PortableTransactionTagDto.fromEntity(it) },
+            transactionTagCrossRefs = tagCrossRefs.map { PortableTransactionTagCrossRefDto.fromEntity(it) },
+            plannedPayments = plannedPayments.map { PortablePlannedPaymentDto.fromEntity(it) },
+            plannedPaymentOccurrences = plannedOccurrences.map { PortablePlannedPaymentOccurrenceDto.fromEntity(it) },
+            savingsGoals = savingsGoals.map { PortableSavingsGoalDto.fromEntity(it) },
+            savingsGoalEntries = savingsEntries.map { PortableSavingsGoalEntryDto.fromEntity(it) }
         )
     }
 

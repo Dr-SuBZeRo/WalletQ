@@ -185,9 +185,15 @@ class ProfileRepositoryImpl @Inject constructor(
 
             // Delete all profile-owned financial records in foreign-key-safe order
             // without affecting system categories or unrelated profiles.
+            profileCleanupDao.deleteTransactionTagCrossRefsForProfile(profileId)
+            profileCleanupDao.deletePlannedPaymentOccurrencesForProfile(profileId)
+            profileCleanupDao.deletePlannedPaymentsForProfile(profileId)
+            profileCleanupDao.deleteSavingsGoalEntriesForProfile(profileId)
+            profileCleanupDao.deleteSavingsGoalsForProfile(profileId)
             profileCleanupDao.deleteLedgerEntriesForProfile(profileId)
             profileCleanupDao.clearTransactionAuditLinksForProfile(profileId)
             profileCleanupDao.deleteTransactionsForProfile(profileId)
+            profileCleanupDao.deleteTransactionTagsForProfile(profileId)
             profileCleanupDao.deleteBudgetsForProfile(profileId)
             profileCleanupDao.deleteAccountsForProfile(profileId)
             profileCleanupDao.clearParentCategoriesForProfile(profileId)

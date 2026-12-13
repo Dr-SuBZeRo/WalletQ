@@ -208,6 +208,12 @@ class DebugDemoDataManagerTest {
         private val ledgerDao: InMemoryLedgerDao,
         private val budgetDao: InMemoryBudgetDao
     ) : ProfileCleanupDao {
+        override suspend fun deleteTransactionTagCrossRefsForProfile(profileId: String) {}
+        override suspend fun deleteTransactionTagsForProfile(profileId: String) {}
+        override suspend fun deletePlannedPaymentOccurrencesForProfile(profileId: String) {}
+        override suspend fun deletePlannedPaymentsForProfile(profileId: String) {}
+        override suspend fun deleteSavingsGoalEntriesForProfile(profileId: String) {}
+        override suspend fun deleteSavingsGoalsForProfile(profileId: String) {}
         override suspend fun deleteLedgerEntriesForProfile(profileId: String) {
             val profileAccountIds = accountDao.accounts.value.values.filter { it.profileId == profileId }.map { it.id }.toSet()
             ledgerDao.entries.value = ledgerDao.entries.value.filterNot { it.accountId in profileAccountIds }
